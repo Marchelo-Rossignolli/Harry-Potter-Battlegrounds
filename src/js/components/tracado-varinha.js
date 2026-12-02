@@ -126,6 +126,8 @@
 
     beginStroke(time) {
       this.drawing = true;
+      // Avisa o início do traço: a escuta de voz abre antes do nome ser dito.
+      this.el.emit('tracado-iniciado', {}, false);
       this.started = time;
       this.distance = 0;
       this.overflow = false;

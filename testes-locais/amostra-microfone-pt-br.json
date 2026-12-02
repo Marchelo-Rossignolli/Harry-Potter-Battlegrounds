@@ -1,0 +1,1062 @@
+[
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "liviosso",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 93,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "levioso",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 104,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "levio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 1794,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "de",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1584,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "levio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 7099,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "le",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1701,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "levioso",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 75,
+    "erro": null
+  },
+  {
+    "alvo": "levioso",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombar",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 94,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 95,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "vamos guardar",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 2414,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 75,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 85,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 2425,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 2429,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 104,
+    "erro": null
+  },
+  {
+    "alvo": "bombarda",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "bombarda",
+        "confidence": 1
+      }
+    ],
+    "identificado": "bombarda",
+    "latencia": 75,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 91,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 97,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 118,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "o senhor",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 21,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "o senhor",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 84,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 100,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 74,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 82,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "crucio",
+        "confidence": 1
+      }
+    ],
+    "identificado": "crucio",
+    "latencia": 92,
+    "erro": null
+  },
+  {
+    "alvo": "crucio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "expelliarmus",
+        "confidence": 1
+      }
+    ],
+    "identificado": "expelliarmus",
+    "latencia": 89,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "expelliarmus",
+        "confidence": 1
+      }
+    ],
+    "identificado": "expelliarmus",
+    "latencia": 74,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "experiemos",
+        "confidence": 1
+      }
+    ],
+    "identificado": "expelliarmus",
+    "latencia": 86,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "criarmos",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 27,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "criarmos",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 2403,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "xperianos",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 91,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "espelharmos",
+        "confidence": 1
+      }
+    ],
+    "identificado": "expelliarmus",
+    "latencia": 76,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "espelhamos",
+        "confidence": 1
+      }
+    ],
+    "identificado": "expelliarmus",
+    "latencia": 27,
+    "erro": null
+  },
+  {
+    "alvo": "expelliarmus",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "criarmos",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 3060,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "vingar de um leviosa",
+        "confidence": 1
+      }
+    ],
+    "identificado": "wingardium-leviosa",
+    "latencia": 95,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "Ingá",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1609,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "ingárdio leviosa",
+        "confidence": 1
+      }
+    ],
+    "identificado": "wingardium-leviosa",
+    "latencia": 104,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "garde",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1795,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "Garden leviosa",
+        "confidence": 1
+      }
+    ],
+    "identificado": "wingardium-leviosa",
+    "latencia": 56,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "vingar de le",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 2065,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "tio leviosa",
+        "confidence": 1
+      }
+    ],
+    "identificado": "levioso",
+    "latencia": 89,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "garde",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1809,
+    "erro": null
+  },
+  {
+    "alvo": "wingardium-leviosa",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "perde o le",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1913,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aqui",
+        "confidence": 1
+      }
+    ],
+    "identificado": "accio",
+    "latencia": 69,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aqui",
+        "confidence": 1
+      }
+    ],
+    "identificado": "accio",
+    "latencia": 1699,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aqui",
+        "confidence": 1
+      }
+    ],
+    "identificado": "accio",
+    "latencia": 62,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aqui",
+        "confidence": 1
+      }
+    ],
+    "identificado": "accio",
+    "latencia": 60,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [],
+    "identificado": null,
+    "latencia": null,
+    "erro": null
+  },
+  {
+    "alvo": "accio",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aqui ó",
+        "confidence": 1
+      }
+    ],
+    "identificado": "accio",
+    "latencia": 91,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com fungo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 89,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com fungo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 97,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "confingo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 94,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com fringo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 70,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 4407,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 5658,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com fungo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 82,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com fungo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 82,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "com o frigo",
+        "confidence": 1
+      }
+    ],
+    "identificado": "confringo",
+    "latencia": 83,
+    "erro": null
+  },
+  {
+    "alvo": "confringo",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "um túmulo",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 92,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "aspecto sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 102,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "tão sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 95,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "tu Supra",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 32,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 1798,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "é que tu não sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 69,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "secton sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": "sectumsempra",
+    "latencia": 87,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "tão sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": null,
+    "latencia": 73,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "secton sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": "sectumsempra",
+    "latencia": 73,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "secton centra",
+        "confidence": 1
+      }
+    ],
+    "identificado": "sectumsempra",
+    "latencia": 90,
+    "erro": null
+  },
+  {
+    "alvo": "sectumsempra",
+    "configuracao": "pt-BR · nuvem",
+    "microfone": "padrão",
+    "alternativas": [
+      {
+        "transcript": "secton sempre",
+        "confidence": 1
+      }
+    ],
+    "identificado": "sectumsempra",
+    "latencia": 78,
+    "erro": null
+  }
+]
