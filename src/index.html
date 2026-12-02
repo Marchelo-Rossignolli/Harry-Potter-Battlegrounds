@@ -13,6 +13,7 @@
   <script src="js/components/alvo-boneco.js"></script>
   <script src="js/components/controle-varinha.js"></script>
   <script src="js/components/tracado-mesa.js"></script>
+  <script src="js/components/locomocao-jogador.js"></script>
   <script src="js/components/grimorio.js"></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
       <li><kbd>Botão direito</kbd> ou <kbd>Shift</kbd>+<kbd>arrastar</kbd> desenha</li>
       <li><kbd>Arrastar</kbd> olha · <kbd>Setas</kbd> giram a varinha</li>
       <li><kbd>Espaço</kbd> ou clique direito dispara</li>
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo</li>
       <li><kbd>Q</kbd> e <kbd>E</kbd> folheiam o grimório · <kbd>G</kbd> mostra ou oculta</li>
     </ul>
     <ol class="tracados" aria-label="Traçados dos feitiços">
@@ -51,6 +53,7 @@
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
       <a-asset-item id="wand-model" src="assets/models/varinha.glb"></a-asset-item>
+      <a-asset-item id="grimorio-model" src="assets/models/grimorio.glb"></a-asset-item>
       <a-mixin id="marker-post" geometry="primitive: cylinder; radius: 0.035; height: 1.2" material="color: #615047"></a-mixin>
       <a-mixin id="marker-orb" geometry="primitive: octahedron; radius: 0.12" material="color: #efbf71; metalness: 0.25; roughness: 0.55"></a-mixin>
     </a-assets>
@@ -66,7 +69,7 @@
       <a-entity class="obstaculo-feitico" mixin="marker-post" position="0 0.6 0"></a-entity>
       <a-entity id="marker-right" class="obstaculo-feitico" mixin="marker-orb" position="0 1.2 0"></a-entity>
     </a-entity>
-    <a-entity id="player-rig">
+    <a-entity id="player-rig" locomocao-jogador>
       <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
         <a-entity id="controller-required" position="0 0.15 -1.4" visible="false">
           <a-plane width="1.15" height="0.28" material="shader: flat; color: #1a302f; fog: false"></a-plane>
@@ -89,7 +92,7 @@
           <a-text position="0 -0.265 0.01" align="center" color="#efbf71" width="1.18"
                   wrap-count="44" value="Reabrir: Menu ou Y no controle esquerdo."></a-text>
           <a-text position="0 -0.34 0.01" align="center" color="#f8f4e6" width="1.18"
-                  wrap-count="44" value="Livro: X ou A vira a folha. Pressione o stick para voltar."></a-text>
+                  wrap-count="44" value="Livro: gatilho vira a folha. Grip volta."></a-text>
         </a-entity>
       </a-entity>
       <a-entity id="wand-hand" controle-varinha>
@@ -100,7 +103,9 @@
           </a-entity>
         </a-entity>
       </a-entity>
-      <a-entity id="grimorio" grimorio></a-entity>
+      <a-entity id="grimorio" grimorio>
+        <a-entity id="grimorio-livro" gltf-model="#grimorio-model"></a-entity>
+      </a-entity>
     </a-entity>
   </a-scene>
 </body>

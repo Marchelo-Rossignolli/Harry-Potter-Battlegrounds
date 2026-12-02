@@ -2,28 +2,87 @@
 // Grimório aberto na mão oposta à varinha. Cada página dupla apresenta um feitiço:
 // o traçado à esquerda e o nome e o efeito à direita. Folhear não interfere na
 // conjuração: o reconhecedor continua aceitando qualquer feitiço conhecido.
-// Quest: X ou A, na mão do livro, avança e o clique do analógico volta.
+// Quest: na mão do livro, o gatilho avança e o grip volta.
 // Mesa: Q volta, E avança e G mostra ou oculta o livro.
 (() => {
+  // Todas as páginas são desenhadas a partir dos pontos do traçado (Y para cima, na
+  // ordem do gesto), os mesmos da tabela de gestos do reconhecedor.
+  const LACO = 'Desenhe com o gatilho e solte. Segure o gatilho para laçar; solte para largar.';
   const PAGINAS = [
-    {feitico: 'levioso', nome: 'Levioso', cor: '#8b3dff',
-      efeito: 'Uma aura roxa ergue o alvo, que fica suspenso e volta ao chão.'},
-    {feitico: 'bombarda', nome: 'Bombarda', cor: '#ff3b1f',
-      efeito: 'Uma explosão nasce no ponto atingido e faz o alvo recuar.'},
-    {feitico: 'crucio', nome: 'Crucio', cor: '#2be84a',
-      efeito: 'Um feixe verde provoca espasmos e deixa uma marca temporária.'},
-    {feitico: 'expelliarmus', nome: 'Expelliarmus', cor: '#e6192e',
-      efeito: 'Um raio vermelho arranca a varinha da mão do alvo.'}
+    {feitico: 'levioso', nome: 'Levioso', cor: '#8b3dff', pronuncia: 'lê-vi-Ô-sô',
+      efeito: 'Uma aura roxa ergue o alvo, que fica suspenso e volta ao chão.',
+      pontos: [[0, 0], [0.9, 0], [0.9, 0.32], [0.48, 0.31], [0.26, 0.34], [0.12, 0.43], [0.09, 0.58],
+        [0.12, 0.73], [0.24, 0.89], [0.44, 1]]},
+    {feitico: 'bombarda', nome: 'Bombarda', cor: '#ff3b1f', pronuncia: 'bom-BAR-da',
+      efeito: 'Uma explosão nasce no ponto atingido e faz o alvo recuar.',
+      pontos: [[0.91, 1], [0.55, 0.55], [0.98, 0.34], [0.05, 0.05], [0.38, 0.44]]},
+    {feitico: 'crucio', nome: 'Crucio', cor: '#2be84a', pronuncia: 'CRU-ci-ô',
+      efeito: 'Um feixe verde provoca espasmos e deixa uma marca temporária.',
+      pontos: [[0.91, 1], [0.10, 0.47], [0.96, 0.66], [0.09, 0.04], [1, 0.23]]},
+    {feitico: 'expelliarmus', nome: 'Expelliarmus', cor: '#e6192e', pronuncia: 'ex-PÉ-li-AR-mus',
+      efeito: 'Um raio vermelho arranca a varinha da mão do alvo.',
+      pontos: [[0, 1], [0.93, 1], [0.95, 0]]},
+    {feitico: 'wingardium-leviosa', nome: 'Wingardium Leviosa', cor: '#38d9f5', pronuncia: 'uin-GAR-di-um lê-vi-Ô-sa',
+      efeito: 'Um laço ciano prende o objeto, que segue a varinha e pode ser arremessado.', instrucao: LACO,
+      pontos: [[0, 1], [0.03, 0.75], [0.12, 0.57], [0.3, 0.47], [0.5, 0.45], [0.68, 0.52], [0.8, 0.7], [0.85, 1],
+        [0.84, 0.5], [0.83, 0]]},
+    {feitico: 'accio', nome: 'Accio', cor: '#ffb703', pronuncia: 'Á-ki-ô',
+      efeito: 'Um laço âmbar laça o alvo; puxe a varinha para trazê-lo até você.', instrucao: LACO,
+      pontos: [[1, 0.05], [0.93, 0.45], [0.75, 0.78], [0.5, 0.9], [0.25, 0.78], [0.07, 0.45], [0, 0.05]]},
+    {feitico: 'confringo', nome: 'Confringo', cor: '#ff7b00', pronuncia: 'con-FRIN-gô',
+      efeito: 'Uma chama selvagem estoura no alvo e o deixa queimando.',
+      pontos: [[0, 0.75], [1, 0.75], [0.04, 0], [1, 0]]},
+    {feitico: 'diffindo', nome: 'Diffindo', cor: '#2563eb', pronuncia: 'di-FIN-dô',
+      efeito: 'Uma lâmina azul rasga o alvo na direção do corte desenhado.',
+      instrucao: 'Desenhe com o gatilho e solte. Trace a linha reta do corte e aperte o Grip.',
+      pontos: [[0.06, 0.56], [0.52, 0.96], [0.5, 0.06], [0.94, 0.64]]}
   ];
 
-  // O livro aberto segue a proporção 2:1 da textura de página dupla.
-  const LARGURA = 0.32;
-  const ALTURA = 0.16;
+  // Traçado-guia desenhado a partir dos pontos: linha na cor do feitiço, início
+  // marcado por um círculo e seta no fim.
+  function desenharTracado(pontos, cor) {
+    const lado = 720;
+    const margem = 90;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = lado;
+    const ctx = canvas.getContext('2d');
+    const xs = pontos.map(p => p[0]);
+    const ys = pontos.map(p => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const escala = (lado - 2 * margem) / Math.max(x1 - x0, y1 - y0);
+    const dx = (lado - (x1 - x0) * escala) / 2;
+    const dy = (lado - (y1 - y0) * escala) / 2;
+    const tela = pontos.map(([x, y]) => [dx + (x - x0) * escala, lado - dy - (y - y0) * escala]);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = cor;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    tela.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+    ctx.fillStyle = cor;
+    ctx.beginPath();
+    ctx.arc(tela[0][0], tela[0][1], 26, 0, Math.PI * 2);
+    ctx.fill();
+    const [ax, ay] = tela.at(-2);
+    const [bx, by] = tela.at(-1);
+    const angulo = Math.atan2(by - ay, bx - ax);
+    ctx.beginPath();
+    ctx.moveTo(bx + Math.cos(angulo) * 34, by + Math.sin(angulo) * 34);
+    ctx.lineTo(bx + Math.cos(angulo + 2.5) * 52, by + Math.sin(angulo + 2.5) * 52);
+    ctx.lineTo(bx + Math.cos(angulo - 2.5) * 52, by + Math.sin(angulo - 2.5) * 52);
+    ctx.closePath();
+    ctx.fill();
+    return canvas;
+  }
+
+  // O livro provisório segue a proporção da página dupla do modelo (2 × 0,145 m por 0,194 m).
+  const LARGURA = 0.29;
+  const ALTURA = 0.194;
   const ABERTURA = THREE.MathUtils.degToRad(9);
-  const TEXTURA = {largura: 2048, altura: 1024};
-  // Índices do mapeamento xr-standard: 3 é o clique do analógico e 4 é X ou A.
-  const BOTAO_VOLTAR = 3;
-  const BOTAO_AVANCAR = 4;
+  const TEXTURA = {largura: 2048, altura: 1365};
+  // Índices do mapeamento xr-standard: 0 é o gatilho e 1 é o grip.
+  const BOTAO_AVANCAR = 0;
+  const BOTAO_VOLTAR = 1;
 
   function isPhysicalController(input) {
     return (input.handedness === 'left' || input.handedness === 'right') &&
@@ -55,7 +114,7 @@
     return linhas;
   }
 
-  // Página provisória, usada enquanto a arte final da página não estiver disponível.
+  // Página desenhada em canvas; a arte final, quando configurada, tem prioridade.
   function desenharPagina(pagina, indice, total, tracado) {
     const canvas = document.createElement('canvas');
     canvas.width = TEXTURA.largura;
@@ -89,28 +148,38 @@
 
     const centro = meia + meia / 2;
     ctx.fillStyle = pagina.cor;
-    ctx.fillRect(centro - 260, 250, 520, 10);
+    ctx.fillRect(centro - 260, 320, 520, 10);
     ctx.fillStyle = '#2b1d10';
-    ctx.font = 'bold 150px Georgia, serif';
-    ctx.fillText(pagina.nome, centro, 210);
+    // O título encolhe até caber na moldura da página.
+    let corpo = 150;
+    do ctx.font = `bold ${corpo}px Georgia, serif`; while (ctx.measureText(pagina.nome).width > meia - 220 && (corpo -= 6) > 60);
+    ctx.fillText(pagina.nome, centro, 270);
+    let topo = 500;
+    if (pagina.pronuncia) {
+      ctx.fillStyle = '#6b5434';
+      ctx.font = 'italic 64px Georgia, serif';
+      ctx.fillText(pagina.pronuncia, centro, 430);
+      ctx.fillStyle = '#2b1d10';
+      topo = 560;
+    }
     ctx.font = '70px Georgia, serif';
     quebrarLinhas(ctx, pagina.efeito, meia - 280).forEach((linha, i) => {
-      ctx.fillText(linha, centro, 410 + i * 96);
+      ctx.fillText(linha, centro, topo + i * 96);
     });
     ctx.fillStyle = '#6b5434';
     ctx.font = 'italic 52px Georgia, serif';
-    quebrarLinhas(ctx, 'Desenhe com o gatilho, solte, aponte e aperte o Grip.', meia - 280)
-      .forEach((linha, i) => ctx.fillText(linha, centro, 740 + i * 64));
+    quebrarLinhas(ctx, pagina.instrucao || 'Desenhe com o gatilho, solte, aponte e aperte o Grip.', meia - 280)
+      .forEach((linha, i) => ctx.fillText(linha, centro, 960 + i * 64));
     ctx.font = '44px Georgia, serif';
-    ctx.fillText('X ou A avança · analógico volta', centro, TEXTURA.altura - 100);
+    ctx.fillText('Gatilho avança · grip volta', centro, TEXTURA.altura - 100);
     return canvas;
   }
 
   AFRAME.registerComponent('grimorio', {
     schema: {
-      // Arte final das páginas; {feitico} é substituído pelo identificador do feitiço.
-      paginas: {default: 'assets/textures/grimorio/pagina-{feitico}.png'},
-      tracados: {default: 'assets/textures/tracados/{feitico}.png'},
+      // Arte final opcional das páginas; {feitico} é substituído pelo identificador do
+      // feitiço. Vazio: as oito páginas são desenhadas em canvas a partir dos pontos.
+      paginas: {default: ''},
       // Pose do livro relativa à empunhadura do controle, em metros e graus.
       posicaoVR: {type: 'vec3', default: {x: 0, y: 0.07, z: -0.05}},
       rotacaoVR: {type: 'vec3', default: {x: -55, y: 0, z: 0}},
@@ -157,7 +226,11 @@
       }
 
       this.onKey = this.onKey.bind(this);
-      this.onEnterVR = () => { this.botoes.voltar = this.botoes.avancar = true; };
+      this.onEnterVR = () => {
+        this.botoes.voltar = this.botoes.avancar = true;
+        // G só existe na mesa: ao entrar em VR, o livro sempre aparece.
+        this.mostrar = true;
+      };
       this.onExitVR = () => { this.ladoMesa = null; };
       this.aplicarPagina();
     },
@@ -217,15 +290,15 @@
       this.el.setObject3D('grimorio-provisorio', grupo);
     },
 
-    // A arte final tem prioridade; sem ela, a página é desenhada a partir do traçado.
+    // A arte final, quando configurada, tem prioridade; sem ela, a página é desenhada
+    // a partir dos pontos do traçado.
     fonte(indice) {
       if (!this.fontes.has(indice)) {
         const pagina = PAGINAS[indice];
-        const caminho = modelo => modelo.replace('{feitico}', pagina.feitico);
-        const promessa = carregarImagem(caminho(this.data.paginas))
-          .catch(() => carregarImagem(caminho(this.data.tracados))
-            .catch(() => null)
-            .then(tracado => desenharPagina(pagina, indice, PAGINAS.length, tracado)));
+        const desenhar = () => desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor));
+        const promessa = this.data.paginas
+          ? carregarImagem(this.data.paginas.replace('{feitico}', pagina.feitico)).catch(desenhar)
+          : Promise.resolve().then(desenhar);
         this.fontes.set(indice, promessa);
       }
       return this.fontes.get(indice);
@@ -270,6 +343,13 @@
       // Pré-carrega as páginas vizinhas para que a troca seja imediata.
       this.fonte((indice + 1) % PAGINAS.length);
       this.fonte((indice + PAGINAS.length - 1) % PAGINAS.length);
+      // Cada página dupla ocupa cerca de 15 MB na GPU; só a atual e as vizinhas ficam carregadas.
+      const vizinhas = new Set([-1, 0, 1].map(passo => (indice + passo + PAGINAS.length) % PAGINAS.length));
+      for (const [chave, textura] of this.texturas) {
+        if (vizinhas.has(chave)) continue;
+        for (const item of Object.values(textura)) item.dispose();
+        this.texturas.delete(chave);
+      }
     },
 
     folhear(passo) {

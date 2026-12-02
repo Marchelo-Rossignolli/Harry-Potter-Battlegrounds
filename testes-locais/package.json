@@ -1,0 +1,14 @@
+{
+  "name": "hpb-testes-locais",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node modo-mesa.cjs && node colisao-feiticos.cjs && node conjuracao-webxr.cjs"
+  },
+  "devDependencies": {
+    "iwer": "2.8.0",
+    "playwright-core": "1.65.1"
+  }
+}
