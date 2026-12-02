@@ -17,6 +17,9 @@
   <script src="js/components/comando-voz.js"></script>
   <script src="js/components/reforco-voz.js"></script>
   <script src="js/components/grimorio.js"></script>
+  <script src="js/components/objeto-lancavel.js"></script>
+  <script src="js/components/laco-feiticos.js"></script>
+  <script src="js/components/efeitos-laco.js"></script>
 </head>
 <body>
   <aside aria-label="Controles do campo de treino">
@@ -50,12 +53,15 @@
   </aside>
   <a-scene background="color: #cbd8d2" fog="type: exponential; color: #ccd7d1; density: 0.024"
            webxr="referenceSpaceType: local-floor" xr-mode-ui="enabled: false; XRMode: vr"
-           carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz reforco-voz>
+           carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz reforco-voz laco-feiticos efeitos-laco>
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
       <a-asset-item id="wand-model" src="assets/models/varinha.glb"></a-asset-item>
       <a-asset-item id="grimorio-model" src="assets/models/grimorio.glb"></a-asset-item>
+      <a-asset-item id="caixote-model" src="assets/models/caixote.glb"></a-asset-item>
+      <a-asset-item id="barril-model" src="assets/models/barril.glb"></a-asset-item>
+      <a-asset-item id="balde-model" src="assets/models/balde.glb"></a-asset-item>
       <a-mixin id="marker-post" geometry="primitive: cylinder; radius: 0.035; height: 1.2" material="color: #615047"></a-mixin>
       <a-mixin id="marker-orb" geometry="primitive: octahedron; radius: 0.12" material="color: #efbf71; metalness: 0.25; roughness: 0.55"></a-mixin>
     </a-assets>
@@ -70,6 +76,14 @@
     <a-entity position="1.5 0 -4">
       <a-entity class="obstaculo-feitico" mixin="marker-post" position="0 0.6 0"></a-entity>
       <a-entity id="marker-right" class="obstaculo-feitico" mixin="marker-orb" position="0 1.2 0"></a-entity>
+    </a-entity>
+    <a-entity id="objetos-lancaveis">
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.6 0 -3" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-3.1 0 -4.6" gltf-model="#barril-model" objeto-lancavel="tipo: barril"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.35 0 -2.1" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.7 0 -3.2" gltf-model="#barril-model" objeto-lancavel="tipo: barril"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="3.15 0 -4.8" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.35 0 -2.2" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
     </a-entity>
     <a-entity id="player-rig" locomocao-jogador>
       <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
