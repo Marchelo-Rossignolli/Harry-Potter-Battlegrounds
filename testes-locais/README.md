@@ -1,17 +1,17 @@
-# Testes Locais
+# Testes locais
 
 Os ensaios verificam a conjuração em modo de mesa e em WebXR emulado no computador. A execução requer Node.js 20 ou superior, npm, Google Chrome instalado e acesso à distribuição do A-Frame usada pela cena.
 
 Na raiz do repositório, instale as dependências nas versões do arquivo de bloqueio:
 
 ```powershell
-npm --prefix "Testes Locais" ci
+npm --prefix testes-locais ci
 ```
 
 Execute os três ensaios com um único comando:
 
 ```powershell
-npm --prefix "Testes Locais" test
+npm --prefix testes-locais test
 ```
 
 Cada ensaio abre o Chrome em segundo plano e serve a pasta `src/` da mesma cópia do repositório em uma porta efêmera de `127.0.0.1`. Uma falha interrompe a sequência e produz código de saída diferente de zero.
