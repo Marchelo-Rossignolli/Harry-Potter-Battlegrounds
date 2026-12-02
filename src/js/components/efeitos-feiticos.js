@@ -2,17 +2,38 @@
  * Componente A-Frame: efeitos-feiticos
  * Gerencia a carga luminosa e o badge diegético na ponta da varinha (#wand-tip / #aim-ray),
  * além do disparo de projéteis e feixes contínuos no espaço 3D (100% independentes de #head
- * e congelados na pose exata do disparo) e detecção de impacto contra #training-dummy.
+ * e congelados na pose exata do disparo) e da detecção de impacto contra os alvos: o boneco
+ * (#training-dummy) e qualquer elemento com a classe `alvo-feitico`.
  *
- * Feitiços da PoC:
+ * Feitiços:
  * - levioso (#8b3dff): projétil roxo rápido com rastro de partículas.
- * - bombarda (#ff3b1f + #ffe066 + #66f2ff): projétil ígneo com faíscas vermelho/amarelo/ciano na ponta.
+ * - bombarda (#ff3b1f + #ffe066 + #66f2ff): projétil ígneo com faíscas; na completa, onda de choque
+ *   que também atinge os alvos no raio da tabela de dano.
  * - crucio (#2be84a): feixe verde contínuo (~2s) com espinhos e raios laterais verdes.
  * - expelliarmus (#e6192e): raio vermelho contínuo crepitante até o alvo.
+ * - confringo (#ff7b00 + #d90467 + #fff6cc): bola de fogo; no acerto, deixa o alvo `queimando`.
+ * - diffindo (#2563eb + #f0f7ff + #0f2466): lâmina em meia-lua na orientação do corte
+ *   (`feitico-disparado` com `corte: {angulo, inicio, fim}`, ângulo em graus no plano da vista,
+ *   0 = horizontal, positivo no sentido anti-horário; sem ela, 35°). Emite `feitico-corte` ao
+ *   atingir algo. `feitico-orientado` {feitico: 'diffindo', corte} mostra a prévia do corte na ponta.
+ * - accio e wingardium-leviosa: agem sobre objetos e ficam com os componentes dos objetos;
+ *   aqui só há o clarão na ponta.
+ *
+ * Disparo: cada `feitico-disparado` traz `disparo` (inteiro único por disparo, do traçado; na
+ * falta dele, um número local). O ID acompanha o efeito (`item.disparo`), o `feitico-acerto`, a
+ * área da Bombarda e o `feitico-corte`. A confirmação tardia da voz promove só o disparo com o
+ * mesmo ID (`disparoPromovido`), nunca um acerto de outro disparo do mesmo feitiço.
+ *
+ * Conjuração: cada efeito ativo pode receber `conjuracao` ('simples' | 'completa'), preenchida
+ * pelo reforço de voz. A simples é menor e mais discreta; a completa é maior e ganha camadas
+ * extras. A ponta da varinha passa à completa quando chega `feitico-voz` confirmado antes do disparo.
  */
 (function () {
   const DEFAULT_AIM_COLOR = '#fff1ac';
   const MAX_RAY_DISTANCE = 14.0;
+  const ANGULO_CORTE_PADRAO = THREE.MathUtils.degToRad(35);
+  const RAIO_BOMBARDA_PADRAO = 1.5;
+  const UP = new THREE.Vector3(0, 1, 0);
 
   const SPELL_META = {
     levioso: {
@@ -49,14 +70,64 @@
       accent: '#ff8592',
       type: 'beam',
       duration: 0.95
+    },
+    confringo: {
+      id: 'confringo',
+      label: 'CONFRINGO',
+      color: '#ff7b00',
+      accent: '#d90467',
+      core: '#fff6cc',
+      type: 'projectile',
+      speed: 11.5,
+      maxLifetime: 1.5
+    },
+    diffindo: {
+      id: 'diffindo',
+      label: 'DIFFINDO',
+      color: '#2563eb',
+      accent: '#f0f7ff',
+      edge: '#0f2466',
+      type: 'projectile',
+      speed: 17.0,
+      maxLifetime: 1.1
+    },
+    accio: {
+      id: 'accio',
+      label: 'ACCIO',
+      color: '#ffb703',
+      accent: '#ffe08a',
+      type: 'objeto'
+    },
+    'wingardium-leviosa': {
+      id: 'wingardium-leviosa',
+      label: 'WINGARDIUM LEVIOSA',
+      color: '#38d9f5',
+      accent: '#e6fbff',
+      type: 'objeto'
     }
+  };
+
+  // Escala do corpo de cada efeito por conjuração (simples, completa).
+  const ESCALA_CONJURACAO = {
+    padrao: { simples: 0.8, completa: 1.15 },
+    diffindo: { simples: 0.6, completa: 1.5 }
+  };
+
+  const TEXTURAS = {
+    brasa: 'assets/textures/efeitos/brasa-confringo.png',
+    corte: 'assets/textures/efeitos/corte-diffindo.png'
   };
 
   function normalizeSpellKey(raw) {
     if (!raw) return null;
     const s = String(raw).trim().toLowerCase();
     if (s === 'ascendio') return 'levioso';
+    if (s === 'wingardium') return 'wingardium-leviosa';
     return SPELL_META[s] ? s : null;
+  }
+
+  function tipoConjuracao(conjuracao) {
+    return conjuracao === 'completa' ? 'completa' : 'simples';
   }
 
   function toVector3(vecLike, fallback) {
@@ -75,6 +146,42 @@
     }
     if (fallback) out.copy(fallback);
     return out;
+  }
+
+  function plain(v) {
+    return { x: v.x, y: v.y, z: v.z };
+  }
+
+  /**
+   * Base voltada para a mira: X horizontal à direita de quem lança, Y para cima e -Z na direção
+   * do disparo. Girar em Z por um ângulo positivo gira no sentido anti-horário visto pelo jogador.
+   */
+  function baseDaMira(direcao) {
+    const frente = direcao.clone().normalize();
+    const direita = new THREE.Vector3().crossVectors(frente, UP);
+    if (direita.lengthSq() < 1e-6) direita.set(1, 0, 0);
+    direita.normalize();
+    const cima = new THREE.Vector3().crossVectors(direita, frente).normalize();
+    const matriz = new THREE.Matrix4().makeBasis(direita, cima, frente.clone().negate());
+    return { direita, cima, frente, quaternion: new THREE.Quaternion().setFromRotationMatrix(matriz) };
+  }
+
+  /**
+   * Ângulo do corte, em radianos para uso interno: do campo `angulo` (graus, contrato do traçado)
+   * ou, na falta dele, do traço `inicio` → `fim` projetado na mira.
+   */
+  function anguloDoCorte(corte, direcao) {
+    if (corte && typeof corte.angulo === 'number' && Number.isFinite(corte.angulo)) {
+      return THREE.MathUtils.degToRad(corte.angulo);
+    }
+    if (corte && corte.inicio && corte.fim) {
+      const traco = toVector3(corte.fim).sub(toVector3(corte.inicio));
+      const base = baseDaMira(direcao);
+      const x = traco.dot(base.direita);
+      const y = traco.dot(base.cima);
+      if (x * x + y * y > 1e-6) return Math.atan2(y, x);
+    }
+    return ANGULO_CORTE_PADRAO;
   }
 
   /**
@@ -99,13 +206,26 @@
     });
   }
 
+  /** Meia-lua ao longo de X (-0,5 a 0,5), com a barriga para +Y. */
+  function criarGeometriaMeiaLua(espessura) {
+    const forma = new THREE.Shape();
+    forma.moveTo(-0.5, 0);
+    forma.quadraticCurveTo(0, 0.42, 0.5, 0);
+    forma.quadraticCurveTo(0, 0.42 - espessura, -0.5, 0);
+    return new THREE.ShapeGeometry(forma, 16);
+  }
+
   AFRAME.registerComponent('efeitos-feiticos', {
     schema: {
       wandTipSelector: { type: 'string', default: '#wand-tip' },
       aimRaySelector: { type: 'string', default: '#aim-ray' },
       dummySelector: { type: 'string', default: '#training-dummy' },
+      // Alvos que recebem `feitico-acerto`, além do boneco.
+      targetSelector: { type: 'string', default: '.alvo-feitico' },
       // Elementos sólidos que interrompem feitiços que erram o boneco.
-      obstacleSelector: { type: 'string', default: '#field-bounds, .obstaculo-feitico' }
+      obstacleSelector: { type: 'string', default: '#field-bounds, .obstaculo-feitico' },
+      // Prazo, a partir da explosão, em que a voz ainda promove a Bombarda à onda de choque.
+      janelaPromocao: { type: 'number', default: 2 }
     },
 
     init() {
@@ -115,6 +235,13 @@
       this.transientBursts = [];
       this.primedSpell = null;
       this.chargeTime = 0;
+      this.tipConjuracao = 'simples';
+      this.vozPendente = null;
+      this.relogio = 0;
+      this.ultimaBombarda = null;
+      this.contadorDisparos = 0;
+      this.ultimoDisparo = {};
+      this.disparoAtual = null;
 
       this.effectsRoot = new THREE.Group();
       this.effectsRoot.name = 'spell-effects-root';
@@ -138,25 +265,41 @@
         expJag: new THREE.OctahedronGeometry(0.042, 0),
         expRing1: new THREE.RingGeometry(0.11, 0.16, 24),
         expRing2: new THREE.RingGeometry(0.04, 0.08, 20),
-        impactShock: new THREE.SphereGeometry(0.5, 18, 12)
+        impactShock: new THREE.SphereGeometry(0.5, 18, 12),
+        conCore: new THREE.SphereGeometry(0.05, 14, 14),
+        conFlame: new THREE.ConeGeometry(0.035, 0.22, 7),
+        plano: new THREE.PlaneGeometry(1, 1),
+        meiaLua: criarGeometriaMeiaLua(0.2),
+        fioMeiaLua: criarGeometriaMeiaLua(0.05),
+        choqueAnel: new THREE.RingGeometry(0.42, 0.5, 40)
       };
       this.sharedGeos.levStreak.rotateX(Math.PI / 2);
       this.sharedGeos.bomBody.rotateX(Math.PI / 2);
+      this.sharedGeos.conFlame.rotateX(Math.PI / 2);
       Object.values(this.sharedGeos).forEach(g => {
         g.userData = { shared: true };
       });
+
+      this.carregarTexturas();
 
       this.onSpellRecognized = this.onSpellRecognized.bind(this);
       this.onSpellCancelled = this.onSpellCancelled.bind(this);
       this.onSpellFailed = this.onSpellFailed.bind(this);
       this.onSpellFired = this.onSpellFired.bind(this);
+      this.onVoz = this.onVoz.bind(this);
+      this.onConjuracao = this.onConjuracao.bind(this);
+      this.onOrientado = this.onOrientado.bind(this);
 
       this.setupTipChargeVisuals();
+      this.anguloPrevia = null;
 
       this.sceneEl.addEventListener('feitico-reconhecido', this.onSpellRecognized);
       this.sceneEl.addEventListener('feitico-cancelado', this.onSpellCancelled);
       this.sceneEl.addEventListener('feitico-falhou', this.onSpellFailed);
       this.sceneEl.addEventListener('feitico-disparado', this.onSpellFired);
+      this.sceneEl.addEventListener('feitico-voz', this.onVoz);
+      this.sceneEl.addEventListener('feitico-conjuracao', this.onConjuracao);
+      this.sceneEl.addEventListener('feitico-orientado', this.onOrientado);
     },
 
     remove() {
@@ -164,6 +307,9 @@
       this.sceneEl.removeEventListener('feitico-cancelado', this.onSpellCancelled);
       this.sceneEl.removeEventListener('feitico-falhou', this.onSpellFailed);
       this.sceneEl.removeEventListener('feitico-disparado', this.onSpellFired);
+      this.sceneEl.removeEventListener('feitico-voz', this.onVoz);
+      this.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
+      this.sceneEl.removeEventListener('feitico-orientado', this.onOrientado);
 
       this.clearTipCharge();
       if (this.tipChargeGroup) {
@@ -180,6 +326,25 @@
       if (this.sharedGeos) {
         Object.values(this.sharedGeos).forEach(g => g.dispose());
       }
+      Object.values(this.texturas || {}).forEach(t => t.textura?.dispose());
+    },
+
+    /** Texturas do Design. Uma textura ausente deixa o efeito na versão procedural. */
+    carregarTexturas() {
+      const loader = new THREE.TextureLoader();
+      this.texturas = {};
+      for (const [nome, url] of Object.entries(TEXTURAS)) {
+        const registro = { pronta: false, textura: null };
+        registro.textura = loader.load(url, () => { registro.pronta = true; }, undefined, () => {});
+        registro.textura.colorSpace = THREE.SRGBColorSpace;
+        this.texturas[nome] = registro;
+      }
+    },
+
+    /** Textura carregada pelo nome (`brasa`, `corte`), ou null enquanto não estiver disponível. */
+    textura(nome) {
+      const registro = this.texturas?.[nome];
+      return registro?.pronta ? registro.textura : null;
     },
 
     getWandTipEl() {
@@ -203,13 +368,22 @@
       return this.dummyEl;
     },
 
+    /** Boneco e demais elementos com a classe de alvo, sem repetição. */
+    getTargets() {
+      const alvos = new Set();
+      const dummy = this.getDummyEl();
+      if (dummy) alvos.add(dummy);
+      this.sceneEl.querySelectorAll(this.data.targetSelector).forEach(el => alvos.add(el));
+      return [...alvos].filter(el => el.object3D && el.object3D.visible !== false);
+    },
+
     setupTipChargeVisuals() {
       const tipEl = this.getWandTipEl();
       this.tipChargeGroup = new THREE.Group();
       this.tipChargeGroup.name = 'wand-tip-charge';
       this.tipChargeGroup.visible = false;
 
-      // Núcleo brilhante na ponta da varinha
+      // Núcleo brilhante na ponta da varinha (raio 0,024 m; 0,045 m na completa)
       const coreGeo = new THREE.SphereGeometry(0.024, 16, 16);
       this.tipCoreMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -316,6 +490,21 @@
       }
     },
 
+    /**
+     * Ponta da varinha por conjuração. Simples: esfera pequena e estável. Completa: núcleo maior e
+     * branco, halo e anel pulsantes e faíscas na cor do feitiço.
+     */
+    setTipConjuracao(tipo) {
+      this.tipConjuracao = tipoConjuracao(tipo);
+      const completa = this.tipConjuracao === 'completa';
+      const accent = this.primedSpell?.accent || '#ffffff';
+      this.tipCoreMat.color.set(completa ? '#ffffff' : accent);
+      this.tipHaloMesh.visible = completa;
+      this.tipRingMesh.visible = completa;
+      this.tipParticles.forEach(p => { p.mesh.visible = completa; });
+      this.tipCoreMesh.scale.setScalar(completa ? 1.85 : 1.04);
+    },
+
     setAimRayColor(colorStr) {
       const aimRay = this.getAimRayEl();
       if (!aimRay) return;
@@ -331,6 +520,7 @@
       const label = meta ? meta.label : String(detail.feitico || 'FEITICO').toUpperCase();
 
       this.ensureTipAttached();
+      if (key !== 'diffindo') this.esconderPrevia();
       this.primedSpell = {
         key: key || String(detail.feitico || 'levioso').toLowerCase(),
         color,
@@ -352,6 +542,7 @@
           p.mat.color.set(idx % 2 === 0 ? color : accent);
         }
       });
+      this.setTipConjuracao(this.vozPendente && this.vozPendente === this.primedSpell.key ? 'completa' : 'simples');
 
       this.tipChargeGroup.visible = true;
       this.setAimRayColor(color);
@@ -369,11 +560,33 @@
       }
     },
 
+    /**
+     * Voz reconhecida. Antes do disparo, a ponta passa à completa; depois do disparo, um pulso de
+     * expansão na ponta confirma a promoção do feitiço lançado.
+     */
+    onVoz(event) {
+      const detail = event?.detail || {};
+      if (!detail.confirmado) return;
+      const key = normalizeSpellKey(detail.feitico) || detail.feitico;
+      if (detail.depoisDoDisparo) {
+        const meta = SPELL_META[key];
+        this.spawnTipPulse(meta ? meta.color : '#ffd76a');
+        return;
+      }
+      this.vozPendente = key;
+      if (this.primedSpell && this.primedSpell.key === key) {
+        this.setTipConjuracao('completa');
+        this.spawnTipPulse(this.primedSpell.color);
+      }
+    },
+
     onSpellCancelled() {
+      this.vozPendente = null;
       this.clearTipCharge();
     },
 
     onSpellFailed() {
+      this.vozPendente = null;
       this.clearTipCharge();
       const tipPose = this.getWandTipWorldRay();
       this.spawnMuzzleBurst(tipPose.origin, '#ff4d4d', '#ff9999', 6, 0.25);
@@ -381,6 +594,7 @@
 
     clearTipCharge() {
       this.primedSpell = null;
+      this.esconderPrevia();
       if (this.tipChargeGroup) {
         this.tipChargeGroup.visible = false;
       }
@@ -389,6 +603,79 @@
         if (this.badgeEl.object3D) this.badgeEl.object3D.visible = false;
       }
       this.setAimRayColor(DEFAULT_AIM_COLOR);
+    },
+
+    /**
+     * Prévia do corte do Diffindo: ao fim do traço reto, uma meia-lua pequena à frente da ponta da
+     * varinha, já na orientação do corte, até o disparo ou o cancelamento.
+     */
+    onOrientado(event) {
+      const detail = event?.detail || {};
+      if (normalizeSpellKey(detail.feitico) !== 'diffindo') return;
+      const { direction } = this.getWandTipWorldRay();
+      this.anguloPrevia = anguloDoCorte(detail.corte, direction);
+      if (!this.previaCorte) this.criarPrevia();
+      this.previaCorte.lamina.rotation.z = this.anguloPrevia;
+      this.previaCorte.grupo.visible = true;
+      this.previaCorte.tempo = 0;
+      this.atualizarPrevia(0);
+    },
+
+    criarPrevia() {
+      const meta = SPELL_META.diffindo;
+      const grupo = new THREE.Group();
+      grupo.name = 'previa-corte-diffindo';
+      grupo.visible = false;
+      const lamina = new THREE.Group();
+      grupo.add(lamina);
+      const tamanho = 0.22;
+      const materiais = [];
+      const camada = (geo, cor, s, z, opacidade) => {
+        const mat = this.material({ color: cor, opacity: opacidade, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = 'spell-ignore-raycast';
+        mesh.scale.set(tamanho * s, tamanho * s, 1);
+        mesh.position.set(0, -tamanho * 0.12, z);
+        lamina.add(mesh);
+        materiais.push({ mat, base: opacidade });
+      };
+      const textura = this.textura('corte');
+      if (textura) {
+        const plano = new THREE.Mesh(this.sharedGeos.plano, this.material({ map: textura, depthWrite: false, side: THREE.DoubleSide }));
+        plano.name = 'spell-ignore-raycast';
+        plano.scale.setScalar(tamanho);
+        lamina.add(plano);
+        materiais.push({ mat: plano.material, base: 1 });
+      } else {
+        camada(this.sharedGeos.meiaLua, meta.edge, 1.1, -0.001, 0.8);
+        camada(this.sharedGeos.meiaLua, meta.color, 1, 0, 0.85);
+        camada(this.sharedGeos.fioMeiaLua, meta.accent, 0.92, 0.001, 1);
+      }
+      // Fio reto ao longo do corte, para ler a orientação mesmo de lado.
+      const fio = new THREE.Mesh(this.sharedGeos.plano, this.material({ color: meta.accent, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+      fio.name = 'spell-ignore-raycast';
+      fio.scale.set(tamanho * 1.5, 0.004, 1);
+      lamina.add(fio);
+      materiais.push({ mat: fio.material, base: 0.9 });
+      this.effectsRoot.add(grupo);
+      this.previaCorte = { grupo, lamina, materiais, tempo: 0 };
+    },
+
+    atualizarPrevia(dt) {
+      const previa = this.previaCorte;
+      if (!previa || !previa.grupo.visible) return;
+      previa.tempo += dt;
+      const { origin, direction } = this.getWandTipWorldRay();
+      previa.grupo.position.copy(origin).addScaledVector(direction, 0.24);
+      previa.grupo.quaternion.copy(baseDaMira(direction).quaternion);
+      const brilho = 0.8 + 0.2 * Math.sin(previa.tempo * 8);
+      for (const m of previa.materiais) m.mat.opacity = m.base * brilho;
+      previa.lamina.scale.setScalar(Math.min(1, 0.4 + previa.tempo * 6));
+    },
+
+    esconderPrevia() {
+      this.anguloPrevia = null;
+      if (this.previaCorte) this.previaCorte.grupo.visible = false;
     },
 
     getWandTipWorldRay() {
@@ -405,49 +692,68 @@
       return { origin, direction };
     },
 
+    /** Malhas de um alvo que contam para a colisão (sem efeitos visuais). */
+    meshesOf(el) {
+      const meshes = [];
+      el.object3D.updateMatrixWorld(true);
+      el.object3D.traverseVisible(node => {
+        if (node.isMesh && node.name !== 'spell-ignore-raycast') meshes.push(node);
+      });
+      return meshes;
+    },
+
     /**
-     * Testa interseção do raio (origin, direction) contra o volume do boneco (#training-dummy).
-     * Usa THREE.Raycaster nas malhas 3D do boneco; o cilindro delimitador só substitui
-     * a malha enquanto o modelo não estiver carregado.
+     * Testa interseção do raio (origin, direction) contra os alvos: o boneco e os elementos com a
+     * classe de alvo. Usa THREE.Raycaster nas malhas; o cilindro delimitador só substitui a malha
+     * do boneco enquanto o modelo não estiver carregado. Devolve o alvo mais próximo em `alvoEl`.
      */
-    testDummyHit(origin, direction, maxDistance = MAX_RAY_DISTANCE) {
-      const dummyEl = this.getDummyEl();
-      if (!dummyEl || !dummyEl.object3D) {
-        return { hit: false, distance: maxDistance, point: origin.clone().addScaledVector(direction, maxDistance) };
+    testTargetHit(origin, direction, maxDistance = MAX_RAY_DISTANCE) {
+      const miss = { hit: false, distance: maxDistance, point: origin.clone().addScaledVector(direction, maxDistance), alvoEl: null };
+      const meshes = [];
+      const donos = new Map();
+      for (const el of this.getTargets()) {
+        for (const mesh of this.meshesOf(el)) {
+          meshes.push(mesh);
+          donos.set(mesh, el);
+        }
       }
 
-      dummyEl.object3D.updateMatrixWorld(true);
-      const dummyPos = new THREE.Vector3();
-      dummyEl.object3D.getWorldPosition(dummyPos);
-
-      // 1. Tenta Raycaster direto nas meshes do boneco
-      const meshes = [];
-      dummyEl.object3D.traverse(node => {
-        if (node.isMesh && node.name !== 'spell-ignore-raycast') {
-          meshes.push(node);
-        }
-      });
-
+      let melhor = null;
       if (meshes.length > 0) {
         this.raycaster.set(origin, direction);
         this.raycaster.near = 0.01;
         this.raycaster.far = maxDistance;
-        const hits = this.raycaster.intersectObjects(meshes, false);
-        if (hits.length > 0) {
-          return {
+        const hit = this.raycaster.intersectObjects(meshes, false)[0];
+        if (hit) {
+          melhor = {
             hit: true,
-            distance: hits[0].distance,
-            point: hits[0].point.clone(),
-            normal: hits[0].face ? hits[0].face.normal.clone() : direction.clone().negate()
+            distance: hit.distance,
+            point: hit.point.clone(),
+            normal: hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : direction.clone().negate(),
+            alvoEl: donos.get(hit.object)
           };
         }
       }
 
       // Com o modelo carregado, a malha é a referência: um disparo que a contorna erra.
-      const miss = { hit: false, distance: maxDistance, point: origin.clone().addScaledVector(direction, maxDistance) };
-      if (dummyEl.getObject3D('mesh')) return miss;
+      const dummyEl = this.getDummyEl();
+      if (dummyEl && dummyEl.object3D && !dummyEl.getObject3D('mesh')) {
+        const cilindro = this.testDummyCylinder(dummyEl, origin, direction, melhor ? melhor.distance : maxDistance);
+        if (cilindro) melhor = cilindro;
+      }
+      return melhor || miss;
+    },
 
-      // 2. Volume cilíndrico auxiliar enquanto a malha não estiver disponível (raio 0.56m, altura 0.0..1.85m a partir da base atual do boneco)
+    /** Compatibilidade: acerto no boneco ou em outro alvo. */
+    testDummyHit(origin, direction, maxDistance = MAX_RAY_DISTANCE) {
+      return this.testTargetHit(origin, direction, maxDistance);
+    },
+
+    /** Volume cilíndrico auxiliar do boneco enquanto a malha não estiver disponível (raio 0,56 m, altura 1,85 m). */
+    testDummyCylinder(dummyEl, origin, direction, maxDistance) {
+      dummyEl.object3D.updateMatrixWorld(true);
+      const dummyPos = new THREE.Vector3();
+      dummyEl.object3D.getWorldPosition(dummyPos);
       const cylRadius = 0.56;
       const minY = dummyPos.y - 0.05;
       const maxY = dummyPos.y + 1.85;
@@ -458,42 +764,43 @@
       const dz = direction.z;
 
       const a = dx * dx + dz * dz;
-      if (a > 1e-6) {
-        const b = 2 * (ox * dx + oz * dz);
-        const c = ox * ox + oz * oz - cylRadius * cylRadius;
-        const disc = b * b - 4 * a * c;
-        if (disc >= 0) {
-          const sqrtDisc = Math.sqrt(disc);
-          const t1 = (-b - sqrtDisc) / (2 * a);
-          const t2 = (-b + sqrtDisc) / (2 * a);
-          const tCandidate = t1 >= 0.05 ? t1 : (t2 >= 0.05 ? t2 : -1);
-          if (tCandidate > 0 && tCandidate <= maxDistance) {
-            const hitY = origin.y + direction.y * tCandidate;
-            if (hitY >= minY && hitY <= maxY) {
-              const hitPoint = origin.clone().addScaledVector(direction, tCandidate);
-              return {
-                hit: true,
-                distance: tCandidate,
-                point: hitPoint
-              };
-            }
-          }
-        }
-      }
-
-      return miss;
+      if (a <= 1e-6) return null;
+      const b = 2 * (ox * dx + oz * dz);
+      const c = ox * ox + oz * oz - cylRadius * cylRadius;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) return null;
+      const sqrtDisc = Math.sqrt(disc);
+      const t1 = (-b - sqrtDisc) / (2 * a);
+      const t2 = (-b + sqrtDisc) / (2 * a);
+      const tCandidate = t1 >= 0.05 ? t1 : (t2 >= 0.05 ? t2 : -1);
+      if (tCandidate <= 0 || tCandidate > maxDistance) return null;
+      const hitY = origin.y + direction.y * tCandidate;
+      if (hitY < minY || hitY > maxY) return null;
+      return {
+        hit: true,
+        distance: tCandidate,
+        point: origin.clone().addScaledVector(direction, tCandidate),
+        normal: direction.clone().negate(),
+        alvoEl: dummyEl
+      };
     },
 
     /**
      * Primeiro obstáculo do cenário (pátio, muros, piso e balizas) atingido pelo raio.
+     * O próprio alvo atingido não conta como obstáculo, mesmo que também tenha a classe de obstáculo.
      * Retorna null quando nada sólido cruza a trajetória até maxDistance.
      */
-    testObstacleHit(origin, direction, maxDistance = MAX_RAY_DISTANCE) {
+    testObstacleHit(origin, direction, maxDistance = MAX_RAY_DISTANCE, ignorarEl = null) {
       const meshes = [];
+      const donos = new Map();
       this.sceneEl.querySelectorAll(this.data.obstacleSelector).forEach(el => {
+        if (el === ignorarEl) return;
         el.object3D.updateMatrixWorld(true);
         el.object3D.traverseVisible(node => {
-          if (node.isMesh && node.name !== 'spell-ignore-raycast') meshes.push(node);
+          if (node.isMesh && node.name !== 'spell-ignore-raycast') {
+            meshes.push(node);
+            donos.set(node, el);
+          }
         });
       });
       if (!meshes.length) return null;
@@ -505,26 +812,30 @@
       const normal = hit.face
         ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
         : direction.clone().negate();
-      return { distance: hit.distance, point: hit.point.clone(), normal };
+      return { distance: hit.distance, point: hit.point.clone(), normal, el: donos.get(hit.object) };
     },
 
     /** Explosão no ponto de contato com o cenário; Bombarda tem onda de choque maior. */
-    spawnImpact(spellKey, point, normal) {
+    spawnImpact(spellKey, point, normal, conjuracao) {
       const meta = SPELL_META[spellKey] || SPELL_META.levioso;
       const bombarda = spellKey === 'bombarda';
+      const completa = conjuracao === 'completa';
       const group = new THREE.Group();
       group.name = 'spell-impact-' + spellKey;
       group.position.copy(point).addScaledVector(normal, 0.03);
-      const palette = bombarda ? [meta.color, meta.accent, meta.cyan] : [meta.color, meta.accent];
+      const palette = bombarda ? [meta.color, meta.accent, meta.cyan]
+        : spellKey === 'confringo' ? [meta.color, meta.accent, meta.core]
+          : [meta.color, meta.accent];
       const particles = [];
-      const count = bombarda ? 28 : 12;
+      const count = bombarda ? 28 : spellKey === 'confringo' ? 22 : 12;
+      const geo = bombarda ? this.sharedGeos.bomSpark : spellKey === 'confringo' ? this.sharedGeos.conFlame : this.sharedGeos.muzzlePart;
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length], transparent: true, opacity: 0.95 });
-        const mesh = new THREE.Mesh(bombarda ? this.sharedGeos.bomSpark : this.sharedGeos.muzzlePart, mat);
-        if (!bombarda) mesh.scale.setScalar(2.2);
+        const mesh = new THREE.Mesh(geo, mat);
+        if (geo === this.sharedGeos.muzzlePart) mesh.scale.setScalar(2.2);
         const vel = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
           .normalize().addScaledVector(normal, 0.9).normalize()
-          .multiplyScalar((bombarda ? 2.2 : 1.1) * (0.5 + Math.random()));
+          .multiplyScalar((bombarda ? 2.2 : 1.1) * (completa ? 1.3 : 1) * (0.5 + Math.random()));
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vel.clone().normalize());
         group.add(mesh);
         particles.push({ mesh, mat, vel });
@@ -536,21 +847,100 @@
       shock.scale.setScalar(0.05);
       group.add(shock);
       this.effectsRoot.add(group);
+      const base = bombarda ? 1.3 : spellKey === 'confringo' ? 0.6 : 0.35;
       this.transientBursts.push({
-        group, particles, elapsed: 0, duration: bombarda ? 0.7 : 0.4,
-        shock: { mesh: shock, mat: shockMat, size: bombarda ? 1.3 : 0.35 }
+        group, particles, elapsed: 0, duration: bombarda ? 0.7 : 0.45,
+        shock: { mesh: shock, mat: shockMat, size: base * (completa ? 1.3 : 1) }
       });
       this.sceneEl.emit('feitico-impacto', {
-        feitico: spellKey, ponto: { x: point.x, y: point.y, z: point.z }
+        feitico: spellKey, ponto: plain(point)
       }, false);
+    },
+
+    /** Pulso de expansão na ponta da varinha (confirmação da voz). */
+    spawnTipPulse(cor) {
+      const origem = this.getWandTipWorldRay().origin;
+      const group = new THREE.Group();
+      group.position.copy(origem);
+      const camera = this.sceneEl.camera;
+      if (camera) group.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion()));
+      const anelMat = new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+      const anel = new THREE.Mesh(this.sharedGeos.choqueAnel, anelMat);
+      anel.scale.setScalar(0.04);
+      group.add(anel);
+      const ouroMat = new THREE.MeshBasicMaterial({ color: '#ffd76a', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+      const ouro = new THREE.Mesh(this.sharedGeos.choqueAnel, ouroMat);
+      ouro.scale.setScalar(0.02);
+      group.add(ouro);
+      this.effectsRoot.add(group);
+      this.transientBursts.push({
+        group, particles: [], elapsed: 0, duration: 0.4,
+        aneis: [{ mesh: anel, mat: anelMat, de: 0.04, ate: 0.3 }, { mesh: ouro, mat: ouroMat, de: 0.02, ate: 0.2 }]
+      });
+    },
+
+    /** Onda de choque esférica da Bombarda completa, com clarão ciano e amarelo. */
+    spawnShockwave(point, raio) {
+      const group = new THREE.Group();
+      group.position.copy(point);
+      const meta = SPELL_META.bombarda;
+      const esferaMat = new THREE.MeshBasicMaterial({ color: meta.cyan, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+      const esfera = new THREE.Mesh(this.sharedGeos.impactShock, esferaMat);
+      esfera.scale.setScalar(0.1);
+      group.add(esfera);
+      const flashMat = new THREE.MeshBasicMaterial({ color: meta.accent, transparent: true, opacity: 0.85, depthWrite: false });
+      const clarao = new THREE.Mesh(this.sharedGeos.impactShock, flashMat);
+      clarao.scale.setScalar(0.1);
+      group.add(clarao);
+      const aneis = [];
+      for (let i = 0; i < 3; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: i === 1 ? meta.accent : meta.cyan, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide
+        });
+        const anel = new THREE.Mesh(this.sharedGeos.choqueAnel, mat);
+        anel.rotation.set(Math.PI / 2 + (i - 1) * 0.5, (i - 1) * 0.4, 0);
+        group.add(anel);
+        aneis.push({ mesh: anel, mat, de: 0.1, ate: raio * 2 });
+      }
+      this.effectsRoot.add(group);
+      this.transientBursts.push({
+        group, particles: [], elapsed: 0, duration: 0.6, aneis,
+        shock: { mesh: esfera, mat: esferaMat, size: raio * 2, opacidade: 0.5 },
+        flash: { mesh: clarao, mat: flashMat, size: raio * 0.8 }
+      });
     },
 
     onSpellFired(event) {
       const detail = event?.detail || {};
-      const key = normalizeSpellKey(detail.feitico || this.primedSpell?.key) || 'levioso';
-      const meta = SPELL_META[key] || SPELL_META.levioso;
+      const key = normalizeSpellKey(detail.feitico || this.primedSpell?.key);
+      this.vozPendente = null;
+      // Feitiço desconhecido: só limpa a ponta, sem lançar outro efeito no lugar.
+      if (!key) {
+        this.clearTipCharge();
+        return;
+      }
+      const meta = SPELL_META[key];
       const color = detail.cor || meta.color;
+      if (detail.disparo == null) detail.disparo = 'local-' + (++this.contadorDisparos);
+      this.ultimoDisparo[key] = detail.disparo;
+      this.disparoAtual = detail.disparo;
+      try {
+        this.lancar(key, meta, color, detail);
+      } finally {
+        this.disparoAtual = null;
+      }
+    },
 
+    /**
+     * Disparo que uma confirmação tardia da voz promove: o `disparo` do evento, quando vier, ou o
+     * último disparo desse feitiço (o mesmo que o reforço de voz promove).
+     */
+    disparoPromovido(feitico, detalhe = {}) {
+      if (detalhe.disparo != null) return detalhe.disparo;
+      return this.ultimoDisparo[normalizeSpellKey(feitico)] ?? null;
+    },
+
+    lancar(key, meta, color, detail) {
       const tipRay = this.getWandTipWorldRay();
       const origin = toVector3(detail.origem, tipRay.origin);
       const direction = toVector3(detail.direcao, tipRay.direction);
@@ -560,54 +950,165 @@
         direction.normalize();
       }
 
-      // Limpa o estado armado na ponta
+      // Limpa o estado armado na ponta (guardando a orientação da prévia do Diffindo)
+      const anguloPrevia = this.anguloPrevia;
       this.clearTipCharge();
 
       // Flash inicial na ponta da varinha
       this.spawnMuzzleBurst(origin, color, meta.accent, 10, 0.32);
 
+      // Accio e Wingardium agem sobre objetos, nos componentes dos próprios objetos.
+      if (meta.type === 'objeto') return;
+
       // Avalia interseção na direção real apontada pela varinha no instante do disparo
-      const hitResult = this.testDummyHit(origin, direction, MAX_RAY_DISTANCE);
-      // Um obstáculo à frente do boneco (ou no caminho de um erro) interrompe o feitiço.
-      const obstacle = this.testObstacleHit(origin, direction, hitResult.hit ? hitResult.distance : MAX_RAY_DISTANCE);
+      const hitResult = this.testTargetHit(origin, direction, MAX_RAY_DISTANCE);
+      // Um obstáculo à frente do alvo (ou no caminho de um erro) interrompe o feitiço.
+      const obstacle = this.testObstacleHit(origin, direction, hitResult.hit ? hitResult.distance : MAX_RAY_DISTANCE, hitResult.alvoEl);
       if (obstacle) {
         hitResult.hit = false;
+        hitResult.alvoEl = null;
         hitResult.distance = obstacle.distance;
         hitResult.point = obstacle.point;
         hitResult.obstacle = obstacle;
       }
 
+      const extras = {};
+      if (key === 'diffindo') {
+        // Sem `corte` no disparo, vale a orientação da prévia (último traço reto).
+        extras.angulo = detail.corte || anguloPrevia === null
+          ? anguloDoCorte(detail.corte, direction)
+          : anguloPrevia;
+      }
+
       if (meta.type === 'projectile') {
-        this.launchProjectile(key, meta, color, origin, direction, hitResult);
+        this.launchProjectile(key, meta, color, origin, direction, hitResult, extras);
       } else {
         this.launchContinuousBeam(key, meta, color, origin, direction, hitResult);
       }
     },
 
-    notifyDummyHit(spellKey, color, point, direction) {
+    /**
+     * Acerto num alvo: `feitico-acerto` (bubbles) no elemento atingido, com a conjuração do efeito
+     * quando já conhecida. O Confringo deixa o alvo `queimando`; o Diffindo emite `feitico-corte`.
+     */
+    notifyHit(spellKey, color, point, direction, alvoEl, item, extra = {}) {
       const payload = {
         feitico: spellKey,
         cor: color,
-        ponto: { x: point.x, y: point.y, z: point.z },
-        direcao: { x: direction.x, y: direction.y, z: direction.z }
+        ponto: plain(point),
+        direcao: plain(direction),
+        disparo: item?.disparo ?? this.disparoAtual ?? null,
+        ...extra
       };
+      if (item && item.conjuracao && !payload.conjuracao) {
+        payload.conjuracao = item.conjuracao;
+        if (typeof item.fator === 'number') payload.fator = item.fator;
+      }
+      if (spellKey === 'diffindo' && item) {
+        payload.corte = { angulo: THREE.MathUtils.radToDeg(item.angulo) };
+      }
 
-      const dummyEl = this.getDummyEl();
-      if (dummyEl) {
-        dummyEl.emit('feitico-acerto', payload, true);
+      const alvo = alvoEl || this.getDummyEl();
+      if (alvo) {
+        alvo.emit('feitico-acerto', payload, true);
       } else {
         this.sceneEl.emit('feitico-acerto', payload, false);
       }
+
+      const conjuracao = tipoConjuracao(payload.conjuracao);
+      if (spellKey === 'confringo' && alvo && AFRAME.components.queimando) {
+        if (!alvo.components.queimando) alvo.setAttribute('queimando', '');
+        alvo.components.queimando?.acender(conjuracao, payload.disparo);
+      }
+      if (spellKey === 'diffindo' && item) this.emitirCorte(point, direction, item, alvo);
+    },
+
+    /** Compatibilidade com chamadas antigas: acerto no boneco. */
+    notifyDummyHit(spellKey, color, point, direction) {
+      this.notifyHit(spellKey, color, point, direction, this.getDummyEl(), null);
+    },
+
+    /** Plano do corte do Diffindo, para elementos cortáveis (por exemplo, uma corda). */
+    emitirCorte(point, direction, item, alvoEl) {
+      const base = baseDaMira(direction);
+      const lamina = base.direita.clone().multiplyScalar(Math.cos(item.angulo))
+        .addScaledVector(base.cima, Math.sin(item.angulo));
+      const normalPlano = new THREE.Vector3().crossVectors(lamina, base.frente).normalize();
+      this.sceneEl.emit('feitico-corte', {
+        ponto: plain(point),
+        direcao: plain(base.frente),
+        normalPlano: plain(normalPlano),
+        angulo: THREE.MathUtils.radToDeg(item.angulo),
+        conjuracao: tipoConjuracao(item.conjuracao),
+        disparo: item.disparo ?? null,
+        alvo: alvoEl || null
+      }, false);
     },
 
     notifyDummyMiss(spellKey, color, origin, direction) {
       const payload = {
         feitico: spellKey,
         cor: color,
-        origem: { x: origin.x, y: origin.y, z: origin.z },
-        direcao: { x: direction.x, y: direction.y, z: direction.z }
+        origem: plain(origin),
+        direcao: plain(direction)
       };
       this.sceneEl.emit('feitico-erro', payload, false);
+    },
+
+    /**
+     * Área da Bombarda completa: `feitico-acerto` com `area: true` e `distancia` em cada alvo
+     * cuja caixa fica a até `raio` metros do centro da explosão, exceto o atingido diretamente.
+     */
+    explosaoArea(point, alvoDireto, opcoes = {}) {
+      const raio = AFRAME.components['alvo-boneco']?.dano?.('bombarda', 'completa')?.area?.raio || RAIO_BOMBARDA_PADRAO;
+      this.spawnShockwave(point, raio);
+      const caixa = new THREE.Box3();
+      const parcial = new THREE.Box3();
+      const maisPerto = new THREE.Vector3();
+      const atingidos = [];
+      for (const el of this.getTargets()) {
+        if (el === alvoDireto) continue;
+        caixa.makeEmpty();
+        for (const mesh of this.meshesOf(el)) {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          parcial.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+          caixa.union(parcial);
+        }
+        if (caixa.isEmpty()) continue;
+        const distancia = caixa.distanceToPoint(point);
+        if (distancia > raio) continue;
+        caixa.clampPoint(point, maisPerto);
+        const direcao = maisPerto.clone().sub(point);
+        if (direcao.lengthSq() < 1e-6) direcao.copy(opcoes.direcao || new THREE.Vector3(0, 0, -1));
+        direcao.normalize();
+        el.emit('feitico-acerto', {
+          feitico: 'bombarda',
+          cor: SPELL_META.bombarda.color,
+          ponto: plain(maisPerto),
+          direcao: plain(direcao),
+          area: true,
+          distancia,
+          conjuracao: 'completa',
+          fator: 1,
+          promocao: !!opcoes.promocao,
+          disparo: opcoes.disparo ?? null
+        }, true);
+        atingidos.push(el);
+      }
+      return atingidos;
+    },
+
+    /** Voz confirmada depois que a Bombarda simples já explodiu: a onda de choque sai no mesmo ponto. */
+    onConjuracao(event) {
+      const detail = event?.detail || {};
+      if (detail.momento !== 'voz' || detail.tipo !== 'completa' || detail.feitico !== 'bombarda') return;
+      const ultima = this.ultimaBombarda;
+      if (!ultima || ultima.conjuracao === 'completa' || ultima.promovida) return;
+      // Só a explosão do disparo promovido; sem ID, nada é promovido.
+      if (ultima.disparo == null || ultima.disparo !== this.disparoPromovido('bombarda', detail)) return;
+      if (this.relogio - ultima.tempo > this.data.janelaPromocao) return;
+      ultima.promovida = true;
+      this.explosaoArea(ultima.ponto, ultima.alvoEl, { promocao: true, direcao: ultima.direcao, disparo: ultima.disparo });
     },
 
     spawnMuzzleBurst(position, color, accent, count = 8, duration = 0.3) {
@@ -643,79 +1144,136 @@
       });
     },
 
+    material(opcoes) {
+      return new THREE.MeshBasicMaterial({ transparent: true, ...opcoes });
+    },
+
     /**
-     * Lança projétil para Levioso (roxo rápido com cauda alongada)
-     * ou Bombarda (projétil ígneo vermelho com faíscas vermelho/amarelo/ciano na ponta).
+     * Lança projétil: Levioso (roxo rápido com cauda alongada), Bombarda (projétil ígneo com
+     * faíscas), Confringo (bola de fogo) ou Diffindo (lâmina em meia-lua). O `corpo` muda de escala
+     * com a conjuração e `extras` só aparece na completa.
      */
-    launchProjectile(spellKey, meta, color, origin, direction, hitResult) {
+    launchProjectile(spellKey, meta, color, origin, direction, hitResult, extras = {}) {
       const group = new THREE.Group();
       group.position.copy(origin);
+      if (spellKey === 'diffindo') {
+        group.quaternion.copy(baseDaMira(direction).quaternion);
+      } else {
+        group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction);
+      }
 
-      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction);
-      group.quaternion.copy(quat);
+      const corpo = new THREE.Group();
+      const camadaCompleta = new THREE.Group();
+      camadaCompleta.visible = false;
+      group.add(corpo);
+      corpo.add(camadaCompleta);
 
       const sparks = [];
+      const flames = [];
 
       if (spellKey === 'levioso') {
         // Conceito Marcelo (ascendio.tiff / Levioso): traço/projétil roxo rápido e alongado
-        const coreMat = new THREE.MeshBasicMaterial({ color: '#e2c4ff', transparent: true, opacity: 0.96 });
-        group.add(new THREE.Mesh(this.sharedGeos.levCore, coreMat));
+        corpo.add(new THREE.Mesh(this.sharedGeos.levCore, this.material({ color: '#e2c4ff', opacity: 0.96 })));
 
-        const streakMat = new THREE.MeshBasicMaterial({
-          color: color || '#8b3dff',
-          transparent: true,
-          opacity: 0.85,
-          depthWrite: false
-        });
-        const streakMesh = new THREE.Mesh(this.sharedGeos.levStreak, streakMat);
+        const streakMesh = new THREE.Mesh(this.sharedGeos.levStreak, this.material({
+          color: color || '#8b3dff', opacity: 0.85, depthWrite: false
+        }));
         streakMesh.position.z = 0.30;
-        group.add(streakMesh);
+        corpo.add(streakMesh);
 
-        for (let i = 0; i < 12; i++) {
-          const dMat = new THREE.MeshBasicMaterial({
-            color: i % 2 === 0 ? '#8b3dff' : '#b880ff',
-            transparent: true,
-            opacity: 0.88
-          });
-          const dMesh = new THREE.Mesh(this.sharedGeos.levDot, dMat);
-          const angle = (i / 12) * Math.PI * 2;
-          const r = 0.045 + (i % 3) * 0.018;
-          dMesh.position.set(Math.cos(angle) * r, Math.sin(angle) * r, (i / 12) * 0.55);
-          group.add(dMesh);
-          sparks.push({ mesh: dMesh, baseAngle: angle, radius: r, z: dMesh.position.z, speed: 6 });
+        for (let i = 0; i < 24; i++) {
+          const completa = i >= 12;
+          const dMesh = new THREE.Mesh(this.sharedGeos.levDot, this.material({
+            color: completa ? '#d6b3ff' : (i % 2 === 0 ? '#8b3dff' : '#b880ff'), opacity: 0.88
+          }));
+          const angle = ((i % 12) / 12) * Math.PI * 2 + (completa ? Math.PI / 12 : 0);
+          const r = (completa ? 0.08 : 0.045) + (i % 3) * 0.018;
+          dMesh.position.set(Math.cos(angle) * r, Math.sin(angle) * r, ((i % 12) / 12) * 0.55);
+          (completa ? camadaCompleta : corpo).add(dMesh);
+          sparks.push({ mesh: dMesh, baseAngle: angle, radius: r, z: dMesh.position.z, speed: completa ? -7 : 6 });
         }
-      } else {
+      } else if (spellKey === 'bombarda') {
         // Conceito Marcelo (bombarda.tiff): bastão/jato vermelho incandescente com coroa explosiva de faíscas amarelo/ciano/vermelho na ponta
-        const bodyMat = new THREE.MeshBasicMaterial({
-          color: '#ff3b1f',
-          transparent: true,
-          opacity: 0.94
-        });
-        const bodyMesh = new THREE.Mesh(this.sharedGeos.bomBody, bodyMat);
+        const bodyMesh = new THREE.Mesh(this.sharedGeos.bomBody, this.material({ color: '#ff3b1f', opacity: 0.94 }));
         bodyMesh.position.z = 0.25;
-        group.add(bodyMesh);
-
-        const tipCoreMat = new THREE.MeshBasicMaterial({
-          color: '#fff3b0',
-          transparent: true,
-          opacity: 0.98
-        });
-        group.add(new THREE.Mesh(this.sharedGeos.bomTip, tipCoreMat));
+        corpo.add(bodyMesh);
+        corpo.add(new THREE.Mesh(this.sharedGeos.bomTip, this.material({ color: '#fff3b0', opacity: 0.98 })));
 
         const palette = ['#ff3b1f', '#ffe066', '#66f2ff'];
-        for (let i = 0; i < 15; i++) {
-          const sMat = new THREE.MeshBasicMaterial({
-            color: palette[i % palette.length],
-            transparent: true,
-            opacity: 0.92
-          });
-          const sMesh = new THREE.Mesh(this.sharedGeos.bomSpark, sMat);
-          const angle = (i / 15) * Math.PI * 2;
-          const rad = 0.055 + (i % 3) * 0.025;
+        for (let i = 0; i < 27; i++) {
+          const completa = i >= 15;
+          const sMesh = new THREE.Mesh(this.sharedGeos.bomSpark, this.material({ color: palette[i % palette.length], opacity: 0.92 }));
+          const angle = (i / (completa ? 12 : 15)) * Math.PI * 2;
+          const rad = (completa ? 0.13 : 0.055) + (i % 3) * 0.025;
           sMesh.position.set(Math.cos(angle) * rad, Math.sin(angle) * rad, ((i % 3) - 1) * 0.03);
           sMesh.rotation.z = angle - Math.PI / 2;
-          group.add(sMesh);
-          sparks.push({ mesh: sMesh, baseAngle: angle, radius: rad, z: sMesh.position.z, speed: 9 });
+          (completa ? camadaCompleta : corpo).add(sMesh);
+          sparks.push({ mesh: sMesh, baseAngle: angle, radius: rad, z: sMesh.position.z, speed: completa ? -11 : 9 });
+        }
+        // Halo ciano da completa
+        const halo = new THREE.Mesh(this.sharedGeos.impactShock, this.material({ color: '#66f2ff', opacity: 0.3, depthWrite: false }));
+        halo.scale.setScalar(0.32);
+        camadaCompleta.add(halo);
+      } else if (spellKey === 'confringo') {
+        // Bola de fogo selvagem: núcleo #fff6cc, camadas laranja e magenta e línguas de chama para trás.
+        corpo.add(new THREE.Mesh(this.sharedGeos.conCore, this.material({ color: meta.core, opacity: 0.98 })));
+        const camadaLaranja = new THREE.Mesh(this.sharedGeos.impactShock, this.material({ color: meta.color, opacity: 0.6, depthWrite: false }));
+        camadaLaranja.scale.setScalar(0.17);
+        corpo.add(camadaLaranja);
+        const brasa = this.textura('brasa');
+        if (brasa) {
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: brasa, transparent: true, depthWrite: false }));
+          sprite.scale.setScalar(0.3);
+          corpo.add(sprite);
+          flames.push({ mesh: sprite, sprite: true, fase: 0 });
+        }
+        // Coroa magenta e brasas da completa
+        const coroa = new THREE.Mesh(this.sharedGeos.impactShock, this.material({ color: meta.accent, opacity: 0.4, depthWrite: false }));
+        coroa.scale.setScalar(0.3);
+        camadaCompleta.add(coroa);
+        const paleta = [meta.color, meta.accent, '#ffb347'];
+        for (let i = 0; i < 16; i++) {
+          const completa = i >= 6;
+          const fMesh = new THREE.Mesh(this.sharedGeos.conFlame, this.material({ color: paleta[i % paleta.length], opacity: 0.9, depthWrite: false }));
+          const angle = (i / (completa ? 10 : 6)) * Math.PI * 2;
+          const rad = completa ? 0.07 : 0.035;
+          fMesh.position.set(Math.cos(angle) * rad, Math.sin(angle) * rad, 0.1 + (i % 3) * 0.05);
+          (completa ? camadaCompleta : corpo).add(fMesh);
+          flames.push({ mesh: fMesh, fase: i * 1.3, base: completa ? 1.4 : 1 });
+        }
+      } else if (spellKey === 'diffindo') {
+        // Meia-lua safira com fio branco-gelo e contorno, girada pelo ângulo do corte.
+        const lamina = new THREE.Group();
+        lamina.rotation.z = extras.angulo ?? ANGULO_CORTE_PADRAO;
+        corpo.add(lamina);
+        const textura = this.textura('corte');
+        const tamanho = 0.5;
+        if (textura) {
+          const plano = new THREE.Mesh(this.sharedGeos.plano, this.material({ map: textura, depthWrite: false, side: THREE.DoubleSide }));
+          plano.scale.setScalar(tamanho);
+          lamina.add(plano);
+        } else {
+          const camada = (geo, cor, sx, sy, z, opacidade) => {
+            const mesh = new THREE.Mesh(geo, this.material({ color: cor, opacity: opacidade, depthWrite: false, side: THREE.DoubleSide }));
+            mesh.scale.set(tamanho * sx, tamanho * sy, 1);
+            mesh.position.set(0, -tamanho * 0.12, z);
+            lamina.add(mesh);
+          };
+          camada(this.sharedGeos.meiaLua, meta.edge, 1.08, 1.12, -0.002, 0.95);
+          camada(this.sharedGeos.meiaLua, meta.color, 1, 1, 0, 0.97);
+          camada(this.sharedGeos.fioMeiaLua, meta.accent, 0.92, 1.02, 0.002, 1);
+        }
+        // Rastro incandescente da completa: cópias esmaecidas atrás da lâmina.
+        for (let i = 1; i <= 3; i++) {
+          const rastro = new THREE.Mesh(this.sharedGeos.meiaLua, this.material({
+            color: i === 1 ? meta.accent : meta.color, opacity: 0.45 / i, depthWrite: false, side: THREE.DoubleSide
+          }));
+          rastro.scale.set(tamanho * (1 + i * 0.08), tamanho * (1 + i * 0.08), 1);
+          rastro.position.set(0, -tamanho * 0.12, 0.12 * i);
+          const giro = new THREE.Group();
+          giro.rotation.z = lamina.rotation.z;
+          giro.add(rastro);
+          camadaCompleta.add(giro);
         }
       }
 
@@ -727,10 +1285,17 @@
         this.notifyDummyMiss(spellKey, color, origin, direction);
       }
 
+      const escalas = ESCALA_CONJURACAO[spellKey] || ESCALA_CONJURACAO.padrao;
+      corpo.scale.setScalar(escalas.simples);
       this.activeProjectiles.push({
         spellKey,
+        disparo: this.disparoAtual,
         color,
         group,
+        corpo,
+        camadaCompleta,
+        escalas,
+        visualTipo: 'simples',
         origin: origin.clone(),
         direction: direction.clone(),
         speed: meta.speed,
@@ -738,6 +1303,8 @@
         targetDistance,
         hitResult,
         sparks,
+        flames,
+        angulo: extras.angulo,
         elapsed: 0,
         maxLifetime: meta.maxLifetime
       });
@@ -788,9 +1355,13 @@
       group.add(auraMesh);
 
       const thorns = [];
+      const camadaCompleta = new THREE.Group();
+      camadaCompleta.visible = false;
+      group.add(camadaCompleta);
 
       if (spellKey === 'crucio') {
-        // Conceito Marcelo (crucio.tiff): feixe verde contínuo com "efeitos de espinhos" e raios laterais ao longo do feixe
+        // Conceito Marcelo (crucio.tiff): feixe verde contínuo com "efeitos de espinhos" e raios laterais ao longo do feixe.
+        // Na simples aparecem poucos espinhos; a completa acende todos.
         const thornCount = Math.max(12, Math.floor(beamLength * 5));
         for (let i = 0; i < thornCount; i++) {
           const tMat = new THREE.MeshBasicMaterial({
@@ -805,7 +1376,7 @@
           tMesh.position.set(Math.cos(angle) * radialOffset, Math.sin(angle) * radialOffset, zPos);
           tMesh.rotation.z = angle - Math.PI / 2;
           tMesh.rotation.x = -0.45;
-          group.add(tMesh);
+          (i % 3 === 0 ? group : camadaCompleta).add(tMesh);
           thorns.push({ mesh: tMesh, mat: tMat, baseAngle: angle, zPos, radialOffset, phase: i * 0.6 });
         }
       } else if (spellKey === 'expelliarmus') {
@@ -845,13 +1416,24 @@
           group.add(ring2);
           thorns.push({ mesh: ring1, mat: ring1.material, isRing: true, phase: 0 });
           thorns.push({ mesh: ring2, mat: ring2.material, isRing: true, phase: 1.5 });
+
+          // Duplo anel de choque da completa, expandindo a partir do alvo.
+          for (let i = 0; i < 2; i++) {
+            const mat = new THREE.MeshBasicMaterial({
+              color: i === 0 ? '#ff8592' : '#e6192e', side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false
+            });
+            const anel = new THREE.Mesh(this.sharedGeos.choqueAnel, mat);
+            anel.position.set(0, 0, -beamLength + 0.03);
+            camadaCompleta.add(anel);
+            thorns.push({ mesh: anel, mat, isShock: true, phase: i * 0.25 });
+          }
         }
       }
 
       this.effectsRoot.add(group);
 
       if (hitResult.hit) {
-        this.notifyDummyHit(spellKey, color, endPoint, direction);
+        this.notifyHit(spellKey, color, endPoint, direction, hitResult.alvoEl, null);
       } else {
         this.notifyDummyMiss(spellKey, color, origin, direction);
         if (hitResult.obstacle) this.spawnImpact(spellKey, endPoint, hitResult.obstacle.normal);
@@ -859,12 +1441,15 @@
 
       this.activeBeams.push({
         spellKey,
+        disparo: this.disparoAtual,
         group,
         coreMesh,
         coreMat,
         auraMesh,
         auraMat,
         thorns,
+        camadaCompleta,
+        visualTipo: 'simples',
         beamLength,
         hit: hitResult.hit,
         hitPoint: endPoint.clone(),
@@ -873,37 +1458,77 @@
       });
     },
 
+    /** Projétil chegou ao destino: acerto no alvo, impacto no cenário e área da Bombarda completa. */
+    chegada(proj) {
+      const conjuracao = tipoConjuracao(proj.conjuracao);
+      let ponto = null;
+      if (proj.hitResult.hit) {
+        ponto = proj.hitResult.point;
+        this.notifyHit(proj.spellKey, proj.color, ponto, proj.direction, proj.hitResult.alvoEl, proj);
+      } else if (proj.hitResult.obstacle && proj.traveled >= proj.targetDistance) {
+        ponto = proj.hitResult.point;
+        this.spawnImpact(proj.spellKey, ponto, proj.hitResult.obstacle.normal, conjuracao);
+        if (proj.spellKey === 'diffindo') this.emitirCorte(ponto, proj.direction, proj, proj.hitResult.obstacle.el || null);
+      }
+      if (proj.spellKey === 'bombarda' && ponto) {
+        this.ultimaBombarda = {
+          ponto: ponto.clone(), direcao: proj.direction.clone(), alvoEl: proj.hitResult.alvoEl || null,
+          conjuracao, tempo: this.relogio, promovida: false, disparo: proj.disparo ?? null
+        };
+        if (conjuracao === 'completa') this.explosaoArea(ponto, proj.hitResult.alvoEl || null, { direcao: proj.direction, disparo: proj.disparo ?? null });
+      }
+    },
+
     tick(time, delta) {
       const dt = Math.min(delta || 16, 100) / 1000;
+      this.relogio += dt;
 
       // 1. Anima carga na ponta da varinha quando um feitiço está armado (primed)
       if (this.primedSpell && this.tipChargeGroup && this.tipChargeGroup.visible) {
         this.chargeTime += dt;
-        const pulse = 1 + 0.22 * Math.sin(this.chargeTime * 9);
-        this.tipCoreMesh.scale.setScalar(pulse);
-        this.tipHaloMesh.scale.setScalar(1 + 0.3 * Math.cos(this.chargeTime * 7));
-        this.tipRingMesh.rotation.z += dt * 4.2;
-        this.tipRingMesh.rotation.x = Math.sin(this.chargeTime * 3) * 0.5;
-
-        for (let i = 0; i < this.tipParticles.length; i++) {
-          const p = this.tipParticles[i];
-          const a = p.baseAngle + this.chargeTime * p.speed;
-          p.mesh.position.set(
-            Math.cos(a) * p.radius,
-            Math.sin(a) * p.radius,
-            p.zOffset + Math.sin(this.chargeTime * 6 + i) * 0.008
-          );
-          p.mesh.rotation.y += dt * 5;
+        if (this.tipConjuracao === 'completa') {
+          const pulse = 1 + 0.18 * Math.sin(this.chargeTime * 9);
+          this.tipCoreMesh.scale.setScalar(1.85 * pulse);
+          this.tipHaloMesh.scale.setScalar(1.3 + 0.35 * Math.cos(this.chargeTime * 7));
+          this.tipRingMesh.scale.setScalar(1.15 + 0.2 * Math.sin(this.chargeTime * 6));
+          this.tipRingMesh.rotation.z += dt * 4.2;
+          this.tipRingMesh.rotation.x = Math.sin(this.chargeTime * 3) * 0.5;
+          for (let i = 0; i < this.tipParticles.length; i++) {
+            const p = this.tipParticles[i];
+            const a = p.baseAngle + this.chargeTime * p.speed;
+            const r = p.radius * 1.4;
+            p.mesh.position.set(
+              Math.cos(a) * r,
+              Math.sin(a) * r,
+              p.zOffset + Math.sin(this.chargeTime * 6 + i) * 0.008
+            );
+            p.mesh.rotation.y += dt * 5;
+          }
+        } else {
+          // Simples: brilho estável.
+          this.tipCoreMesh.scale.setScalar(1.04);
         }
       }
 
-      // 2. Atualiza projéteis em voo (Levioso / Bombarda)
+      this.atualizarPrevia(dt);
+
+      // 2. Atualiza projéteis em voo
       for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
         const proj = this.activeProjectiles[i];
         proj.elapsed += dt;
         const step = proj.speed * dt;
         proj.traveled += step;
         proj.group.position.addScaledVector(proj.direction, step);
+
+        // Visual da conjuração: a promoção pela voz pode chegar com o projétil em voo.
+        const tipo = tipoConjuracao(proj.conjuracao);
+        if (tipo !== proj.visualTipo) {
+          proj.visualTipo = tipo;
+          proj.camadaCompleta.visible = tipo === 'completa';
+        }
+        const alvoEscala = proj.escalas[tipo];
+        const escala = THREE.MathUtils.lerp(proj.corpo.scale.x, alvoEscala, Math.min(1, dt * 14));
+        proj.corpo.scale.setScalar(escala);
 
         // Anima faíscas do projétil
         for (let j = 0; j < proj.sparks.length; j++) {
@@ -913,17 +1538,24 @@
           s.mesh.position.x = Math.cos(a) * r;
           s.mesh.position.y = Math.sin(a) * r;
         }
+        // Chamas do Confringo: tremor rápido e irregular.
+        for (let j = 0; j < proj.flames.length; j++) {
+          const f = proj.flames[j];
+          if (f.sprite) {
+            f.mesh.material.rotation += dt * 6;
+            continue;
+          }
+          const tremor = 0.7 + 0.5 * Math.abs(Math.sin(proj.elapsed * 23 + f.fase));
+          f.mesh.scale.set(f.base, f.base, f.base * tremor * 1.4);
+        }
 
         // Chegou na distância do alvo ou expirou?
         if (proj.traveled >= proj.targetDistance || proj.elapsed >= proj.maxLifetime) {
-          if (proj.hitResult.hit) {
-            this.notifyDummyHit(proj.spellKey, proj.color, proj.hitResult.point, proj.direction);
-          } else if (proj.hitResult.obstacle && proj.traveled >= proj.targetDistance) {
-            this.spawnImpact(proj.spellKey, proj.hitResult.point, proj.hitResult.obstacle.normal);
-          }
+          // Sai da lista antes da chegada: quem reage ao acerto não o vê mais em voo.
+          this.activeProjectiles.splice(i, 1);
+          this.chegada(proj);
           if (proj.group.parent) proj.group.parent.remove(proj.group);
           disposeObject3D(proj.group);
-          this.activeProjectiles.splice(i, 1);
         }
       }
 
@@ -932,25 +1564,38 @@
         const beam = this.activeBeams[i];
         beam.elapsed += dt;
         const progress = beam.elapsed / beam.duration;
+        const completa = tipoConjuracao(beam.conjuracao) === 'completa';
+        if (beam.visualTipo !== (completa ? 'completa' : 'simples')) {
+          beam.visualTipo = completa ? 'completa' : 'simples';
+          beam.camadaCompleta.visible = completa;
+        }
+        // Simples: feixe fino. Completa: feixe espesso e mais intenso.
+        const espessura = completa ? 1.6 : 0.7;
 
         const fade = progress > 0.78 ? Math.max(0, 1 - (progress - 0.78) / 0.22) : 1;
-        const flicker = 0.85 + 0.25 * Math.sin(beam.elapsed * 32);
+        const flicker = (completa ? 0.9 : 0.85) + (completa ? 0.35 : 0.25) * Math.sin(beam.elapsed * 32);
         beam.coreMat.opacity = 0.95 * fade;
-        beam.auraMat.opacity = 0.55 * fade * flicker;
-        beam.auraMesh.scale.set(flicker, flicker, 1);
+        beam.coreMesh.scale.set(espessura, espessura, 1);
+        beam.auraMat.opacity = (completa ? 0.7 : 0.5) * fade * flicker;
+        beam.auraMesh.scale.set(flicker * espessura, flicker * espessura, 1);
 
         for (let j = 0; j < beam.thorns.length; j++) {
           const t = beam.thorns[j];
           t.mat.opacity = 0.9 * fade;
-          if (t.isRing) {
+          if (t.isShock) {
+            const p = ((beam.elapsed + t.phase) % 0.5) / 0.5;
+            t.mesh.scale.setScalar(0.3 + p * 1.4);
+            t.mat.opacity = 0.8 * (1 - p) * fade;
+          } else if (t.isRing) {
             const s = 1 + 0.2 * Math.sin(beam.elapsed * 18 + t.phase);
-            t.mesh.scale.setScalar(s);
+            t.mesh.scale.setScalar(s * (completa ? 1.4 : 1));
           } else {
             const jitter = 1 + 0.28 * Math.sin(beam.elapsed * 26 + t.phase);
-            t.mesh.scale.y = jitter;
+            t.mesh.scale.y = jitter * (completa ? 1.3 : 1);
             const a = t.baseAngle + Math.sin(beam.elapsed * 14 + t.phase) * 0.25;
-            t.mesh.position.x = Math.cos(a) * t.radialOffset;
-            t.mesh.position.y = Math.sin(a) * t.radialOffset;
+            const raio = t.radialOffset * (completa ? 1.35 : 1);
+            t.mesh.position.x = Math.cos(a) * raio;
+            t.mesh.position.y = Math.sin(a) * raio;
           }
         }
 
@@ -961,7 +1606,7 @@
         }
       }
 
-      // 4. Atualiza bursts rápidos na ponta
+      // 4. Atualiza bursts rápidos, impactos, pulsos e ondas de choque
       for (let i = this.transientBursts.length - 1; i >= 0; i--) {
         const b = this.transientBursts[i];
         b.elapsed += dt;
@@ -973,7 +1618,17 @@
         }
         if (b.shock) {
           b.shock.mesh.scale.setScalar(0.05 + b.shock.size * Math.sqrt(Math.min(1, ratio)));
-          b.shock.mat.opacity = 0.75 * Math.max(0, 1 - ratio);
+          b.shock.mat.opacity = (b.shock.opacidade ?? 0.75) * Math.max(0, 1 - ratio);
+        }
+        if (b.flash) {
+          b.flash.mesh.scale.setScalar(0.1 + b.flash.size * Math.min(1, ratio * 3));
+          b.flash.mat.opacity = 0.85 * Math.max(0, 1 - ratio * 2);
+        }
+        if (b.aneis) {
+          for (const anel of b.aneis) {
+            anel.mesh.scale.setScalar(THREE.MathUtils.lerp(anel.de, anel.ate, easeOut(Math.min(1, ratio))));
+            anel.mat.opacity = 0.9 * Math.max(0, 1 - ratio);
+          }
         }
         if (b.elapsed >= b.duration) {
           if (b.group.parent) b.group.parent.remove(b.group);
@@ -983,4 +1638,10 @@
       }
     }
   });
+
+  function easeOut(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  AFRAME.components['efeitos-feiticos'].meta = SPELL_META;
 })();

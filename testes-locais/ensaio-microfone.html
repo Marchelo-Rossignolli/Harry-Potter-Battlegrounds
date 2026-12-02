@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Ensaio de voz com microfone</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+  <script src="/js/components/comando-voz.js"></script>
+  <style>
+    body { font: 15px/1.45 system-ui, sans-serif; margin: 24px; max-width: 1100px; color: #1d1d1d; }
+    fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 0 0 16px; }
+    label { margin-right: 18px; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { border-bottom: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f3f3f3; }
+    button { font: inherit; padding: 4px 12px; cursor: pointer; user-select: none; touch-action: none; }
+    button.ouvindo { background: #ffe08a; }
+    button.tracando { background: #c9b6ff; }
+    #estado { font-weight: 600; }
+    .ok { color: #11772f; } .rej { color: #8a6d00; } .neutra { color: #777; }
+    #log td { font-size: 13px; }
+    .modo-ajuda { color: #555; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <h1>Ensaio de voz com microfone</h1>
+  <p>A voz confirma o feitiço preparado pelo gesto: cada fala é comparada apenas com o feitiço da linha.
+    Uma fala vazia é neutra (o feitiço sairia pelo gesto, sem penalidade).
+    O resultado aparece na tabela e pode ser exportado em JSON.</p>
+
+  <fieldset>
+    <legend>Configuração</legend>
+    <label>Modo <select id="modo">
+      <option value="conjuracao">Conjuração (escuta contínua, como no jogo)</option>
+      <option value="fala">Fala única (escuta curta)</option>
+    </select></label>
+    <p class="modo-ajuda" id="modo-ajuda"></p>
+    <label>Idioma <select id="idioma"><option>pt-BR</option><option>en-US</option></select></label>
+    <label><input type="checkbox" id="local"> Processar no dispositivo</label>
+    <label><input type="checkbox" id="frases" checked> Favorecer os 8 nomes (<code>phrases</code>, só no processamento local)</label>
+    <button id="instalar">Baixar idioma para uso local</button>
+    <br><label>Microfone <select id="microfone"><option value="">Padrão do sistema</option></select></label>
+    <button id="atualizar-microfones">Atualizar lista</button>
+    <span id="microfone-aviso"></span>
+    <p>API: <span id="api"></span> · Estado: <span id="estado">parado</span></p>
+  </fieldset>
+
+  <table>
+    <thead><tr><th>Feitiço</th><th></th><th>Falas</th><th>Confirmadas</th><th>Não confirmadas</th><th>Vazias (neutras)</th><th>Taxa sem vazias</th><th>Texto exato</th><th>Latência mediana</th></tr></thead>
+    <tbody id="resumo"></tbody>
+  </table>
+  <p id="total"></p>
+  <button id="exportar">Exportar JSON</button>
+  <button id="limpar">Limpar resultados</button>
+
+  <h2>Falas registradas</h2>
+  <table id="log">
+    <thead><tr><th>#</th><th>Alvo</th><th>Configuração</th><th>Transcrições (confiança)</th><th>Resultado</th><th>Latência</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+<script>
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voz = AFRAME.components['comando-voz'];
+  const registros = JSON.parse(localStorage.getItem('ensaio-voz') || '[]');
+  const $ = id => document.getElementById(id);
+  const GRACA = 1500;
+
+  $('api').textContent = R ? (window.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition') +
+    ('processLocally' in R.prototype ? ' · local' : '') + ('phrases' in R.prototype ? ' · phrases' : '') : 'indisponível';
+
+  const AJUDA = {
+    conjuracao: 'Mantenha "Conjurar" pressionado como se desenhasse o gesto e solte para disparar. ' +
+      'Diga o nome enquanto desenha, ao soltar ou logo depois (até 1,5 s). A escuta abre ao pressionar e segue aberta entre conjurações.',
+    fala: 'Pressione "Falar" e diga o nome do feitiço uma vez, em voz normal. A escuta termina sozinha no fim da fala.'
+  };
+  const modo = () => $('modo').value;
+  $('modo').value = localStorage.getItem('ensaio-voz-modo') || 'conjuracao';
+  $('modo').onchange = () => {
+    localStorage.setItem('ensaio-voz-modo', modo());
+    recriarCena();
+    desenhar();
+  };
+
+  async function atualizarDisponibilidade() {
+    if (!R?.available) return;
+    const lang = $('idioma').value;
+    const local = await R.available({langs: [lang], processLocally: true}).catch(e => 'erro');
+    $('instalar').textContent = `Idioma local: ${local}` + (local === 'downloadable' ? ' (baixar)' : '');
+    $('instalar').disabled = local !== 'downloadable';
+  }
+  $('instalar').onclick = async () => {
+    $('instalar').disabled = true;
+    await R.install({langs: [$('idioma').value], processLocally: true}).catch(() => {});
+    atualizarDisponibilidade();
+    recriarCena();
+  };
+  atualizarDisponibilidade();
+
+  // Lista as entradas de áudio. Os nomes só aparecem depois da permissão do microfone.
+  async function listarMicrofones(pedirPermissao = false) {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    if (pedirPermissao) {
+      const s = await navigator.mediaDevices.getUserMedia({audio: true}).catch(() => null);
+      s?.getTracks().forEach(t => t.stop());
+    }
+    const salvo = localStorage.getItem('ensaio-voz-microfone') || '';
+    const entradas = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default');
+    $('microfone').innerHTML = '<option value="">Padrão do sistema</option>' + entradas
+      .map((d, i) => `<option value="${d.deviceId}">${d.label || 'Microfone ' + (i + 1)}</option>`).join('');
+    $('microfone').value = entradas.some(d => d.deviceId === salvo) ? salvo : '';
+  }
+  $('microfone').onchange = () => {
+    localStorage.setItem('ensaio-voz-microfone', $('microfone').value);
+    recriarCena();
+  };
+  $('atualizar-microfones').onclick = () => listarMicrofones(true);
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => listarMicrofones());
+  listarMicrofones();
+
+  function nomeMicrofone() {
+    const opcao = $('microfone').selectedOptions[0];
+    return opcao && opcao.value ? opcao.textContent : 'padrão';
+  }
+
+  // Com um microfone escolhido, a faixa de áudio é entregue ao reconhecimento
+  // (start(MediaStreamTrack)); sem suporte, usa a entrada padrão do sistema.
+  async function abrirFaixa() {
+    if (!$('microfone').value) return null;
+    const fluxo = await navigator.mediaDevices.getUserMedia({audio: {deviceId: {exact: $('microfone').value}}}).catch(() => null);
+    const faixa = fluxo?.getAudioTracks()[0] || null;
+    $('microfone-aviso').textContent = faixa ? '' : 'Não foi possível abrir o microfone escolhido; usando o padrão.';
+    return faixa;
+  }
+
+  function configuracao() {
+    const local = $('local').checked;
+    return `${modo() === 'conjuracao' ? 'conjuração' : 'fala única'} · ${$('idioma').value}` +
+      `${local ? ' · local' : ' · nuvem'}${local && $('frases').checked ? ' · phrases' : ''}`;
+  }
+
+  function salvar(registro) {
+    registros.push(registro);
+    localStorage.setItem('ensaio-voz', JSON.stringify(registros));
+    desenhar();
+  }
+
+  // Modo fala única ---------------------------------------------------------------
+
+  async function falar(alvo, botao) {
+    if (!R) return;
+    const r = new R();
+    r.lang = $('idioma').value;
+    r.maxAlternatives = 5;
+    r.interimResults = false;
+    if ($('local').checked) r.processLocally = true;
+    if ($('local').checked && $('frases').checked && window.SpeechRecognitionPhrase && 'phrases' in r) {
+      r.phrases = Object.values(voz.nomes).map(nome => new SpeechRecognitionPhrase(nome, 5));
+    }
+    let fimDaFala = null;
+    const inicio = performance.now();
+    const registro = {alvo, modo: 'fala', configuracao: configuracao(), microfone: nomeMicrofone(),
+      alternativas: [], latencia: null, erro: null};
+    let faixa = await abrirFaixa();
+    r.onspeechend = () => { fimDaFala = performance.now(); };
+    r.onresult = e => {
+      const ultimo = e.results[e.results.length - 1];
+      registro.alternativas = Array.from(ultimo, a => ({transcript: a.transcript, confidence: +a.confidence.toFixed(3)}));
+      registro.latencia = Math.round(performance.now() - (fimDaFala ?? inicio));
+    };
+    r.onerror = e => { registro.erro = e.error; };
+    r.onend = () => {
+      faixa?.stop();
+      botao.classList.remove('ouvindo');
+      $('estado').textContent = registro.erro ? `erro: ${registro.erro}` : 'parado';
+      if (registro.erro === 'aborted') return;
+      salvar(registro);
+    };
+    botao.classList.add('ouvindo');
+    $('estado').textContent = 'ouvindo';
+    try {
+      if (faixa) r.start(faixa); else r.start();
+    } catch (e) {
+      faixa?.stop();
+      faixa = null;
+      registro.microfone = 'padrão';
+      $('microfone-aviso').textContent = 'Este navegador não aceita escolher o microfone no reconhecimento; usando o padrão do sistema.';
+      r.start();
+    }
+  }
+
+  // Modo conjuração: usa o próprio componente comando-voz, com os mesmos eventos do jogo.
+
+  let cena = null;
+  let pendente = null;
+  // O componente inicia quando a entidade entra no documento.
+  const componente = () => cena?.components?.['comando-voz'] || null;
+
+  // Uma única entidade é mantida na página; mudar a configuração reinicia a escuta.
+  async function recriarCena() {
+    if (!R) return;
+    if (!cena) {
+      cena = document.createElement('a-entity');
+      cena.addEventListener('voz-estado', e => { $('estado').textContent = e.detail.estado; });
+      cena.addEventListener('feitico-voz', e => {
+        if (!pendente || e.detail.feitico !== pendente.registro.alvo) return;
+        Object.assign(pendente.registro, {
+          confirmado: true, falado: e.detail.falado, depoisDoDisparo: e.detail.depoisDoDisparo,
+          latencia: Math.round(performance.now() - pendente.soltou)
+        });
+      });
+      document.body.append(cena);
+    }
+    cena.setAttribute('comando-voz', {idioma: $('idioma').value, local: $('local').checked, graca: GRACA});
+    const c = componente();
+    if (c) {
+      c.encerrar();
+      c.faixa?.stop();
+      c.faixa = null;
+      c.verificarLocal();
+    }
+    if (modo() !== 'conjuracao') return;
+    const faixa = await abrirFaixa();
+    if (componente() && modo() === 'conjuracao') componente().faixa = faixa; else faixa?.stop();
+  }
+
+  function iniciarConjuracao(alvo, botao) {
+    if (!componente()) return;
+    if (pendente) finalizar();
+    botao.classList.add('tracando');
+    pendente = {
+      botao,
+      soltou: null,
+      registro: {alvo, modo: 'conjuracao', configuracao: configuracao(), microfone: componente().faixa ? nomeMicrofone() : 'padrão',
+        alternativas: [], confirmado: false, falado: null, depoisDoDisparo: null, latencia: null, erro: null}
+    };
+    cena.emit('tracado-iniciado', {}, false);
+  }
+
+  function soltarConjuracao() {
+    if (!pendente || pendente.soltou) return;
+    pendente.soltou = performance.now();
+    pendente.botao.classList.remove('tracando');
+    pendente.botao.classList.add('ouvindo');
+    // O gesto é reconhecido ao soltar e disparado em seguida, como no toque do controle.
+    cena.emit('feitico-reconhecido', {feitico: pendente.registro.alvo}, false);
+    setTimeout(() => cena.emit('feitico-disparado', {feitico: pendente?.registro.alvo}, false), 250);
+    const atual = pendente;
+    setTimeout(() => { if (pendente === atual) finalizar(); }, 250 + GRACA + 300);
+  }
+
+  function finalizar() {
+    const {registro, botao} = pendente;
+    pendente = null;
+    botao.classList.remove('ouvindo', 'tracando');
+    // Transcrições ouvidas desde o início do traço (parciais já substituídas pelas finais).
+    const c = componente();
+    registro.alternativas = (c?.falas || [])
+      .filter(fala => fala.tempo >= c.inicio)
+      .flatMap(fala => fala.alternativas)
+      .map(a => ({transcript: a.transcript, confidence: +(a.confidence || 0).toFixed(3)}));
+    if (c?.estado === 'indisponivel') registro.erro = 'voz indisponível';
+    salvar(registro);
+  }
+
+  // Resumo -------------------------------------------------------------------------
+
+  const temTexto = x => x.alternativas.some(a => a.transcript && a.transcript.trim());
+  // No modo fala única a confirmação é recalculada com a regra atual; no modo
+  // conjuração vale o resultado ao vivo do componente.
+  const confirmou = x => x.modo === 'conjuracao' ? !!x.confirmado : !!voz.confirmar(x.alternativas, x.alvo);
+
+  function desenhar() {
+    $('modo-ajuda').textContent = AJUDA[modo()];
+    const cfg = configuracao();
+    $('resumo').innerHTML = '';
+    let soma = {comTexto: 0, confirmadas: 0};
+    for (const [feitico, nome] of Object.entries(voz.nomes)) {
+      const doAlvo = registros.filter(x => x.alvo === feitico && x.configuracao === cfg && (x.microfone || 'padrão') === nomeMicrofone());
+      const confirmadas = doAlvo.filter(confirmou).length;
+      const vazias = doAlvo.filter(x => !temTexto(x) && !confirmou(x)).length;
+      const comTexto = doAlvo.length - vazias;
+      soma.comTexto += comTexto;
+      soma.confirmadas += confirmadas;
+      const exato = doAlvo.filter(x => x.alternativas.some(a => voz.chaveFonetica(a.transcript || '') === voz.chaveFonetica(nome))).length;
+      const lat = doAlvo.map(x => x.latencia).filter(v => v !== null && v !== undefined).sort((a, b) => a - b);
+      const tr = document.createElement('tr');
+      const rotulo = modo() === 'conjuracao' ? 'Conjurar' : 'Falar';
+      tr.innerHTML = `<td>${nome}</td><td><button>${rotulo}</button></td><td>${doAlvo.length}</td>
+        <td class="ok">${confirmadas}</td><td class="rej">${comTexto - confirmadas || ''}</td><td class="neutra">${vazias || ''}</td>
+        <td>${comTexto ? Math.round(100 * confirmadas / comTexto) + ' %' : ''}</td>
+        <td>${exato}</td><td>${lat.length ? lat[Math.floor(lat.length / 2)] + ' ms' : ''}</td>`;
+      const botao = tr.querySelector('button');
+      if (modo() === 'conjuracao') {
+        botao.onpointerdown = e => { botao.setPointerCapture(e.pointerId); iniciarConjuracao(feitico, botao); };
+        botao.onpointerup = () => soltarConjuracao();
+        botao.onpointercancel = () => soltarConjuracao();
+      } else {
+        botao.onclick = e => falar(feitico, e.target);
+      }
+      $('resumo').append(tr);
+    }
+    $('total').textContent = soma.comTexto
+      ? `Nesta configuração e microfone: ${soma.confirmadas} de ${soma.comTexto} falas com texto confirmadas (${Math.round(100 * soma.confirmadas / soma.comTexto)} %).`
+      : '';
+    const corpo = document.querySelector('#log tbody');
+    corpo.innerHTML = '';
+    registros.slice().reverse().forEach((x, i) => {
+      const tr = document.createElement('tr');
+      const ok = confirmou(x);
+      const classe = ok ? 'ok' : temTexto(x) ? 'rej' : 'neutra';
+      const resultado = ok ? 'confirmado' + (x.depoisDoDisparo ? ' após o disparo' : '') : temTexto(x) ? 'não confirmado' : 'vazia (neutra)';
+      tr.innerHTML = `<td>${registros.length - i}</td><td>${voz.nomes[x.alvo] || x.alvo}</td><td>${x.configuracao}${x.microfone ? '<br><small>' + x.microfone + '</small>' : ''}</td>
+        <td>${x.erro ? 'erro: ' + x.erro + '<br>' : ''}${x.alternativas.map(a => `${a.transcript} (${a.confidence})`).join('<br>')}</td>
+        <td class="${classe}">${resultado}</td><td>${x.latencia ?? ''}${x.latencia !== null && x.latencia !== undefined ? ' ms' : ''}</td>`;
+      corpo.append(tr);
+    });
+  }
+
+  ['idioma', 'local', 'frases'].forEach(id => $(id).addEventListener('change', () => {
+    if (id === 'idioma') atualizarDisponibilidade();
+    if (id !== 'frases') recriarCena();
+    desenhar();
+  }));
+  $('exportar').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(registros, null, 2)], {type: 'application/json'}));
+    a.download = 'ensaio-voz.json';
+    a.click();
+  };
+  $('limpar').onclick = () => {
+    if (!confirm('Apagar todas as falas registradas?')) return;
+    registros.length = 0;
+    localStorage.removeItem('ensaio-voz');
+    desenhar();
+  };
+  recriarCena();
+  desenhar();
+</script>
+</body>
+</html>
