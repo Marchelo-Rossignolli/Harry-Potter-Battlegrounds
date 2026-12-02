@@ -34,7 +34,7 @@
       pontos: [[0, 0.75], [1, 0.75], [0.04, 0], [1, 0]]},
     {feitico: 'diffindo', nome: 'Diffindo', cor: '#2563eb', pronuncia: 'di-FIN-dô',
       efeito: 'Uma lâmina azul rasga o alvo na direção do corte desenhado.',
-      instrucao: 'Desenhe com o gatilho e solte. Trace a linha reta do corte e aperte o Grip.',
+      instrucao: 'Desenhe com o gatilho e solte. Trace a linha reta do corte e toque no gatilho.',
       pontos: [[0.06, 0.56], [0.52, 0.96], [0.5, 0.06], [0.94, 0.64]]}
   ];
 

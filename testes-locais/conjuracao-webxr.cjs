@@ -266,7 +266,17 @@ comNavegador(async (browser, url) => {
       }
       const max = Math.max(...obs.map((o) => targetShift(base, o)));
       assert(max > 0.025, name + ' reaction ' + max);
-      await waitDelta(name === 'crucio' ? 3400 : 1800);
+      // Espera até o fim da reação na conjuração simples (sem voz), pelas durações do boneco:
+      // Levioso sobe, fica no ar o tempo da tabela e desce; a marca do Crucio dura o dano contínuo.
+      const duracao = await page.evaluate((name) => {
+        const boneco = document.querySelector('#training-dummy').components['alvo-boneco'];
+        const dano = AFRAME.components['alvo-boneco'].dano(name, 'simples');
+        if (name === 'levioso')
+          return boneco.data.levitateRiseTime + dano.erguer + boneco.data.levitateDropTime;
+        if (name === 'crucio') return dano.continuo.duracao;
+        return 0;
+      }, name);
+      await waitDelta(Math.max(1800, duracao * 1000 - 1210 + 600));
       const end = await sampleTarget(),
         residue = targetShift(base, end);
       assert(residue < 0.004, name + ' did not reset ' + residue);

@@ -10,6 +10,7 @@
   <script src="js/components/carregamento-cenario.js"></script>
   <script src="js/components/tracado-varinha.js"></script>
   <script src="js/components/efeitos-feiticos.js"></script>
+  <script src="js/components/queimando.js"></script>
   <script src="js/components/alvo-boneco.js"></script>
   <script src="js/components/controle-varinha.js"></script>
   <script src="js/components/tracado-mesa.js"></script>
@@ -53,7 +54,8 @@
   </aside>
   <a-scene background="color: #cbd8d2" fog="type: exponential; color: #ccd7d1; density: 0.024"
            webxr="referenceSpaceType: local-floor" xr-mode-ui="enabled: false; XRMode: vr"
-           carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz reforco-voz laco-feiticos efeitos-laco>
+           carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz
+           reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco>
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>

@@ -6,12 +6,13 @@
  * confirmada). A voz nunca impede o feitiço: sem confirmação, sai a simples.
  *
  * Contrato com os demais componentes:
- * - evento `feitico-conjuracao` na cena {feitico, tipo: 'simples' | 'completa', fator, momento},
+ * - evento `feitico-conjuracao` na cena {feitico, disparo, tipo: 'simples' | 'completa', fator, momento},
  *   emitido no disparo (`momento: 'disparo'`) e de novo quando uma confirmação tardia,
  *   dentro de `janela` segundos após o disparo, promove o feitiço lançado
- *   (`momento: 'voz'`);
+ *   (`momento: 'voz'`). `disparo` é o identificador do `feitico-disparado` a que a
+ *   conjuração se refere: a promoção vale só para o efeito, o acerto ou a área desse disparo;
  * - cada efeito ativo de `efeitos-feiticos` (projétil ou feixe) recebe `conjuracao` e `fator`;
- * - `feitico-acerto` recebe `conjuracao`, `fator` e `voz` antes de o alvo reagir.
+ * - `feitico-acerto` recebe `conjuracao`, `fator`, `voz` e, se faltar, `disparo` antes de o alvo reagir.
  * O fator é 0,5 na simples e 1 na completa; quem aplica o dano é o alvo.
  *
  * Visual: a simples encolhe o projétil ou afina o feixe (`escalaSimples`); a completa
@@ -99,11 +100,13 @@
       return efeitos ? [...efeitos.activeProjectiles, ...efeitos.activeBeams] : [];
     },
 
-    // Efeito lançado mais recente desse feitiço, ainda ativo e dentro da janela.
-    lancado(feitico) {
+    // Efeito ainda ativo e dentro da janela criado por esse disparo. Sem ID, nenhum efeito
+    // é promovido, para não alcançar o projétil de outro disparo do mesmo feitiço.
+    lancado(feitico, disparo) {
+      if (disparo === undefined || disparo === null) return null;
       return this.ativos()
-        .filter(item => item.spellKey === feitico && (item.elapsed || 0) <= this.data.janela)
-        .at(-1) || null;
+        .find(item => item.spellKey === feitico && item.disparo === disparo &&
+          (item.elapsed || 0) <= this.data.janela) || null;
     },
 
     confirmar(detalhe) {
@@ -119,32 +122,38 @@
       if (!disparo || disparo.tipo === 'completa') return;
       if (performance.now() - disparo.tempo > this.data.janela * 1000) return;
       disparo.tipo = 'completa';
-      const item = this.lancado(detalhe.feitico);
+      const item = this.lancado(detalhe.feitico, disparo.disparo);
       if (item && item.conjuracao !== 'completa') this.aplicar(item, 'completa');
-      this.anunciar(detalhe.feitico, 'completa', 'voz');
+      this.anunciar(detalhe.feitico, 'completa', 'voz', disparo.disparo);
     },
 
     iniciarDisparo(detalhe) {
       const feitico = detalhe.feitico;
       const tipo = this.pendente && this.pendente === feitico ? 'completa' : 'simples';
       this.pendente = null;
-      this.disparos[feitico] = {tempo: performance.now(), tipo};
+      const disparo = detalhe.disparo;
+      this.disparos[feitico] = {tempo: performance.now(), tipo, disparo};
       // Vale para os acertos emitidos durante o próprio disparo (feixes).
-      this.emDisparo = {feitico, tipo};
-      this.anunciar(feitico, tipo, 'disparo');
+      this.emDisparo = {feitico, tipo, disparo};
+      this.anunciar(feitico, tipo, 'disparo', disparo);
     },
 
     concluirDisparo(detalhe) {
       const atual = this.emDisparo;
       this.emDisparo = null;
       if (!atual || atual.feitico !== detalhe.feitico) return;
+      // Disparo sem ID do traçado: vale o ID local que os efeitos atribuíram ao evento.
+      atual.disparo ??= detalhe.disparo;
+      if (this.disparos[atual.feitico]) this.disparos[atual.feitico].disparo ??= detalhe.disparo;
       // O efeito mais recente ainda sem marca é o criado por este disparo.
       const item = this.ativos().filter(i => i.spellKey === atual.feitico && !i.conjuracao).at(-1);
-      if (item) this.aplicar(item, atual.tipo);
+      if (!item) return;
+      item.disparo ??= atual.disparo;
+      this.aplicar(item, atual.tipo);
     },
 
-    anunciar(feitico, tipo, momento) {
-      this.el.emit('feitico-conjuracao', {feitico, tipo, fator: this.fator(tipo), momento}, false);
+    anunciar(feitico, tipo, momento, disparo) {
+      this.el.emit('feitico-conjuracao', {feitico, disparo, tipo, fator: this.fator(tipo), momento}, false);
     },
 
     aplicar(item, tipo) {
@@ -179,6 +188,7 @@
       if (this.emDisparo?.feitico === detalhe.feitico) {
         // Acerto no próprio disparo (feixe): vale o tipo deste disparo.
         tipo = this.emDisparo.tipo;
+        detalhe.disparo ??= this.emDisparo.disparo;
       } else {
         // Projétil: o efeito desse feitiço mais próximo do ponto de acerto.
         const ponto = detalhe.ponto && new THREE.Vector3(detalhe.ponto.x, detalhe.ponto.y, detalhe.ponto.z);
@@ -189,7 +199,10 @@
           const d = ponto && item.group ? item.group.position.distanceToSquared(ponto) : 0;
           if (d < menor) { menor = d; melhor = item; }
         }
-        if (melhor) tipo = melhor.conjuracao;
+        if (melhor) {
+          tipo = melhor.conjuracao;
+          detalhe.disparo ??= melhor.disparo;
+        }
       }
       detalhe.conjuracao = tipo;
       detalhe.fator = this.fator(tipo);

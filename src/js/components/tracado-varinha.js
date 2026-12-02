@@ -6,19 +6,61 @@
   const SAMPLES = 40;
   const UP = new THREE.Vector3(0, 1, 0);
 
-  // Linhas centrais dos desenhos de Marcelo, na ordem do gesto, com Y para cima.
-  // As pontas de seta dos conceitos indicam o sentido e não são parte do gesto.
-  const spells = [
-    ['levioso', '#8b3dff', [[0, 0], [0.9, 0], [0.9, 0.32], [0.48, 0.31],
-      [0.26, 0.34], [0.12, 0.43], [0.09, 0.58], [0.12, 0.73], [0.24, 0.89], [0.44, 1]]],
-    ['bombarda', '#ff3b1f', [[0.91, 1], [0.55, 0.55], [0.98, 0.34],
-      [0.05, 0.05], [0.38, 0.44]]],
-    ['crucio', '#2be84a', [[0.91, 1], [0.10, 0.47], [0.96, 0.66],
-      [0.09, 0.04], [1, 0.23]]],
-    ['expelliarmus', '#e6192e', [[0, 1], [0.93, 1], [0.95, 0]]]
-  ].map(([feitico, cor, coordinates]) => ({
-    feitico, cor, samples: normalize(coordinates.map(([x, y]) => new THREE.Vector2(x, y)))
-  }));
+  // Limiares de aceitação: pontuação máxima do melhor modelo e diferença mínima
+  // para o segundo colocado. Um traço ambíguo é rejeitado, nunca trocado.
+  const LIMIAR = 0.27;
+  const MARGEM = 0.045;
+
+  // Tabela de gestos. Os pontos são as linhas centrais dos desenhos de referência,
+  // na ordem do gesto, com Y para cima. As pontas de seta indicam o sentido e
+  // não fazem parte do gesto. Um feitiço novo entra com uma linha nesta tabela.
+  // `modo` define o que o gatilho faz com o feitiço armado: 'disparo' (padrão) lança
+  // o feitiço; 'laco' abre o laço enquanto o gatilho segue apertado; 'corte' espera
+  // um traço reto que define a orientação do corte antes do disparo.
+  // Pares que só se distinguem pela orientação: Confringo (Z) e Diffindo (N);
+  // Wingardium Leviosa (U) e Accio (arco para cima). Por isso a projeção mantém o Y para cima.
+  const GESTOS = [
+    {feitico: 'levioso', nome: 'Levioso', cor: '#8b3dff', pontos: [[0, 0], [0.9, 0], [0.9, 0.32], [0.48, 0.31],
+      [0.26, 0.34], [0.12, 0.43], [0.09, 0.58], [0.12, 0.73], [0.24, 0.89], [0.44, 1]]},
+    {feitico: 'bombarda', nome: 'Bombarda', cor: '#ff3b1f', pontos: [[0.91, 1], [0.55, 0.55], [0.98, 0.34],
+      [0.05, 0.05], [0.38, 0.44]]},
+    {feitico: 'crucio', nome: 'Crucio', cor: '#2be84a', pontos: [[0.91, 1], [0.10, 0.47], [0.96, 0.66],
+      [0.09, 0.04], [1, 0.23]]},
+    {feitico: 'expelliarmus', nome: 'Expelliarmus', cor: '#e6192e', pontos: [[0, 1], [0.93, 1], [0.95, 0]]},
+    {feitico: 'wingardium-leviosa', nome: 'Wingardium Leviosa', cor: '#38d9f5', modo: 'laco', pontos: [[0, 1],
+      [0.03, 0.75], [0.12, 0.57], [0.3, 0.47], [0.5, 0.45], [0.68, 0.52], [0.8, 0.7], [0.85, 1], [0.84, 0.5],
+      [0.83, 0]]},
+    {feitico: 'accio', nome: 'Accio', cor: '#ffb703', modo: 'laco', pontos: [[1, 0.05], [0.93, 0.45], [0.75, 0.78],
+      [0.5, 0.9], [0.25, 0.78], [0.07, 0.45], [0, 0.05]]},
+    {feitico: 'confringo', nome: 'Confringo', cor: '#ff7b00', pontos: [[0, 0.75], [1, 0.75], [0.04, 0], [1, 0]]},
+    {feitico: 'diffindo', nome: 'Diffindo', cor: '#2563eb', modo: 'corte', pontos: [[0.06, 0.56], [0.52, 0.96],
+      [0.5, 0.06], [0.94, 0.64]],
+      // Variante em N mais íngreme (~75°), mais distante do Z do Confringo. Desligada por
+      // padrão; liga-se com `tracado-varinha="alternativos: diffindo"`.
+      alternativo: [[0.12, 0.06], [0.34, 0.96], [0.64, 0.04], [0.88, 0.94]]}
+  ];
+
+  // Traço de orientação do corte: razão mínima entre a distância das pontas e o
+  // caminho percorrido.
+  const CORTE_RETIDAO = 0.85;
+  // Janela usada para medir a velocidade da ponta na soltura do laço.
+  const SOLTURA_MS = 100;
+  // Laço disparado pelo botão ou pelo clique no modo de mesa: soltura automática.
+  const LACO_MESA_MS = 700;
+
+  // Identificador de cada disparo, para que efeitos, acertos e promoções da voz
+  // se refiram sempre ao próprio disparo, mesmo com vários do mesmo feitiço.
+  let ultimoDisparo = 0;
+
+  // Modelos normalizados; `alternativos` lista os feitiços que usam a variante da tabela.
+  function montarModelos(alternativos = []) {
+    return GESTOS.map(({feitico, nome, cor, modo = 'disparo', pontos, alternativo}) => {
+      const usados = alternativo && alternativos.includes(feitico) ? alternativo : pontos;
+      return {feitico, nome, cor, modo, samples: normalize(usados.map(([x, y]) => new THREE.Vector2(x, y)))};
+    });
+  }
+
+  let spells = montarModelos();
 
   // A distância percorrida determina a amostragem, para aceitar velocidades e
   // taxas de quadros diferentes. A escala uniforme preserva as proporções.
@@ -74,11 +116,34 @@
         second = Math.min(second, score);
       }
     }
-    if (lowest > 0.24 || second - lowest < 0.045) return null;
-    return {feitico: best.feitico, cor: best.cor, confianca: Math.max(0, 1 - lowest)};
+    if (lowest > LIMIAR || second - lowest < MARGEM) return null;
+    return {feitico: best.feitico, nome: best.nome, cor: best.cor, modo: best.modo,
+      confianca: Math.max(0, 1 - lowest)};
+  }
+
+  // Traço reto de orientação do corte: {angulo, inicio, fim} ou null. O ângulo, em
+  // graus, é medido no plano da vista: 0 na horizontal, positivo no sentido anti-horário.
+  function orientacao(points, right, distance) {
+    if (points.length < 2 || distance < TAP_METERS) return null;
+    const inicio = points[0];
+    const fim = points[points.length - 1];
+    const dx = fim.clone().sub(inicio).dot(right);
+    const dy = fim.y - inicio.y;
+    const reta = Math.hypot(dx, dy);
+    if (reta < TAP_METERS || reta / distance < CORTE_RETIDAO) return null;
+    const ponto = ({x, y, z}) => ({x, y, z});
+    return {angulo: THREE.MathUtils.radToDeg(Math.atan2(dy, dx)), inicio: ponto(inicio), fim: ponto(fim)};
   }
 
   AFRAME.registerComponent('tracado-varinha', {
+    schema: {
+      alternativos: {type: 'array', default: []}
+    },
+
+    update() {
+      spells = montarModelos(this.data.alternativos);
+    },
+
     init() {
       this.tip = this.el.querySelector('#wand-tip');
       this.position = new THREE.Vector3();
@@ -89,6 +154,8 @@
       this.segment = new THREE.Object3D();
       this.axis = new THREE.Vector3();
       this.points = [];
+      // Laço aberto: {feitico, cor, historico: [{t, x, y, z}]}.
+      this.laco = null;
       this.geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
       this.trails = [false, true].map(halo => {
         const material = new THREE.MeshBasicMaterial({
@@ -115,6 +182,7 @@
 
     suspender() {
       const canceled = this.drawing || this.armed;
+      if (this.laco) this.soltarLaco(performance.now(), true);
       this.clearStroke();
       this.armed = null;
       this.source = null;
@@ -175,37 +243,101 @@
       });
     },
 
-    fire() {
-      const {feitico, cor} = this.armed;
+    // Disparo do feitiço armado. A origem é sempre a ponta da varinha, inclusive quando
+    // o traço veio do mouse. Laço: abre e fica aberto até `soltarLaco`. Corte: leva a
+    // orientação desenhada (horizontal, se não houve traço de orientação).
+    fire(time = performance.now()) {
+      const {feitico, cor, modo, corte} = this.armed;
       this.armed = null;
       this.clearStroke();
-      // A origem é sempre a ponta da varinha, inclusive quando o traço veio do mouse.
       this.tip.object3D.updateWorldMatrix(true, false);
       this.tip.object3D.getWorldPosition(this.position);
       const direction = new THREE.Vector3(0, 0, -1).transformDirection(this.tip.object3D.matrixWorld);
       const {x, y, z} = this.position;
-      this.el.emit('feitico-disparado', {
-        feitico, cor, origem: {x, y, z}, direcao: {x: direction.x, y: direction.y, z: direction.z}
+      const detalhe = {
+        feitico, cor, disparo: ++ultimoDisparo,
+        origem: {x, y, z}, direcao: {x: direction.x, y: direction.y, z: direction.z}
+      };
+      if (modo === 'laco') {
+        detalhe.laco = true;
+        this.laco = {feitico, cor, disparo: detalhe.disparo, historico: [{t: time, x, y, z}]};
+      }
+      if (modo === 'corte') detalhe.corte = corte || {angulo: 0};
+      this.el.emit('feitico-disparado', detalhe, false);
+    },
+
+    // Registra a posição da ponta enquanto o laço está aberto.
+    acompanharLaco(time) {
+      const {x, y, z} = this.position;
+      const historico = this.laco.historico;
+      historico.push({t: time, x, y, z});
+      while (historico.length > 2 && time - historico[1].t > SOLTURA_MS) historico.shift();
+    },
+
+    // Fecha o laço com a velocidade da ponta nos últimos SOLTURA_MS (m/s, no mundo).
+    // Sem movimento de mão (modo de mesa), a velocidade vai nula.
+    soltarLaco(time, semVelocidade = false) {
+      const laco = this.laco;
+      if (!laco) return;
+      this.laco = null;
+      clearTimeout(this.lacoMesa);
+      const historico = laco.historico;
+      const ultimo = historico[historico.length - 1];
+      let velocidade = null;
+      if (!semVelocidade && historico.length > 1) {
+        const base = historico[0];
+        const dt = Math.max((ultimo.t - base.t) / 1000, 1e-3);
+        velocidade = {x: (ultimo.x - base.x) / dt, y: (ultimo.y - base.y) / dt, z: (ultimo.z - base.z) / dt};
+      }
+      this.el.emit('feitico-solto', {
+        feitico: laco.feitico, disparo: laco.disparo, posicao: {x: ultimo.x, y: ultimo.y, z: ultimo.z}, velocidade
       }, false);
     },
+
+    estaComLaco() { return Boolean(this.laco); },
 
     // Etapa comum ao controle e ao mouse: this.position já contém o ponto atual.
     // Retorna true quando a soltura consumiu o quadro (disparo ou reconhecimento).
     // O toque curto como disparo vale só para o controle XR; no mouse, quem decide é tracado-mesa.
     updateStroke(pressed, pressedNow, time, allowTap = true) {
+      // Laço aberto: o gatilho segurado não desenha; a soltura fecha o laço.
+      if (this.laco) {
+        this.acompanharLaco(time);
+        if (!pressed) this.soltarLaco(time);
+        return true;
+      }
+      // Com laço armado, a pressão do gatilho abre o laço sem começar traço.
+      if (pressedNow && allowTap && this.armed?.modo === 'laco') {
+        this.fire(time);
+        return true;
+      }
       if (pressedNow) this.beginStroke(time);
       if (!this.drawing) return false;
       this.sampleStroke();
       // Enquanto ainda puder ser toque de disparo, preserve a magia armada.
       const tap = allowTap && time - this.started < TAP_MS && this.distance < TAP_METERS;
-      if (this.armed && !tap) {
+      // O corte armado espera o traço de orientação; a decisão fica para a soltura.
+      const orientando = this.armed?.modo === 'corte';
+      if (this.armed && !tap && !orientando) {
         this.armed = null;
         this.el.emit('feitico-cancelado', {}, false);
       }
       if (pressed) return false;
       if (tap && this.armed) {
-        this.fire();
+        this.fire(time);
         return true;
+      }
+      if (orientando && !tap) {
+        const corte = !this.overflow && orientacao(this.points, this.right, this.distance);
+        if (corte) {
+          this.clearStroke();
+          this.armed.corte = corte;
+          this.el.emit('feitico-orientado', {feitico: this.armed.feitico, corte}, false);
+          return true;
+        }
+        // Traço que não é reto: desarma e segue como um gesto novo.
+        this.armed = null;
+        this.el.emit('feitico-cancelado', {}, false);
       }
       const result = !this.overflow && this.distance >= TAP_METERS && recognize(this.points, this.right);
       this.clearStroke();
@@ -220,7 +352,7 @@
 
     // Modo de mesa: o mouse projeta o traço num plano diante do jogador.
     tracarMesa(point, pressed, time) {
-      if (!this.tip) return;
+      if (!this.tip || this.laco) return;
       const pressedNow = pressed && !this.drawing;
       if (!pressed && !this.drawing) return;
       this.position.copy(point);
@@ -235,10 +367,20 @@
       this.el.emit('feitico-falhou', {motivo: 'Traçado interrompido.'}, false);
     },
 
-    dispararMesa() {
-      if (!this.armed || this.drawing || !this.tip) return false;
+    // `segurando`: Espaço continua apertado e a soltura vem por `soltarMesa`; sem ele
+    // (botão ou clique), o laço se fecha sozinho após LACO_MESA_MS.
+    dispararMesa(segurando = false) {
+      if (!this.armed || this.drawing || this.laco || !this.tip) return false;
+      const laco = this.armed.modo === 'laco';
       this.fire();
+      if (laco && !segurando) {
+        this.lacoMesa = setTimeout(() => this.soltarLaco(performance.now(), true), LACO_MESA_MS);
+      }
       return true;
+    },
+
+    soltarMesa() {
+      if (this.laco) this.soltarLaco(performance.now(), true);
     },
 
     estaArmado() { return Boolean(this.armed); },
@@ -265,7 +407,8 @@
       }
       this.tip.object3D.getWorldPosition(this.position);
       if (this.updateStroke(trigger, triggerDown, time)) return;
-      if (gripDown && this.armed) this.fire();
+      // O grip dispara o feitiço armado, exceto o laço, que depende do gatilho segurado.
+      if (gripDown && this.armed && this.armed.modo !== 'laco') this.fire(time);
     },
 
     pause() { this.suspender(); },
@@ -279,5 +422,14 @@
       });
       this.geometry.dispose();
     }
+  });
+
+  // Exposto para os ensaios do reconhecedor, sem depender de controle ou mouse.
+  Object.assign(AFRAME.components['tracado-varinha'], {
+    reconhecer: recognize,
+    orientacao,
+    usarAlternativos(lista = []) { spells = montarModelos(lista); },
+    gestos: GESTOS,
+    limiares: {limiar: LIMIAR, margem: MARGEM}
   });
 })();

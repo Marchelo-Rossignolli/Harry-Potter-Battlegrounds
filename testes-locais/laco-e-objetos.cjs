@@ -5,7 +5,8 @@ const {chromium} = require('playwright-core');
 const path = require('node:path'), fs = require('node:fs'), http = require('node:http');
 const root = path.resolve(__dirname, '..', 'src');
 const extras = process.argv.slice(2).map(p => path.resolve(p));
-const comTexturas = extras.length > 0;
+// As texturas do laço podem estar na própria src/ ou numa raiz extra.
+const comTexturas = [root, ...extras].some(r => fs.existsSync(path.join(r, 'assets/textures/efeitos/laco-wingardium.png')));
 const results = [];
 const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nome, info]);
 (async () => {

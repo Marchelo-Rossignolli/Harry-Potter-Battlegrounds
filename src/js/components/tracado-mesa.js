@@ -3,6 +3,9 @@
 // Botão direito + arrastar ou Shift + botão esquerdo desenham num plano vertical
 // diante do jogador; Espaço, o botão Disparar ou um clique direito sem arrasto
 // disparam a magia armada pela ponta de #wand-tip.
+// Laço (Wingardium Leviosa, Accio): Espaço segurado mantém o laço aberto e a soltura
+// o fecha; o botão Disparar e o clique direito fecham sozinhos. Corte (Diffindo): depois
+// do gesto, um traço reto define a orientação e Espaço dispara.
 (() => {
   const PLANE_METERS = 1.0;
   const DRAG_PIXELS = 6;
@@ -22,6 +25,7 @@
       this.onMouseMove = this.onMouseMove.bind(this);
       this.onMouseUp = this.onMouseUp.bind(this);
       this.onKeyDown = this.onKeyDown.bind(this);
+      this.onKeyUp = this.onKeyUp.bind(this);
       this.onContextMenu = event => {
         if (this.isCanvas(event.target)) event.preventDefault();
       };
@@ -31,6 +35,7 @@
         const drawing = this.pointer?.dragging;
         this.cancel();
         if (drawing) this.tracado()?.cancelarMesa();
+        this.tracado()?.soltarMesa();
       };
       this.cancel = () => {
         this.pointer = null;
@@ -40,9 +45,17 @@
         if (this.status) this.status.textContent = text;
         if (this.fireButton) this.fireButton.disabled = !armed;
       };
+      const instrucoes = {
+        laco: 'Mire e segure Espaço; solte para largar.',
+        corte: 'Trace a linha do corte e aperte Espaço.',
+        disparo: 'Mire e aperte Espaço.'
+      };
       this.onRecognized = ({detail}) => this.setStatus(
-        `${detail.feitico[0].toUpperCase()}${detail.feitico.slice(1)} armado. Mire e aperte Espaço.`, true);
-      this.onFired = () => this.setStatus('Disparado. Desenhe outro feitiço.', false);
+        `${detail.nome || detail.feitico} armado. ${instrucoes[detail.modo] || instrucoes.disparo}`, true);
+      this.onOriented = () => this.setStatus('Corte orientado. Mire e aperte Espaço.', true);
+      this.onFired = ({detail}) => this.setStatus(detail.laco
+        ? 'Laço aberto. Solte Espaço para largar.' : 'Disparado. Desenhe outro feitiço.', false);
+      this.onReleased = () => this.setStatus('Desenhe outro feitiço.', false);
       this.onFailed = () => this.setStatus('Traçado não reconhecido. Tente de novo.', false);
       this.onCancelled = () => this.setStatus('Desenhe um feitiço.', false);
     },
@@ -53,11 +66,14 @@
       window.addEventListener('mousemove', this.onMouseMove);
       window.addEventListener('mouseup', this.onMouseUp);
       window.addEventListener('keydown', this.onKeyDown);
+      window.addEventListener('keyup', this.onKeyUp);
       window.addEventListener('blur', this.onBlur);
       window.addEventListener('contextmenu', this.onContextMenu);
       this.fireButton?.addEventListener('click', this.onFireClick);
       this.el.addEventListener('enter-vr', this.cancel);
       this.el.addEventListener('feitico-reconhecido', this.onRecognized);
+      this.el.addEventListener('feitico-orientado', this.onOriented);
+      this.el.addEventListener('feitico-solto', this.onReleased);
       this.el.addEventListener('feitico-disparado', this.onFired);
       this.el.addEventListener('feitico-falhou', this.onFailed);
       this.el.addEventListener('feitico-cancelado', this.onCancelled);
@@ -69,11 +85,14 @@
       window.removeEventListener('mousemove', this.onMouseMove);
       window.removeEventListener('mouseup', this.onMouseUp);
       window.removeEventListener('keydown', this.onKeyDown);
+      window.removeEventListener('keyup', this.onKeyUp);
       window.removeEventListener('blur', this.onBlur);
       window.removeEventListener('contextmenu', this.onContextMenu);
       this.fireButton?.removeEventListener('click', this.onFireClick);
       this.el.removeEventListener('enter-vr', this.cancel);
       this.el.removeEventListener('feitico-reconhecido', this.onRecognized);
+      this.el.removeEventListener('feitico-orientado', this.onOriented);
+      this.el.removeEventListener('feitico-solto', this.onReleased);
       this.el.removeEventListener('feitico-disparado', this.onFired);
       this.el.removeEventListener('feitico-falhou', this.onFailed);
       this.el.removeEventListener('feitico-cancelado', this.onCancelled);
@@ -131,11 +150,17 @@
       const tag = event.target?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
       event.preventDefault();
-      this.fire();
+      this.fire(true);
     },
 
-    fire() {
-      if (this.isDesktop()) this.tracado()?.dispararMesa();
+    onKeyUp(event) {
+      if (event.code !== 'Space') return;
+      this.tracado()?.soltarMesa();
+    },
+
+    // `segurando`: Espaço apertado; o laço só fecha na soltura da tecla.
+    fire(segurando = false) {
+      if (this.isDesktop()) this.tracado()?.dispararMesa(segurando);
     },
 
     // O plano fica fixo no mundo durante o traço, perpendicular ao olhar horizontal.
