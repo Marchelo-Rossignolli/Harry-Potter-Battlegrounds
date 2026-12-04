@@ -34,11 +34,6 @@ comNavegador(async (browser, url) => {
   await page.waitForFunction(
     () => document.querySelector('#vr-menu').object3D.visible,
   );
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll('#vr-menu a-image')).every(
-      (e) => e.getObject3D('mesh')?.material?.map?.image,
-    ),
-  );
   await page.evaluate(() => {
     const scene = document.querySelector('a-scene'),
       session = scene.renderer.xr.getSession(),
@@ -118,6 +113,19 @@ comNavegador(async (browser, url) => {
     await qa.frames(3);
   });
   assert.equal(await page.locator('#handedness').inputValue(), hand);
+  // Após a escolha da mão, o painel passa à Introdução; o Y o fecha.
+  assert.deepEqual(
+    await page.locator('#vr-menu').evaluate((el) => [
+      el.object3D.visible,
+      el.components['menu-painel'].modo,
+      el.components['menu-painel'].abaAtiva,
+    ]),
+    [true, 'abas', 'introducao'],
+  );
+  await page.evaluate(async () => {
+    await qa.button('y-button', 1, 'left');
+    await qa.button('y-button', 0, 'left');
+  });
   assert.equal(
     await page.locator('#vr-menu').evaluate((el) => el.object3D.visible),
     false,
@@ -397,6 +405,15 @@ comNavegador(async (browser, url) => {
   assert.deepEqual(
     (await getLog()).slice(menuStart).map(([t]) => t),
     ['feitico-cancelado'],
+  );
+  // Com o painel aberto, gatilho e grip não conjuram; o Y fecha o painel.
+  await page.evaluate(async () => {
+    await qa.button('y-button', 1, 'left');
+    await qa.button('y-button', 0, 'left');
+  });
+  assert.equal(
+    await page.locator('#vr-menu').evaluate((el) => el.object3D.visible),
+    false,
   );
   await draw('levioso');
   const disconnect = (await getLog()).length;

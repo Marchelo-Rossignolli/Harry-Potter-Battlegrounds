@@ -30,11 +30,14 @@ AFRAME.registerComponent('controle-varinha', {
     this.resetDesktop = this.resetDesktop.bind(this);
     this.onKey = this.onKey.bind(this);
     this.clearKeys = () => this.keys.clear();
+    // Primeiro uso da sessão imersiva: o gatilho de um controle escolhe a mão da varinha.
+    // Com o painel em abas, o gatilho só aciona botões.
     this.selectVRHand = ({inputSource}) => {
-      if (!this.vrMenu.object3D.visible || !isPhysicalController(inputSource)) return;
+      const menu = this.menu();
+      if (!this.vrMenu.object3D.visible || menu?.modo !== 'mao' || !isPhysicalController(inputSource)) return;
       this.handSelect.value = inputSource.handedness;
       this.updateHand();
-      this.vrMenu.object3D.visible = false;
+      menu.concluirEscolhaMao();
     };
     this.enterVR = () => {
       const xr = this.el.sceneEl.renderer.xr;
@@ -43,7 +46,7 @@ AFRAME.registerComponent('controle-varinha', {
       this.menuPressed = false;
       this.session.addEventListener('select', this.selectVRHand);
       this.panel.hidden = true;
-      this.vrMenu.object3D.visible = true;
+      this.menu()?.abrir('mao');
       this.clearKeys();
       this.el.object3D.visible = false;
     };
@@ -81,6 +84,10 @@ AFRAME.registerComponent('controle-varinha', {
     this.session?.removeEventListener('select', this.selectVRHand);
   },
 
+  menu() {
+    return this.vrMenu.components['menu-painel'];
+  },
+
   updateHand() {
     const side = this.handSelect.value === 'right' ? 1 : -1;
     this.grip.object3D.scale.x = side;
@@ -92,7 +99,8 @@ AFRAME.registerComponent('controle-varinha', {
   resetDesktop() {
     this.panel.hidden = false;
     this.controllerNotice.object3D.visible = false;
-    this.vrMenu.object3D.visible = false;
+    if (this.menu()) this.menu().fechar();
+    else this.vrMenu.object3D.visible = false;
     this.clearKeys();
     const side = this.updateHand();
     const hand = this.el.object3D;
@@ -121,7 +129,12 @@ AFRAME.registerComponent('controle-varinha', {
       const controllers = Array.from(xr.getSession()?.inputSources ?? []).filter(isPhysicalController);
       const left = controllers.find(input => input.handedness === 'left');
       const pressed = isLeftMenuPressed(left);
-      if (pressed && !this.menuPressed) this.vrMenu.object3D.visible = true;
+      // Y ou Menu abre e fecha o painel; durante a escolha da mão, só abre.
+      if (pressed && !this.menuPressed) {
+        const menu = this.menu();
+        if (!menu) this.vrMenu.object3D.visible = true;
+        else if (menu.modo !== 'mao') menu.alternar();
+      }
       this.menuPressed = pressed;
       const source = controllers.find(input => input.handedness === this.handSelect.value);
       const space = xr.getReferenceSpace();

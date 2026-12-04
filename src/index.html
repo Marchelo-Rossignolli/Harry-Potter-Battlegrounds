@@ -18,6 +18,9 @@
   <script src="js/components/comando-voz.js"></script>
   <script src="js/components/reforco-voz.js"></script>
   <script src="js/components/grimorio.js"></script>
+  <script src="js/components/menu-painel.js"></script>
+  <script src="js/components/painel-microfone.js"></script>
+  <script src="js/components/estandarte-casa.js"></script>
   <script src="js/components/objeto-lancavel.js"></script>
   <script src="js/components/laco-feiticos.js"></script>
   <script src="js/components/efeitos-laco.js"></script>
@@ -32,13 +35,8 @@
       <li><kbd>Espaço</kbd> ou clique direito dispara</li>
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo</li>
       <li><kbd>Q</kbd> e <kbd>E</kbd> folheiam o grimório · <kbd>G</kbd> mostra ou oculta</li>
+      <li><kbd>M</kbd> abre o painel com os oito feitiços e as configurações</li>
     </ul>
-    <ol class="tracados" aria-label="Traçados dos feitiços">
-      <li><img src="assets/textures/tracados/levioso.png" alt="">Levioso</li>
-      <li><img src="assets/textures/tracados/bombarda.png" alt="">Bombarda</li>
-      <li><img src="assets/textures/tracados/crucio.png" alt="">Crucio</li>
-      <li><img src="assets/textures/tracados/expelliarmus.png" alt="">Expelliarmus</li>
-    </ol>
     <div>
       <label>Mão
         <select id="handedness">
@@ -48,14 +46,17 @@
       </label>
       <button type="button" id="reset-wand">Mirar no boneco</button>
       <button type="button" id="fire-spell" disabled>Disparar</button>
+      <button type="button" id="permitir-microfone">Testar microfone</button>
     </div>
+    <p id="microfone-status" role="status"></p>
     <p id="spell-status" role="status">Desenhe um feitiço.</p>
     <p id="scene-loading" role="status">Carregando o cenário…</p>
   </aside>
   <a-scene background="color: #cbd8d2" fog="type: exponential; color: #ccd7d1; density: 0.024"
            webxr="referenceSpaceType: local-floor" xr-mode-ui="enabled: false; XRMode: vr"
            carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz
-           reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco>
+           reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco
+           painel-microfone estandarte-casa>
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
@@ -96,26 +97,9 @@
           <a-plane width="1.15" height="0.28" material="shader: flat; color: #1a302f; fog: false"></a-plane>
           <a-text position="0 0 0.01" align="center" color="#f8f4e6" width="1.05" wrap-count="30"></a-text>
         </a-entity>
-        <a-entity id="vr-menu" position="0 -0.36 -1.4" visible="false">
-          <a-plane position="0 -0.035 0" width="1.4" height="0.75" material="shader: flat; color: #1a302f; fog: false"></a-plane>
-          <a-text position="0 0.245 0.01" align="center" color="#efbf71" width="1.28"
-                  wrap-count="40" value="Aperte o gatilho da mão que vai usar."></a-text>
-          <a-image src="assets/textures/tracados/levioso.png" position="-0.45 0.095 0.012" width="0.15" height="0.15"></a-image>
-          <a-text position="-0.45 -0.025 0.012" align="center" width="0.95" value="Levioso"></a-text>
-          <a-image src="assets/textures/tracados/bombarda.png" position="-0.15 0.095 0.012" width="0.15" height="0.15"></a-image>
-          <a-text position="-0.15 -0.025 0.012" align="center" width="0.95" value="Bombarda"></a-text>
-          <a-image src="assets/textures/tracados/crucio.png" position="0.15 0.095 0.012" width="0.15" height="0.15"></a-image>
-          <a-text position="0.15 -0.025 0.012" align="center" width="0.95" value="Crucio"></a-text>
-          <a-image src="assets/textures/tracados/expelliarmus.png" position="0.45 0.095 0.012" width="0.15" height="0.15"></a-image>
-          <a-text position="0.45 -0.025 0.012" align="center" width="0.95" value="Expelliarmus"></a-text>
-          <a-text position="0 -0.13 0.01" align="center" color="#f8f4e6" width="1.25"
-                  wrap-count="52" value="Segure o gatilho e desenhe. Solte, aponte e aperte o Grip ou toque no gatilho."></a-text>
-          <a-text position="0 -0.265 0.01" align="center" color="#efbf71" width="1.18"
-                  wrap-count="44" value="Reabrir: Menu ou Y no controle esquerdo."></a-text>
-          <a-text position="0 -0.34 0.01" align="center" color="#f8f4e6" width="1.18"
-                  wrap-count="44" value="Livro: gatilho vira a folha. Grip volta."></a-text>
-        </a-entity>
       </a-entity>
+      <!-- Painel flutuante: escolha da mão no primeiro uso, abas, microfone e casa. -->
+      <a-entity id="vr-menu" menu-painel></a-entity>
       <a-entity id="wand-hand" controle-varinha>
         <a-entity id="wand">
           <a-entity id="grip" gltf-model="#wand-model"></a-entity>

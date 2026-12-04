@@ -396,7 +396,7 @@
       if (!xr?.isPresenting) {
         const lado = this.ladoVarinha();
         if (lado !== this.ladoMesa) this.posicionarMesa(lado);
-        livro.visible = this.mostrar;
+        livro.visible = this.mostrar && !this.vrMenu?.object3D.visible;
         return;
       }
 
@@ -429,4 +429,7 @@
       this.botoes.avancar = avancar;
     }
   });
+
+  // O painel do menu reaproveita as páginas e o desenho dos traçados.
+  Object.assign(AFRAME.components.grimorio, {PAGINAS, desenharTracado});
 })();
