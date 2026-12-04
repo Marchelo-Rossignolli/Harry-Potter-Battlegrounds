@@ -109,6 +109,14 @@ Cada feitiço admite duas intensidades de conjuração, em que a voz fortalece a
 
 [![Comparação lado a lado entre conjuração simples (só gesto, 0,6x, voz indisponível) e conjuração completa (gesto e voz confirmada, 1,5x, recuo visível na barra fantasma da vida do boneco).](assets/moodboard/e3-simples-vs-completa.png)](assets/moodboard/e3-simples-vs-completa.png)
 
+**Painel flutuante, microfone e estandartes das casas no computador (Entrega 03).** Os registros abaixo foram capturados no computador em modo de mesa (sem WebXR). Na captura da aba *Microfone*, o sinal de entrada provém de um dispositivo de microfone simulado pelo navegador; nas capturas da aba *Casa* e da tribuna, não há simulação de microfone nem de WebXR.
+
+| Aba Microfone no painel flutuante (computador, sem WebXR, microfone simulado) | Aba Casa no painel flutuante (computador, sem WebXR) |
+| --- | --- |
+| [![Painel flutuante aberto na aba Microfone em captura no computador sem WebXR e com microfone simulado pelo navegador, exibindo diagnóstico de conexão segura e permissão, seletor de entrada, medidor de nível ativo e botão de teste de fala.](assets/moodboard/e3-menu-microfone.png)](assets/moodboard/e3-menu-microfone.png) | [![Painel flutuante aberto na aba Casa em captura no computador sem WebXR, exibindo os quatro estandartes selecionáveis com Grifinória escolhida e os estandartes vermelhos já aplicados na tribuna ao fundo.](assets/moodboard/e3-menu-casa.png)](assets/moodboard/e3-menu-casa.png) |
+
+[![Mosaico 2×2 da tribuna do pátio em capturas no computador sem WebXR, demonstrando a troca dos quatro conjuntos de estandartes das casas: Grifinória, Sonserina, Corvinal e Lufa-Lufa.](assets/moodboard/e3-tribuna-casas.png)](assets/moodboard/e3-tribuna-casas.png)
+
 ## Paleta de ambiente e interface
 
 Os verdes acinzentados recuam no horizonte. O dourado e o latão envelhecido aproximam as balizas, o perímetro caminhável e as molduras diegéticas, enquanto os oito matizes dos feitiços identificam a conjuração preparada.
