@@ -14,7 +14,15 @@
  * Eventos emitidos na cena:
  * - `voz-estado` {estado: 'inativo' | 'ouvindo' | 'confirmado' | 'indisponivel'};
  * - `feitico-voz` {feitico, falado, pontos, confianca, confirmado: true, depoisDoDisparo},
- *   apenas quando a fala confirma o feitiço preparado.
+ *   apenas quando a fala confirma o feitiço preparado;
+ * - `voz-erro` {erro, local, mensagem}, a cada erro do reconhecimento, inclusive os neutros,
+ *   para o diagnóstico da aba Microfone; o último fica em `ultimoErro`.
+ *
+ * API usada pela aba Microfone do painel:
+ * - `definirFaixa(track)`: microfone escolhido (MediaStreamTrack), passado a `start()` quando o
+ *   navegador aceita; null volta à entrada padrão;
+ * - `pausarEscuta(pausar)`: encerra e impede a escuta enquanto o teste de reconhecimento usa o serviço;
+ * - `reativar()`: sai do estado `indisponivel` depois de um teste bem-sucedido ou de uma nova permissão.
  */
 (() => {
   const NOMES = {
@@ -289,7 +297,31 @@
       // caso contrário, a escuta segue pela nuvem.
       this.localDisponivel = false;
       this.nuvemIndisponivel = false;
+      this.pausada = false;
+      this.ultimoErro = null;
       this.verificarLocal();
+    },
+
+    // API da aba Microfone ---------------------------------------------------------
+
+    definirFaixa(faixa) {
+      this.faixa = faixa || null;
+      // A escuta aberta segue com a entrada antiga; a próxima já usa a faixa nova.
+      if (this.reconhecimento && !this.armado && !this.alvo) this.encerrar();
+    },
+
+    pausarEscuta(pausar = true) {
+      this.pausada = Boolean(pausar);
+      if (this.pausada) this.encerrar();
+    },
+
+    reativar() {
+      this.nuvemIndisponivel = false;
+      this.ultimoErro = null;
+      return this.verificarLocal().then(() => {
+        if (this.Reconhecimento && this.estado === 'indisponivel') this.definirEstado('inativo');
+        return this.estado;
+      });
     },
 
     remove() {
@@ -428,7 +460,7 @@
     // Escuta ---------------------------------------------------------------------
 
     abrir() {
-      if (this.estado === 'indisponivel' || this.verificandoLocal) return;
+      if (this.pausada || this.estado === 'indisponivel' || this.verificandoLocal) return;
       if (this.nuvemIndisponivel && !this.localDisponivel) {
         this.definirEstado('indisponivel');
         return;
@@ -473,6 +505,8 @@
         this.avaliar();
       };
       reconhecimento.onerror = event => {
+        this.ultimoErro = {erro: event.error, local, mensagem: event.message || '', tempo: Date.now()};
+        this.el.emit('voz-erro', {erro: event.error, local, mensagem: event.message || ''}, false);
         // Uma falha da nuvem vale mesmo quando chega depois do disparo: ela indica
         // que as próximas escutas em nuvem também falharão.
         if (ERROS_NUVEM.includes(event.error) && !local) {
