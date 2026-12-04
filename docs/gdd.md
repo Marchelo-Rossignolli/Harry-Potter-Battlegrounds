@@ -2,7 +2,7 @@
 
 ## Introdução
 
-Harry Potter Battlegrounds é um projeto da Eletiva de Experiências Imersivas do Inteli (2026). Este documento especifica o campo de treino, os requisitos do produto mínimo viável (MVP) e as mecânicas de duelo previstas para depois da validação do treino. Os ensaios da Semana 2 registram quais partes da conjuração funcionaram no computador e no Meta Quest 3. [Ficha do Projeto](ficha-do-projeto.md)
+Harry Potter Battlegrounds é um projeto da Eletiva de Experiências Imersivas do Inteli (2026). Este documento especifica o campo de treino, os requisitos do produto mínimo viável (MVP) e as mecânicas de duelo previstas para depois da validação do treino. Os registros das Entregas 02 e 03 apresentam em separado os resultados obtidos no computador e no Meta Quest 3. [Ficha do Projeto](ficha-do-projeto.md)
 
 ## Sumário
 
@@ -18,6 +18,8 @@ Harry Potter Battlegrounds é um projeto da Eletiva de Experiências Imersivas d
   - [2.3. Grimório Diegético na Mão Secundária](#23-grimório-diegético-na-mão-secundária)
   - [2.4. Posicionamento e Controle Base](#24-posicionamento-e-controle-base)
   - [2.5. Pesquisa e reconhecimento do traçado](#25-pesquisa-e-reconhecimento-do-traçado)
+  - [2.6. Painel flutuante e seleção de casa](#26-painel-flutuante-e-seleção-de-casa)
+  - [2.7. Som e posicionamento espacial](#27-som-e-posicionamento-espacial)
 - [3. Backlog de Evolução (Funcionalidades Pós-MVP)](#3-backlog-de-evolução-funcionalidades-pós-mvp)
   - [3.1. Combinação e Criação de Feitiços e Interação entre Opositores](#31-combinação-e-criação-de-feitiços-e-interação-entre-opositores)
   - [3.2. Mobilidade e Defesa de Combate (*Dash*, *Protego* e Esquiva Física)](#32-mobilidade-e-defesa-de-combate-dash-protego-e-esquiva-física)
@@ -33,6 +35,9 @@ Harry Potter Battlegrounds é um projeto da Eletiva de Experiências Imersivas d
   - [5.3. Ensaios no Quest físico](#53-ensaios-no-quest-físico)
   - [5.4. Demonstração de cinco minutos](#54-demonstração-de-cinco-minutos)
 - [6. Referências da pesquisa de traçado](#6-referências-da-pesquisa-de-traçado)
+- [7. Entrega 03 e registro da Semana 3](#7-entrega-03-e-registro-da-semana-3)
+  - [7.1. Resultados no computador](#71-resultados-no-computador)
+  - [7.2. Resultados no Quest físico](#72-resultados-no-quest-físico)
 - [Conclusão](#conclusão)
 
 ---
@@ -53,7 +58,7 @@ Para garantir profundidade técnica e solidez na mecânica principal antes da in
 - **Disposição do campo na prova de conceito:** O jogador inicia no centro da área de partida, com o boneco a 4 m à frente e uma baliza a 1,50 m de cada lado do alvo. Essa disposição permite observar se a mira permanece no peito do boneco quando o jogador olha para uma baliza. A escala percebida e o alinhamento da empunhadura serão verificados no visor. [Planta, corte e calibração](#15-planta-corte-e-calibração)
 - **Ciclo Principal (*Core Loop*):**
   1. O jogador consulta ou recorda o traçado do feitiço desejado.
-  2. Desenha o movimento específico no espaço com a varinha na mão dominante e pronuncia as palavras de conjuração.
+  2. Desenha o movimento específico com a varinha. Pode pronunciar o nome para obter a conjuração completa.
   3. Lança o feitiço a partir da ponta da varinha, na direção em que ela estiver apontada.
   4. O boneco de palha apresenta uma resposta física e visual compatível com o feitiço acertado, permitindo ao jogador validar precisão e efeito.
 
@@ -89,23 +94,28 @@ A calibração no visor considera o alinhamento do piso virtual com o chão, o �
 
 ### 2.1. Conjuração por Movimento da Varinha (Desenho do Feitiço)
 
-A versão imersiva do MVP exige o controle físico do Quest na mão selecionada para a varinha. A interação com a varinha fica suspensa enquanto o controle estiver desconectado ou sem uma pose rastreada. O visor informa qual controle deve ser ativado e a interação é retomada quando o rastreamento é restabelecido.
+A versão imersiva exige o controle físico rastreado na mão da varinha. Durante a perda de pose, a interação fica suspensa e o visor indica qual controle ativar. A varinha volta a responder quando o rastreamento é restabelecido.
 
-O menu de mão dominante pode ser reaberto durante o treino pelo botão de menu do controle esquerdo, com o botão Y esquerdo como alternativa. O gatilho da mão escolhida confirma a troca na mesma sessão.
+O jogador segura o gatilho do indicador, traça o símbolo e solta para preparar o feitiço. A cor da ponta indica o preparo. Para lançar o feitiço preparado, o jogador pressiona o Grip, botão lateral da empunhadura, ou dá um toque curto no gatilho. A direção segue o eixo da varinha no momento do disparo, independentemente da direção da cabeça. Os projéteis e feixes terminam no primeiro contato sólido. A Bombarda completa pode também atingir alvos na área de impacto.
 
-A entrada principal do MVP baseia-se no reconhecimento geométrico e cinemático do movimento do controle que representa a varinha.
+Os feitiços de laço usam o gatilho da varinha para prender o alvo. Em *Wingardium Leviosa*, manter o gatilho pressionado sustenta o laço e soltá-lo arremessa o objeto. Em *Accio*, o laço aguarda até 3 s por uma puxada para trás, para baixo ou em direção ao corpo. Na espera, o fio e a argola pulsam. A soltura do gatilho preserva o laço do Accio até a puxada ou o fim da janela. Após preparar *Diffindo*, o jogador pode traçar uma reta para orientar o corte.
 
-**Regra de conjuração.** Todo feitiço exige o uso da varinha para traçar o padrão correspondente e efetuar o lançamento.
+A **conjuração simples** usa o gesto reconhecido. A **conjuração completa** acrescenta a confirmação vocal do mesmo feitiço, intensifica o efeito audiovisual e aplica os bônus da tabela de dano. O sistema compara a fala somente com o nome do feitiço preparado. Aceita uma aproximação do nome completo, um trecho distintivo ou uma aproximação fonética. Após o disparo, o reconhecimento de voz admite uma confirmação tardia durante a janela de escuta de 1,5 s. O reforço aplica a confirmação apenas ao disparo correspondente. Silêncio, fala incompatível e serviço indisponível preservam a conjuração simples. O ícone no canto inferior do campo de visão informa o estado da escuta.
 
-1. **Desenho Gestual:** O jogador traça o padrão específico correspondente a cada feitiço utilizando o controle físico na mão da varinha.
-2. **Comando de Voz:** O MVP reconhece as palavras pronunciadas pelo jogador e as associa ao feitiço correspondente durante a conjuração. A prova de conceito de 27/11 dispensa a voz. O reconhecimento de voz está previsto para a Semana 3 do projeto.
-3. **Mira:** A direção inicial de lançamento segue uma linha que parte da ponta da varinha e acompanha a orientação da varinha no momento do lançamento. A câmera acompanha a cabeça de forma independente da mira.
-4. **Lançamento:** Ao soltar o gatilho que encerra o desenho, o feitiço reconhecido fica preparado na ponta da varinha. O jogador aponta e aperta o **Grip** (botão lateral da empunhadura, acionado pelo dedo médio) para lançar. O Grip é o comando de lançamento oficial da prova de conceito de 27/11.
-5. **Colisão com o cenário:** O feitiço termina no primeiro elemento sólido que cruza sua trajetória: boneco, balizas, muros, piso ou estruturas do pátio. Fora do boneco, o contato produz um efeito de impacto na cor do feitiço. *Bombarda* explode no ponto de contato. O boneco só reage quando é o primeiro elemento atingido.
-6. **Feedback de Conjuração:** Ao reconhecer o traçado válido e atender às condições de conjuração, o sistema emite o efeito visual e sonoro da magia na ponta da varinha e projeta o feitiço na direção indicada pela mira.
+#### Pronúncia de referência
 
-> [!NOTE]
-> Os quatro nomes de conjuração estão na seção 2.2. Os padrões gestuais e as tolerâncias de reconhecimento serão calibrados no campo.
+A sílaba tônica está em maiúsculas. As aproximações em português brasileiro são convenções do projeto. Para *Levioso*, foi adotada a pronúncia por analogia a *Leviosa*. *Accio* usa o som de K. [Referência bibliográfica](#referência-da-pronúncia)
+
+| Feitiço | Guia em inglês | Aproximação em pt-BR |
+| --- | --- | --- |
+| Levioso | lev-ee-OH-soh | lê-vi-Ô-sô |
+| Bombarda | bom-BAR-dah | bom-BAR-da |
+| Crucio | KROO-see-oh | CRU-ci-ô |
+| Expelliarmus | ex-PELL-ee-ARE-muss | ex-PÉ-li-AR-mus |
+| Wingardium Leviosa | win-GAR-dee-um lev-ee-OH-sa | uin-GAR-di-um lê-vi-Ô-sa |
+| Accio | AK-ee-oh | Á-ki-ô |
+| Confringo | kon-FRING-goh | con-FRIN-gô |
+| Diffindo | dih-FIN-doh | di-FIN-dô |
 
 A apresentação visual da mira está descrita no [eixo Moldura da Ficha do Projeto](ficha-do-projeto.md#moldura).
 
@@ -116,7 +126,34 @@ O boneco de palha atua como ponto focal de validação das mecânicas do MVP, de
 - **Reações Físicas:** Oscilação por impacto, repulsão, queda ou estabilização após o golpe.
 - **Reações Elementais e de Estado:** Efeitos visuais específicos na superfície ou estrutura do boneco (por exemplo, combustão/chamuscamento, congelamento, atordoamento ou marcas de energia mágica), garantindo que movimentos diferentes causem consequências perceptivelmente distintas.
 
-A prova de conceito adapta quatro efeitos da obra ao boneco de palha. Cada resposta tem um sinal observável em primeira pessoa.
+O boneco tem **250 pontos de vida** e uma barra visível com o valor atual. Ao chegar a zero, cai e se recompõe com a vida cheia em **3 s**. Enquanto está caído, não recebe dano adicional.
+
+| Feitiço | Conjuração simples | Conjuração completa |
+| --- | --- | --- |
+| Levioso | Sem dano. Eleva por 2 s. | Sem dano. Eleva por 4 s. |
+| Bombarda | 18 de dano no impacto. | 35 de dano no impacto, com efeito em área de até 1,5 m. |
+| Crucio | 40 de dano ao longo de 10 s. | 88 de dano ao longo de 20 s. |
+| Expelliarmus | 10 de dano e desarme. | 20 de dano, desarme e empurrão maior. |
+| Wingardium Leviosa | Dano pelo caixote ou balde arremessado. O barril balança no chão. | Dano pelo objeto arremessado. Também permite levitar e arremessar o barril. |
+| Accio | Sem dano direto. Laça até 8 m e puxa a 6 m/s. | Sem dano direto. Laça até 14 m e puxa a 9 m/s. |
+| Confringo | 13 de dano no impacto e 3 de queimadura ao longo de 3 s. | 25 de dano no impacto e 9 de queimadura ao longo de 9 s, em pulsos de 3 a cada 3 s. |
+| Diffindo | 23 de dano e corte visível. | 45 de dano e corte visível maior. |
+
+Em ambas as conjurações, *Accio* mantém o alvo suspenso por 6 s após a chegada, o que permite encadear outro feitiço. Os objetos chegam a 0,8 m diante da cabeça. O boneco aproxima-se pela linha entre o alvo e o jogador, com destino à altura do peito. O cálculo busca manter a face do modelo a cerca de 1,6 m da cabeça, limita a distância horizontal ao centro a 2,0 m e preserva a posição horizontal inicial quando o alvo já está mais perto.
+
+Os objetos têm vida própria sem barra visível. Quando chegam a zero, quebram e reaparecem na posição original com vida cheia após 10 s. Um objeto arremessado causa dano ao boneco ao acertá-lo. O dano corresponde à vida máxima do objeto somada ao rebote de 12 na conjuração simples ou 24 na completa.
+
+| Objeto | Vida máxima | Dano no arremesso simples | Dano no arremesso completo |
+| --- | ---: | ---: | ---: |
+| Caixote | 40 | 52 | 64 |
+| Balde | 20 | 32 | 44 |
+| Barril | 60 | Sem arremesso | 84 |
+
+Os valores vêm da implementação do [boneco](../src/js/components/alvo-boneco.js), dos [objetos](../src/js/components/objeto-lancavel.js), do [laço](../src/js/components/laco-feiticos.js) e da [queimadura](../src/js/components/queimando.js).
+
+#### Respostas na prova de conceito da Entrega 02
+
+A prova de conceito adaptou quatro efeitos da obra ao boneco de palha. Cada resposta tinha um sinal observável em primeira pessoa.
 
 | Feitiço e efeito de referência | Resposta na prova de conceito | O que observar no ensaio |
 | --- | --- | --- |
@@ -125,21 +162,17 @@ A prova de conceito adapta quatro efeitos da obra ao boneco de palha. Cada respo
 | **Expelliarmus** desarma o oponente. [Enciclopédia oficial](https://www.harrypotter.com/fact-file/spells/the-disarming-charm) | Um feixe vermelho alcança o boneco. Uma varinha de treino se desprende da mão dele, gira em arco e cai ao lado da base. | A mão do alvo fica vazia. A varinha do jogador continua disponível. O acessório retorna ao boneco após cerca de 2,5 s. |
 | **Crucio** provoca dor intensa no alvo. [Enciclopédia oficial](https://www.harrypotter.com/fact-file/spells/the-cruciatus-curse) | Um feixe verde com espinhos atinge o torso. O boneco sofre espasmos por cerca de 2 s e a marca se dissipa após o feixe. | O boneco reage no lugar. Os espasmos e a marca temporária distinguem o efeito da explosão única de Bombarda. |
 
-Na PoC, o rastro torna visível o gesto e a cor na ponta confirma o preparo. Após a recuperação do boneco, a conjuração pode ser repetida. A captura do nome por voz está prevista para a Semana 3.
+Na PoC, o rastro torna visível o gesto e a cor na ponta confirma o preparo. Após a recuperação do boneco, a conjuração pode ser repetida. A confirmação por voz foi incorporada na Entrega 03.
 
 ### 2.3. Grimório Diegético na Mão Secundária
 
-Na mão oposta à que empunha a varinha, o jogador carrega um **grimório aberto** como elemento diegético de auxílio:
-
-- **Guia Visual de Traçado:** As páginas exibem os movimentos específicos exigidos para desenhar cada feitiço disponível no campo de treinamento.
-- **Troca Livre de Páginas:** O jogador pode folhear o grimório para consultar diferentes feitiços a qualquer momento.
-- **Conjuração Desacoplada:** A execução de um feitiço não fica condicionada à página aberta; o jogador pode desenhar e lançar qualquer feitiço conhecido independentemente da página exibida no momento.
+O grimório segue a mão oposta à varinha e oferece uma página dupla por feitiço, com o traçado e as instruções de uso. A ordem das páginas segue a tabela de feitiços. No Quest, o gatilho do indicador da mão do livro avança e o Grip volta. No computador, `E` avança, `Q` volta e `G` alterna a visibilidade. A página consultada é independente do feitiço conjurado.
 
 ### 2.4. Posicionamento e Controle Base
 
-O deslocamento pelo campo de treinamento ocorre por meio do *joystick* para ajuste de distância e ângulo em relação ao boneco de palha, mantendo a câmera em primeira pessoa alinhada à movimentação física natural da cabeça no ambiente imersivo.
+No Quest, o analógico esquerdo movimenta o jogador na direção horizontal do olhar e o direito gira em passos de 30°. Os analógicos mantêm suas funções com a varinha em qualquer mão. No computador, o movimento usa `W`, `A`, `S` e `D`. A velocidade máxima é 1,0 m/s, com aceleração e desaceleração graduais de 250 ms. Em VR, a vinheta escurece a periferia de acordo com o deslocamento efetivo e clareia quando o jogador para, inclusive ao encostar num obstáculo. Giro isolado não aciona a vinheta.
 
----
+A locomoção artificial respeita os limites e obstáculos do campo. Durante o traçado, com o menu aberto ou com um objeto em levitação, o deslocamento artificial fica suspenso. No computador, **Mirar no boneco** devolve o jogador à origem, remove a rotação do deslocamento e realinha a varinha. Sair do modo VR também repõe o jogador na origem.
 
 ### 2.5. Pesquisa e reconhecimento do traçado
 
@@ -147,11 +180,21 @@ O estudo de *kanji* e *hanzi* motivou a decomposição do símbolo em segmentos 
 
 Ao pressionar o gatilho, o sistema fixa um plano vertical definido pelo eixo horizontal da visão naquele instante e pela vertical do mundo. O reconhecedor projeta nele a trajetória da ponta, a reamostra em **40 pontos equidistantes ao longo do percurso**, centraliza os pontos e normaliza a escala preservando as proporções. A comparação considera a distância ao modelo e o sentido dos segmentos, na orientação original, **sem aplicar rotação**. Se o melhor modelo se afasta do gesto ou dois modelos obtêm resultados muito próximos, o jogador recebe uma indicação de falha e pode tentar novamente. O modo de mesa reutiliza esse reconhecedor. [Componente de traçado](../src/js/components/tracado-varinha.js)
 
-**Assistência visual.** Uma guia de 0,45 m de largura ocupa aproximadamente 21,2° a 1,20 m dos olhos e 6,4° sobre o boneco a 4 m. Para ocupar cerca de 20° junto ao alvo, precisaria medir aproximadamente 1,40 m e encobriria parte da reação. A PoC mantém o corredor de mira livre. A alternativa proposta para prática guiada é um símbolo translúcido suspenso a 1,20 m que desaparece ao iniciar o desenho. O grimório permanece como consulta prevista no MVP.
+**Assistência visual.** Uma guia de 0,45 m de largura ocupa aproximadamente 21,2° a 1,20 m dos olhos e 6,4° sobre o boneco a 4 m. Para ocupar cerca de 20° junto ao alvo, precisaria medir aproximadamente 1,40 m e encobriria parte da reação. A PoC mantém o corredor de mira livre. A alternativa proposta para prática guiada é um símbolo translúcido suspenso a 1,20 m que desaparece ao iniciar o desenho. Na Entrega 03, o grimório oferece a consulta durante o treino.
 
 ![Comparação angular entre uma guia suspensa diante da mão e uma guia projetada no boneco.](assets/comparacao-assistencia-tracado.svg)
 
 **Ergonomia do disparo.** O último segmento de *Expelliarmus* aponta para baixo. Separar o fim do desenho do lançamento permite reconduzir a varinha até o alvo. Soltar o gatilho prepara o feitiço e o Grip efetua o disparo. A implementação também aceita um toque no gatilho com duração inferior a 220 ms e percurso inferior a 0,10 m. Um novo desenho substitui a magia preparada. Abrir o menu ou perder a pose do controle cancela o preparo e exige a soltura dos botões antes de reiniciar.
+
+### 2.6. Painel flutuante e seleção de casa
+
+O painel reúne as abas Introdução, Controles, Como funciona, 8 feitiços, Microfone e Casa. No Quest, o gatilho aciona o botão apontado e o Grip permite arrastar a janela. O botão Y esquerdo abre ou fecha o painel. No computador, usa-se `M` e o mouse. A aba 8 feitiços apresenta os oito traçados. A aba Microfone seleciona uma entrada exposta pelo navegador, mostra o nível captado e executa um teste de reconhecimento do nome de um feitiço. A aba Casa permite escolher Grifinória, Sonserina, Corvinal ou Lufa-Lufa. A escolha é armazenada no navegador e só o estandarte da casa ativa fica visível na tribuna. Ao entrar no Quest, o primeiro gatilho escolhe a mão da varinha e abre a aba Controles.
+
+### 2.7. Som e posicionamento espacial
+
+A Web Audio API sintetiza todos os sons do campo. A primeira interação libera a reprodução. O vento estéreo, os passos e os avisos de voz não têm fonte espacial. As fontes posicionais usam HRTF por meio do three.js integrado ao A-Frame. Os pássaros cantam em fontes na sorveira e nos jardins a cada 6–15 s, com alcance de 10 m. As seis lanternas crepitam continuamente com alcance de 3 m, e o som dos estandartes tem alcance de 6 m. Nessas fontes ambientais, a atenuação é linear até o ganho chegar a zero no limite do alcance. Os eventos sonoros locais, como cliques e impactos, usam uma distância de referência a partir da qual o ganho diminui com a distância, por atenuação inversa.
+
+A ponta da varinha emite o zumbido do traço e o timbre da conjuração. A versão completa acrescenta uma camada. O som de voo segue o projétil ou feixe e o impacto soa no ponto acertado. No laço, a fonte sustentada acompanha o fio. Durante a puxada de *Accio*, a fonte segue o alvo em movimento até a chegada. A virada de página soa junto ao livro e o clique do painel soa onde o jogador toca. O boneco emite sons no dano, na queda e na recomposição. Madeira e metal têm timbres próprios nas quebras, nos quiques e nas colisões entre objetos. O fogo acompanha o alvo enquanto queima. [Sound map](assets/sound-map.svg)
 
 ---
 
@@ -208,8 +251,8 @@ Adição do **Modo de Batalha** sobre a base do sistema de conjuração, contemp
 | **RF-MVP-02** | Desenho e reconhecimento do movimento da varinha | Na versão imersiva, o sistema exige um traçado válido obtido do controle físico da mão selecionada para identificar e lançar o feitiço. |
 | **RF-MVP-03** | Lançamento direcionado e reação específica no alvo | O feitiço parte da ponta da varinha na direção em que ela aponta, inclusive quando o jogador olha para outro ponto, e é lançado pelo Grip. Ao atingir o boneco de palha, desencadeia a reação física e visual associada. Um obstáculo do cenário no caminho interrompe o feitiço no ponto de contato, sem reação no boneco. |
 | **RF-MVP-04** | Grimório diegético com troca livre de páginas | A mão secundária exibe o grimório aberto com os movimentos de cada feitiço e permite trocar páginas livremente, sem impedir a conjuração de feitiços de outras páginas. |
-| **RF-MVP-05** | Locomoção base no campo de treino | O jogador movimenta o personagem pelo campo de treinamento por meio do *joystick* em visão em primeira pessoa. |
-| **RF-MVP-06** | Reconhecimento de voz na conjuração | Durante a conjuração, o sistema reconhece as palavras pronunciadas pelo jogador e as associa ao feitiço correspondente. Previsto para a Semana 3. |
+| **RF-MVP-05** | Locomoção base no campo de treino | O analógico esquerdo desloca o jogador na direção do olhar até 1,0 m/s e o direito gira em passos de 30°. No computador, WASD desloca o jogador. O botão Mirar no boneco restaura a origem. |
+| **RF-MVP-06** | Reconhecimento de voz na conjuração | A voz correspondente ao feitiço preparado promove o mesmo disparo à conjuração completa. Silêncio, fala incompatível e indisponibilidade do serviço preservam o disparo simples. |
 
 ### 4.2. Requisitos do Backlog (Prioridade Secundária — Expansão Futura)
 
@@ -276,6 +319,30 @@ Na gravação, o menu aparece aos 13 s, a linha cruza o peito entre 17 e 23 s e 
 - Liang, C.-W., Hsieh, M.-C. e Young, K.-Y. *A VR-based Calligraphy Writing System with Force Reflection*. International Journal of Automation and Smart Technology, v. 1, n. 2, 2011, p. 83–91. [DOI 10.5875/ausmt.v1i2.90](https://doi.org/10.5875/ausmt.v1i2.90)
 - Bussiere, R. *O.K. Origin Kanji*. Aplicativo de consulta à origem visual e aos componentes dos caracteres japoneses no Meta Horizon OS. [Descrição do autor](https://devpost.com/software/o-k-origin-kanji)
 
+### Referência da pronúncia
+
+- WEAVER, Makayla. *All Harry Potter Spells List A to Z*. Fantasy Topics, 9 ago. 2023. [Lista e guias de pronúncia](https://fantasytopics.com/harry-potter-spells-list/)
+
+## 7. Entrega 03 e registro da Semana 3
+
+A versão da Entrega 03 ampliou o campo de treino de quatro para oito feitiços. A seleção do escopo incluiu *Diffindo* no lugar de *Sectumsempra*, que permanece no backlog. Foram incorporados a locomoção com ajuste de conforto, o grimório, a confirmação vocal, as duas conjurações, a vida e o dano, os objetos lançáveis, o som espacial e o painel flutuante com diagnóstico de microfone e seleção de casa. [Apresentação da Semana 3](Pitchs/hpb-pitch-semana-3.html)
+
+### 7.1. Resultados no computador
+
+- **Reconhecimento e voz.** No estudo com microfone em português brasileiro, 80 falas geraram 68 transcrições com texto e 12 vazias. No reprocessamento offline das transcrições, 61 das 68 confirmaram o feitiço do gesto. As outras sete transcrições e as 12 vazias mantiveram a conjuração simples. Nenhuma fala selecionou um feitiço diferente do gesto. O resultado descreve a análise da amostra, com teste físico no Quest em separado.
+- **Interação e dano.** Os ensaios no Chrome cobriram as duas conjurações, vida, queda e recomposição do boneco, queimadura, quebra e retorno de objetos, laços e colisões. No perfil Quest 3 emulado pelo IWER 2.8.0, foram ensaiados a entrada em WebXR, os controles e o disparo.
+- **Locomoção.** O ensaio confirmou a velocidade de 1,0 m/s, o giro em passos de 30°, a redução da vinheta ao parar contra obstáculos e o retorno à origem. A percepção de conforto requer ensaio no visor.
+- **Painel, microfone e casas.** O painel integrado foi aprovado no Chrome e em WebXR emulado. Foram verificados a escolha inicial da mão, as seis abas, os cliques com o gatilho, o arraste pelo Grip e a escolha da casa após recarregar. O seletor paginou seis entradas simuladas. O nível de áudio e o diagnóstico de reconhecimento foram conferidos com entradas e reconhecimento simulados.
+- **Som.** O ensaio de som e a regressão comum passaram no Chrome. Foram verificados gatilhos, fontes HRTF e encerramento dos sons. Seis cliques nas abas do painel produziram seis sons. Timbre percebido, mixagem e direção sonora dependem de escuta.
+
+[Suíte de ensaios](../testes-locais/) · [Roteiro no Quest](../testes-locais/roteiro-quest-entrega-03.md)
+
+### 7.2. Resultados no Quest físico
+
+No ensaio de 3 de dezembro de 2026, no Meta Quest 3, a movimentação e os feitiços funcionaram. A velocidade de deslocamento da versão ensaiada causou desconforto. A confirmação vocal não funcionou naquela sessão. A causa da indisponibilidade do microfone ficou por verificar.
+
+O novo ensaio no Quest deve avaliar o conforto a 1,0 m/s, confirmar os controles e as duas conjurações, validar a permissão e o reconhecimento com o microfone físico, aferir a legibilidade e a ergonomia do arraste no painel e verificar a direção e o equilíbrio dos sons.
+
 ## Conclusão
 
-A Entrega 02 demonstrou que o jogador consegue desenhar um símbolo, reconhecer o preparo na ponta e atingir o boneco mesmo olhando para uma baliza. A separação entre traçado e disparo preservou a direção da mão nos quatro feitiços. O cenário também passou a interromper a magia no primeiro contato. A próxima etapa é associar a palavra pronunciada ao gesto. A retomada do controle e o alinhamento do piso ainda requerem registro físico antes de encerrar a calibração do campo.
+A Entrega 02 verificou a separação entre desenho e disparo, a direção da varinha e a interrupção das magias no primeiro contato. A Entrega 03 ampliou o campo de treino para oito feitiços, cada um com duas formas de conjuração, e acrescentou vida, objetos e retorno audiovisual. A próxima verificação no Quest físico deve confirmar a voz, o conforto com a velocidade reduzida e o uso do painel e do áudio.

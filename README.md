@@ -6,9 +6,7 @@ Projeto individual desenvolvido por Marcelo Rossignolli para a Eletiva de Experi
 
 ## Campo de treino
 
-A prova de conceito de 27/11 verifica se o jogador consegue desenhar quatro feitiços, apontar a varinha para o boneco de palha a quatro metros e acertar seu peito mesmo ao olhar para uma das balizas douradas. [Checklist e evidências](docs/gdd.md#51-critérios-de-aceitação) · [Planta e corte](docs/gdd.md#15-planta-corte-e-calibração) · [GDD](docs/gdd.md)
-
-[Registro da Semana 2](docs/gdd.md#5-entrega-02-e-registro-da-semana-2) · [Moodboard](docs/moodboard.md)
+A Entrega 03 reúne oito feitiços, confirmação por voz, grimório, locomoção, objetos lançáveis, vida e dano, som espacial e painel flutuante. O jogador começa a 4 m do boneco de palha e pode praticar o gesto, a mira e o disparo. [Game Design Document](docs/gdd.md) · [Planta e corte](docs/gdd.md#15-planta-corte-e-calibração) · [Sound map](docs/assets/sound-map.svg) · [Mapa de assets](docs/mapa-de-assets.md)
 
 ### Executar no computador
 
@@ -18,18 +16,20 @@ Na raiz do projeto, com Python 3 instalado, execute:
 python -m http.server 8000 --bind 127.0.0.1 --directory src
 ```
 
-Abra [o campo de treino no PC](http://localhost:8000). Selecione a mão dominante e clique em **Mirar no boneco**. O botão reposiciona apenas a varinha. O primeiro carregamento requer acesso à distribuição do A-Frame 1.8.0 na internet.
-
-O modo de mesa usa o mesmo reconhecedor e os mesmos efeitos da sessão VR:
+Abra [o campo de treino no PC](http://localhost:8000). Selecione a mão da varinha e clique em **Mirar no boneco** para voltar à origem do pátio e realinhar a varinha. O primeiro carregamento requer acesso à distribuição do A-Frame 1.8.0 na internet.
 
 | Ação | Comando no computador |
 | --- | --- |
 | Olhar | Arrastar com o botão esquerdo |
+| Andar | `W`, `A`, `S`, `D` |
 | Girar o punho da varinha | Setas do teclado |
-| Desenhar | Arrastar com o botão direito, ou `Shift` + arrastar com o botão esquerdo |
-| Disparar a magia preparada | `Espaço`, botão **Disparar** do painel ou clique direito sem arrastar |
+| Desenhar | Arrastar com o botão direito ou com `Shift` e o botão esquerdo |
+| Disparar a magia preparada | `Espaço`, botão **Disparar** ou clique direito sem arrastar |
+| Folhear o grimório | `Q` volta uma página e `E` avança |
+| Exibir ou ocultar o grimório | `G` |
+| Abrir ou fechar o painel flutuante | `M` |
 
-O traço é projetado em um plano vertical a 1 m diante da câmera, fixado no início do arrasto. Durante o desenho, a câmera não gira. Ao soltar, a magia reconhecida fica preparada na ponta da varinha e o painel indica o feitiço. O disparo parte da ponta da varinha na direção do seu eixo, independentemente da orientação da câmera. O painel exibe os quatro traçados como referência.
+O traço de mesa é projetado em um plano vertical a 1 m da câmera, fixado no início do arrasto. A direção do disparo segue a ponta da varinha mesmo quando o jogador olha para outro ponto.
 
 ### Executar no Quest
 
@@ -42,31 +42,38 @@ caddy run --config Caddyfile
 
 Abra no Meta Quest Browser o endereço HTTPS com o mesmo IP informado ao Caddy. Para estabelecer confiança no certificado HTTPS, a CA pública local do Caddy deve ser reconhecida pelo visor. Na execução padrão do Caddy para Windows, o certificado público fica em `%APPDATA%\Caddy\pki\authorities\local\root.crt`. A página do campo usa a porta TCP 443. [Instalação do Caddy](https://caddyserver.com/docs/install) · [HTTPS local com Caddy](https://caddyserver.com/docs/automatic-https#local-https)
 
-O botão VR aparece no canto inferior direito quando os três modelos terminam de carregar. Se o painel exibir uma falha de carregamento, recarregue a página. Ao entrar em VR, aperte o gatilho do controle que vai usar para escolher a mão e fechar o menu de entrada. O controle físico dessa mão é obrigatório para usar a varinha. Se ele perder o rastreamento, o visor indicará qual controle ativar. A varinha volta quando o controle é rastreado novamente.
+O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entrar, aperte o gatilho do controle com que deseja empunhar a varinha. O painel abre na aba **Controles**. Pressione **Y** para fechá-lo e iniciar o treino. Se esse controle perder o rastreamento, o visor indicará qual controle ativar. A interação é retomada quando a pose volta a ser rastreada.
 
-Durante o treino, aperte o botão **Menu** (três barras) do controle esquerdo para reabrir a seleção. O **Y esquerdo** também abre o menu, inclusive em versões do navegador que reservam o botão Menu. Confirme com o gatilho da mão que deseja usar.
+| Ação | Comando no Quest |
+| --- | --- |
+| Andar na direção do olhar | Analógico esquerdo. A velocidade chega a 1,0 m/s com aceleração gradual, e a vinheta acompanha o deslocamento em VR. |
+| Girar | Analógico direito, em passos de 30° |
+| Desenhar | Segurar o gatilho do indicador da mão da varinha, traçar e soltar |
+| Lançar a magia preparada | Na mão da varinha, pressionar o **Grip** (botão lateral) ou dar um toque curto no gatilho. Os feitiços de laço usam o gatilho. |
+| Folhear o grimório | Na mão oposta à varinha, o gatilho avança e o **Grip** volta |
+| Abrir o menu | **Y** esquerdo ou botão **Menu** quando disponível para a página |
+
+Os analógicos mantêm suas funções ao trocar a mão da varinha. Ao fechar a sessão VR, a posição e a rotação do jogador voltam à origem.
 
 ### Conjurar no campo de treino
 
-1. Após escolher a mão, solte o gatilho. Segure-o novamente e desenhe o símbolo no ar em um movimento contínuo. A ponta da varinha deixa um rastro.
-2. Solte o gatilho ao terminar o desenho. A cor na ponta indica qual feitiço está pronto. A PoC de 27/11 permite conjurar sem pronunciar o nome.
-3. Aponte a ponta para o peito do boneco. Aperte o botão lateral da empunhadura (**Grip**), o comando oficial de disparo. O toque curto no gatilho com a mão parada continua aceito como alternativa. É possível virar a cabeça entre o desenho e o disparo.
+1. Com a varinha, segure o gatilho e desenhe o símbolo em um movimento contínuo. Solte para preparar o feitiço. A cor da ponta indica o preparo.
+2. Aponte a varinha para o alvo e dispare. O gesto basta para a **conjuração simples**. Pronunciar o nome correspondente durante o preparo ou na janela de confirmação concede a **conjuração completa**, com efeito mais intenso e os bônus da tabela de dano. Se o microfone ou o serviço estiver indisponível, o gesto continua válido.
+3. Para *Wingardium Leviosa*, segure o gatilho para laçar um objeto e solte para arremessá-lo. Para *Accio*, lace o alvo e puxe a ponta da varinha de volta ao corpo, para trás ou para baixo enquanto o laço pulsa. Para orientar o corte de *Diffindo*, desenhe uma reta após preparar o feitiço.
 
-| Feitiço | Traçado | Efeito de um acerto |
-| --- | --- | --- |
-| Levioso · roxo | Cinco invertido, com a curva final para cima | Uma aura envolve o boneco, que sobe e volta ao chão. |
-| Bombarda · vermelho-alaranjado | Triângulo quebrado com uma ponta voltada para dentro | A explosão espalha palha e faíscas. O boneco recua e retorna. |
-| Crucio · verde | Zigue-zague em forma de Σ | Um feixe verde provoca espasmos e deixa uma marca temporária. |
-| Expelliarmus · vermelho | Para a direita e depois para baixo, formando ┐ | Um raio desarma o boneco. A varinha descreve um arco e volta à mão. |
+Os oito feitiços do grimório são *Levioso*, *Bombarda*, *Crucio*, *Expelliarmus*, *Wingardium Leviosa*, *Accio*, *Confringo* e *Diffindo*. A página aberta serve como referência visual, independentemente do feitiço preparado. O boneco tem 250 pontos de vida e se recompõe em 3 s após cair. Caixotes, barris e baldes quebram ao chegar a zero e reaparecem em 10 s. [Dano e efeitos dos feitiços](docs/gdd.md#22-alvo-de-treinamento-boneco-de-palha-e-reações-específicas) · [Traçados de referência](src/assets/textures/tracados/)
 
-O menu de seleção da mão mostra os quatro desenhos. Um novo desenho substitui a magia preparada. Para cancelar, reabra o menu. Os feitiços param no primeiro elemento sólido no caminho: balizas, muros, piso ou estruturas do pátio. Fora do boneco, o contato produz um impacto na cor do feitiço, e *Bombarda* explode. Para ensaiar um erro de mira, dispare contra uma baliza: o efeito termina nela e o boneco fica imóvel. [Desenhos originais dos quatro feitiços](src/assets/conceito-feitico/)
+### Painel, casas e som
 
-### Implementação e dispositivo testado
+No Quest, aponte e use o gatilho para acionar botões, ou segure o **Grip** sobre o painel para arrastá-lo. As abas incluem Introdução, Controles, Como funciona, 8 feitiços, Microfone e Casa. A aba **Microfone** permite escolher a entrada disponível, observar o nível e testar o reconhecimento com o nome de um feitiço. A aba **Casa** troca o estandarte visível na tribuna e salva a escolha no navegador.
 
-A câmera e a mão pertencem ao mesmo jogador e têm transformações independentes. A sessão WebXR consulta a pose de apontamento do controle selecionado (`targetRaySpace`). A linha parte de um nó na ponta da varinha, a 0,35 m da origem local, e acompanha seu eixo longitudinal por 8 m. A cena carrega três modelos GLB locais. O piso ampliado mede 13 × 15,6 m. O castelo e a tribuna da Sonserina enquadram o boneco, que permanece a 4 m do jogador. [Vista do campo no computador](docs/assets/patio-campo-pc.png)
+Os sons são sintetizados pela Web Audio API. O áudio começa após a primeira interação. Os sons posicionais acompanham fontes como lanternas, varinha, projéteis e alvos. [Projeto sonoro](docs/gdd.md#27-som-e-posicionamento-espacial)
 
-A validação em Windows usou Chrome 159 e o perfil Quest 3 do IWER 2.8.0. A gravação no Meta Quest 3 físico, em 26/11, documentou as quatro conjurações com o controle direito. Em 27/11 houve confirmação de colisão com o cenário no visor. [Resultados no computador](docs/gdd.md#52-resultados-no-computador) · [Ensaios no Quest físico](docs/gdd.md#53-ensaios-no-quest-físico)
+### Verificação
+
+- **Computador:** a validação em Windows usou Chrome 159 e, para os controles imersivos, WebXR emulado com o perfil Quest 3 do IWER 2.8.0. Os ensaios cobriram conjuração, locomoção, dano, interação com objetos e áudio espacial. O painel integrado foi aprovado em computador. Os ensaios cobriram as seis abas, o arraste em WebXR emulado, o seletor e o diagnóstico de microfone com entradas e reconhecimento simulados, a persistência da casa e o clique espacial.
+- **Meta Quest 3 físico, 03/12:** a movimentação e os feitiços funcionaram. A confirmação por voz não funcionou nessa sessão e a velocidade de deslocamento causou desconforto. No visor, seguem pendentes o conforto a 1,0 m/s, a permissão e o reconhecimento pelo microfone físico, a legibilidade e o arraste do painel e a percepção direcional do áudio. [Resultados da Entrega 03](docs/gdd.md#7-entrega-03-e-registro-da-semana-3) · [Histórico da Entrega 02](docs/gdd.md#5-entrega-02-e-registro-da-semana-2)
 
 ## Conclusão
 
-O campo de treino permite repetir o mesmo gesto no modo de mesa e no visor, observar o preparo na ponta e verificar onde o feitiço termina. No Quest, a demonstração usa o Grip para lançar com a mão apontada independentemente da cabeça. A retomada após perda do controle e o alinhamento do piso seguem como verificações físicas complementares. [Roteiro de cinco minutos](docs/gdd.md#54-demonstração-de-cinco-minutos)
+O campo de treino permite praticar os oito gestos no computador e no visor, comparar as duas conjurações e observar o efeito dos acertos sobre o boneco e os objetos. A próxima verificação no Quest físico deve reproduzir os controles, a confirmação vocal e a locomoção com as mudanças da Entrega 03.
