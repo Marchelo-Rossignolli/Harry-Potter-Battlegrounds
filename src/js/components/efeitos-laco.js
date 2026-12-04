@@ -1,6 +1,7 @@
 // Efeitos visuais do laço sobre os objetos lançáveis (na cena), lidos a cada quadro do estado de
 // `laco-feiticos` e de cada `objeto-lancavel`, sem eventos próprios:
-//   argola (`laco-wingardium.png` / `laco-accio.png`) em volta do alvo enquanto o laço está aberto;
+//   argola (`laco-wingardium.png` / `laco-accio.png`) em volta do alvo enquanto o laço está aberto; no Accio à
+//   espera da puxada, a argola pulsa forte e pisca, como sinal de "puxe agora";
 //   hélice dupla e plumas (`pluma-wingardium.png`) no Wingardium completo;
 //   rastro do objeto arremessado, discreto na simples e intenso na completa;
 //   halo (`halo-accio.png`) sob o objeto que flutua após o Accio completo.
@@ -104,18 +105,22 @@
       const tex = laco && textura(laco.feitico === 'accio' ? 'laco-accio.png' : 'laco-wingardium.png');
       if (!tex || (laco.objeto && laco.objeto.quebrado)) {
         this.argola.visible = false;
+        this.argola.userData.puxeAgora = false;
         return;
       }
       const raio = this.alvoLaco(laco);
       const completa = laco.conjuracao === 'completa';
-      const pulso = 1 + (completa ? 0.12 : 0.05) * Math.sin(time / (completa ? 110 : 220));
+      const puxeAgora = Boolean(laco.aguardandoPuxada);
+      const batida = Math.abs(Math.sin(time / 140));
+      const pulso = puxeAgora ? 1 + 0.22 * batida : 1 + (completa ? 0.12 : 0.05) * Math.sin(time / (completa ? 110 : 220));
       const material = this.argola.material;
       if (material.map !== tex) {
         material.map = tex;
         material.needsUpdate = true;
       }
       material.rotation = time / (completa ? 300 : 700);
-      material.opacity = completa ? 0.95 : 0.75;
+      material.opacity = puxeAgora ? 0.55 + 0.45 * batida : completa ? 0.95 : 0.75;
+      this.argola.userData.puxeAgora = puxeAgora;
       this.argola.position.copy(this.centro);
       this.argola.scale.setScalar(raio * 2.6 * pulso);
       this.argola.visible = true;
