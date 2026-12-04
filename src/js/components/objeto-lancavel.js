@@ -341,6 +341,8 @@
       if (this.emVoo) o.rotation.y += dt * 4;
       if (p.y <= 0) {
         p.y = 0;
+        // Contato com o piso com velocidade vertical perceptível: quique audível (som-alvos).
+        if (v.y < -0.8) this.el.emit('objeto-quique', {objeto: this.tipo, velocidade: -v.y}, true);
         if (v.y < -1.2) {
           v.y = -v.y * 0.35;
           v.x *= 0.7;
