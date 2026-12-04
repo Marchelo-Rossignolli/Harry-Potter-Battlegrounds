@@ -215,6 +215,9 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     await wait(200);
     s = await ev(() => ultimo('accio-puxada'));
     check('Accio no boneco emite accio-puxada', !!s && s.conjuracao === 'simples');
+    // O boneco reage ao Accio: vem para perto do jogador e flutua por 6 s. Volta à base agora para não ficar
+    // no caminho dos arremessos seguintes.
+    await ev(() => document.querySelector('#training-dummy').components['alvo-boneco']?.resetDummyImmediate());
 
     // 10. Levioso: flutua a 1,0 m por 2 s na simples e cai.
     await ev(() => emit('feitico-acerto', {feitico: 'levioso', conjuracao: 'simples'}, obj(1).el));
