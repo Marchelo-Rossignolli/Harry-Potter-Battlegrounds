@@ -474,9 +474,29 @@
             x2, y2, {tamanho: 22, cor: cores.suave, largura: w2}) + 10;
         }
       } else {
-        for (const d of e.dispositivos.slice(0, 4)) {
+        // Até 4 entradas cabem direto. Acima disso, páginas de 3 com ◀ ▶ na quarta linha,
+        // ocupando a mesma altura; a página inicial é a do dispositivo escolhido.
+        const lista = e.dispositivos;
+        const porPagina = lista.length > 4 ? 3 : 4;
+        const paginas = Math.ceil(lista.length / porPagina);
+        if (this.paginaMic == null || this.paginaMic >= paginas) {
+          const indice = Math.max(0, lista.findIndex(d => d.id === e.escolhido));
+          this.paginaMic = Math.floor(indice / porPagina);
+        }
+        for (const d of lista.slice(this.paginaMic * porPagina, (this.paginaMic + 1) * porPagina)) {
           ui.botao({id: `mic-${d.id}`, x: x2, y: y2, w: w2, h: 54, rotulo: d.rotulo.slice(0, 38), tamanho: 22,
             ativo: d.id === e.escolhido, alinhamento: 'left', onClick: () => this.escolher(d.id)});
+          y2 += 62;
+        }
+        if (paginas > 1) {
+          y2 += 62 * (porPagina - Math.min(porPagina, lista.length - this.paginaMic * porPagina));
+          const largBotao = 90;
+          ui.botao({id: 'mic-anterior', x: x2, y: y2, w: largBotao, h: 54, rotulo: '◀', tamanho: 24,
+            desabilitado: this.paginaMic === 0, onClick: () => { this.paginaMic -= 1; }});
+          ui.texto(`${this.paginaMic + 1} de ${paginas} · ${lista.length} microfones`, x2 + w2 / 2, y2 + 14,
+            {tamanho: 22, cor: cores.suave, alinhamento: 'center'});
+          ui.botao({id: 'mic-proximo', x: x2 + w2 - largBotao, y: y2, w: largBotao, h: 54, rotulo: '▶', tamanho: 24,
+            desabilitado: this.paginaMic === paginas - 1, onClick: () => { this.paginaMic += 1; }});
           y2 += 62;
         }
       }

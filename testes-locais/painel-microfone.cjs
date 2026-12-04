@@ -308,6 +308,46 @@ const reconhecimentoSimulado = `
     assert.deepEqual(await estandartes(), {casa: null, visiveis: [], salvo: null});
     console.log('casa: ok');
 
+    // Seletor com seis microfones: páginas de 3 com ◀ ▶; todas as entradas são alcançáveis
+    // e a página inicial é a do microfone escolhido.
+    s = await ev(() => {
+      const painel = document.querySelector('#vr-menu').components['menu-painel'];
+      const mic = document.querySelector('a-scene').components['painel-microfone'];
+      painel.abrir('abas');
+      painel.selecionarAba('microfone');
+      const original = {dispositivos: mic.estado.dispositivos, escolhido: mic.estado.escolhido,
+        permissao: mic.estado.permissao, escolher: mic.escolher};
+      const escolhas = [];
+      mic.escolher = id => { escolhas.push(id); mic.estado.escolhido = id; };
+      mic.estado.permissao = 'granted';
+      mic.estado.dispositivos = Array.from({length: 6}, (_, i) => ({id: `sim-${i + 1}`, rotulo: `Microfone simulado ${i + 1}`}));
+      mic.estado.escolhido = 'sim-6';
+      mic.paginaMic = null;
+      const visiveis = () => { painel.desenhar(); return painel.regioes.filter(r => /^mic-sim-/.test(r.id)).map(r => r.id.slice(4)); };
+      const tocar = id => painel.regioes.find(r => r.id === id)?.onClick?.();
+      const inicial = visiveis();
+      tocar('mic-anterior');
+      const primeira = visiveis();
+      const semAnterior = !painel.regioes.some(r => r.id === 'mic-anterior');
+      const alcancados = new Set(primeira);
+      tocar('mic-proximo');
+      for (const id of visiveis()) alcancados.add(id);
+      tocar('mic-sim-5');
+      const resultado = {inicial, primeira, alcancados: [...alcancados].sort(), escolhas, semAnterior};
+      Object.assign(mic.estado, {dispositivos: original.dispositivos, escolhido: original.escolhido,
+        permissao: original.permissao});
+      mic.escolher = original.escolher;
+      mic.paginaMic = null;
+      return resultado;
+    });
+    console.log('seis microfones', JSON.stringify(s));
+    assert.deepEqual(s.inicial, ['sim-4', 'sim-5', 'sim-6']);
+    assert.deepEqual(s.primeira, ['sim-1', 'sim-2', 'sim-3']);
+    assert.deepEqual(s.alcancados, ['sim-1', 'sim-2', 'sim-3', 'sim-4', 'sim-5', 'sim-6']);
+    assert.deepEqual(s.escolhas, ['sim-5']);
+    assert.equal(s.semAnterior, true);
+    console.log('seletor com seis microfones: ok');
+
     assert.deepEqual(erros, []);
     console.log('OK: abas Microfone e Casa passaram.');
   } finally {
