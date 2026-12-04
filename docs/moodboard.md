@@ -55,9 +55,9 @@ A folha de *Levioso* corresponde ao arquivo de origem `ascendio.tiff`. *Diffindo
 
 Os oito feitiços seguem a ordem das páginas do grimório (`1 / 8` a `8 / 8`), com matizes calibrados para leitura sobre o céu e a névoa `#cbd8d2` e separação clara entre pares visualmente próximos (*Levioso* × *Wingardium Leviosa*; *Bombarda* × *Confringo*).
 
-Cada feitiço admite duas intensidades de conjuração:
-- **Conjuração simples (somente gesto):** carga estável de raio aproximado `0,025 m` na ponta da varinha, visual contido e `50 %` do dano. A ausência de confirmação por voz não bloqueia o lançamento.
-- **Conjuração completa (gesto + voz confirmada):** núcleo luminoso de raio aproximado `0,045 m` com centro branco, anel pulsante e faíscas na cor do feitiço (com pulso de expansão caso a voz confirme logo após o disparo), `100 %` do dano e bônus próprio.
+Cada feitiço admite duas intensidades de conjuração, em que a voz fortalece a conjuração (por exemplo: *Bombarda* `18 → 35`, *Diffindo* `23 → 45` e *Crucio* `40 → 88`):
+- **Conjuração simples (somente gesto):** carga estável de raio aproximado `0,025 m` na ponta da varinha e visual contido. A ausência de confirmação por voz não bloqueia o lançamento.
+- **Conjuração completa (gesto + voz confirmada):** núcleo luminoso de raio aproximado `0,045 m` com centro branco, anel pulsante e faíscas na cor do feitiço (com pulso de expansão caso a voz confirme logo após o disparo), elevando o dano e ativando bônus próprio.
 
 | Ordem e feitiço | Pronúncia (`pt-BR`) | Paleta principal e destaque | Conjuração simples (só gesto) | Conjuração completa (gesto + voz) |
 | --- | --- | --- | --- | --- |
@@ -67,13 +67,13 @@ Cada feitiço admite duas intensidades de conjuração:
 | 4. **Expelliarmus** | `ex-PÉ-li-AR-mus` | `#e6192e` · `#ff8592` | Feixe fino com desarme (`10` de dano). | Feixe espesso com núcleo `#ff8592`, duplo anel de choque e empurrão maior (`20` de dano). |
 | 5. **Wingardium Leviosa** | `uin-GAR-di-um lê-vi-Ô-sa` | `#38d9f5` · `#d8fbff` | Fio/laço ciano ergue caixote (`52`) e balde (`32`); no barril, apenas pulso e inclinação de `±8–10°` por `0,4 s`. | Dupla hélice ciano/branca com vórtice ergue também o barril (`84`) e amplia o rebote no caixote (`64`) e no balde (`44`). |
 | 6. **Accio** | `Á-ki-ô` | `#ffb703` · `#fff2b2` | Arco/laço âmbar fino puxa o objeto até diante do jogador (`0` de dano). | Anéis centrípetos e halo dourado puxam de maior alcance e com maior velocidade; o objeto flutua pronto para combinação. |
-| 7. **Confringo** | `con-FRIN-gô` | `#ff7b00` · `#d90467` · `#fff6cc` | Projétil ígneo compacto sem brasas residuais (`13` de dano). | Bola de fogo com coroa magenta (`25` de dano) e estado *queimando* com brasas no alvo (`+9`, sendo `3` a cada `3 s` por `9 s`). |
+| 7. **Confringo** | `con-FRIN-gô` | `#ff7b00` · `#d90467` · `#fff6cc` | Projétil ígneo compacto (`13` de impacto + queimadura de `3` em `3 s`). | Bola de fogo com coroa magenta (`25` de impacto + estado *queimando* com brasas de `9` em `9 s`). |
 | 8. **Diffindo** | `di-FIN-dô` | `#2563eb` · `#f0f7ff` · `#0f2466` | Meia-lua azul-safira estreita (`0,6×`) e corte curto (`23` de dano). | Meia-lua larga incandescente (`1,5×`) e rasgo longo na orientação do movimento (`45` de dano). |
 
 ## Elementos visuais da Entrega 03
 
 - **Laço energético (*Wingardium Leviosa* e *Accio*):** substitui a leitura genérica de projétil por uma argola e corda de energia que envolvem o alvo. Em *Wingardium Leviosa*, o laço ciano (`#38d9f5` / `#d8fbff`) mantém o vínculo contínuo entre a ponta da varinha e o objeto até o arremesso; em *Accio*, o laço âmbar (`#ffb703` / `#fff2b2`) com anéis centrípetos conduz o objeto até flutuar à frente do jogador.
-- **Chamas do estado *queimando* (*Confringo*):** línguas verticais de fogo selvagem em três camadas térmicas — núcleo claro `#fff6cc`, corpo laranja `#ff7b00` e coroa carmim/magenta `#d90467` — que permanecem sobre o boneco e os objetos durante os `9 s` de queimadura, distinguindo-se da explosão pontual vermelha/ciano de *Bombarda*.
+- **Chamas do estado *queimando* (*Confringo*):** línguas verticais de fogo selvagem em três camadas térmicas — núcleo claro `#fff6cc`, corpo laranja `#ff7b00` e coroa carmim/magenta `#d90467` — que permanecem sobre o boneco e os objetos durante a queimadura (`3` em `3 s` na conjuração simples; `9` em `9 s` na conjuração completa), distinguindo-se da explosão pontual vermelha/ciano de *Bombarda*.
 - **Corte mágico (*Diffindo*):** lâmina curva em meia-lua azul-safira (`#2563eb`) com fio central branco-gelo (`#f0f7ff`) e contorno `#0f2466`, cuja inclinação acompanha o traço da varinha e deixa um rasgo limpo sobre o alvo.
 - **Objetos lançáveis nas alas laterais:** dois caixotes (`40 HP`, `0,48 m`), dois barris (`60 HP`, `0,68 m`) e dois baldes (`20 HP`, `0,32 m`), posicionados fora do corredor central (`|X| ≥ 2,35 m`), sem barra de vida visível. Ao zerar a vida, fragmentam-se em 6 a 10 lascas (`#764e2e` madeira, `#d3ac69` latão, `#2f363a` ferro) por `1,2 s` e reaparecem após `10 s`.
 - **Barra de vida diegética do boneco (`250 HP`):** placa de `0,80 × 0,115 m` fixada ao boneco em `Y = +2,02 m` (acompanhando a elevação de *Levioso* e girando apenas no eixo `Y`, sem interceptar disparos). Usa fundo `#1a302f` (opacidade `0,92`, `fog: false`), moldura em latão `#d3ac69`, trilha interna `0,74 × 0,056 m` com quatro divisórias de `50 HP`, contador `"250 / 250"` em `#f8f4e6`, rampa semântica (`#34c97b` acima de `50 %`, `#f0ad38` entre `25 %` e `50 %`, `#e63946` até `25 %`) e barra fantasma `#fff1ac` com recuo em `0,35 s`. Ao atingir zero, pisca em `#e63946`, oculta-se durante a queda e retorna cheia após `3 s`.
