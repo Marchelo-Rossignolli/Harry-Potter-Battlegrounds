@@ -47,8 +47,8 @@
   </g>
   <g transform="translate(1686, 44)">
     <rect width="178" height="74" rx="10" fill="#1a302f"/>
-    <text x="89" y="39" text-anchor="middle" font-family="Georgia, serif" font-size="26" font-weight="700" fill="#efbf71">28 · 2</text>
-    <text x="89" y="60" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#d9e5df">autorais · a confirmar</text>
+    <text x="89" y="39" text-anchor="middle" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#efbf71">6</text>
+    <text x="89" y="60" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#d9e5df">categorias no inventário</text>
   </g>
   <path d="M56 138H1864" stroke="#b7bfb1" stroke-width="2"/>
 <g filter="url(#cardShadow)"><rect x="56" y="156" width="584" height="412" rx="14" fill="#ffffff" stroke="#cfd5c8" stroke-width="1.5"/></g>
@@ -75,8 +75,6 @@
     <text x="202" y="265" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#244238">patio-de-treino.glb</text>
     <text x="202" y="285" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#466051">Cenário 13 × 15,6 m · 13 malhas · perímetro no piso</text>
     <text x="202" y="305" class="mono-sm">src/index.html (#field-bounds) · 3,5 MB</text>
-    <rect x="538" y="248" width="68" height="22" rx="11" fill="#244238"/>
-    <text x="572" y="263" text-anchor="middle" class="badge-txt" fill="#e8f3ed">EQUIPE</text>
     
         <rect x="76" y="336" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="86" y="346" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -88,10 +86,9 @@
           <path d="M-8,-6 L8,-6 L10,12 L-10,12 Z" fill="#efbf71" fill-opacity="0.22"/>
           <line x1="-10" y1="20" x2="10" y2="20" stroke="#93b3a6"/>
         </g>
-        <rect x="156" y="348" width="82" height="20" rx="10" fill="#8a6233"/>
-        <text x="197.0" y="361.5" text-anchor="middle" class="badge-txt" fill="#fff8e8" style="font-size:9.5px">A CONFIRMAR</text>
+        <text x="236" y="364" text-anchor="end" class="mono-sm" style="font-size:11px">106 KB</text>
         <text x="88" y="417" class="item-name" style="font-size:12.5px">boneco-de-palha.glb</text>
-        <text x="88" y="432" class="item-sub" style="font-size:11px">106 KB · #training-dummy</text>
+        <text x="88" y="432" class="item-sub" style="font-size:11px">#training-dummy</text>
         
         <rect x="262" y="336" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="272" y="346" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -102,10 +99,9 @@
           <circle cx="15" cy="-15" r="4" fill="#fff1ac"/>
           <path d="M15,-23 V-19 M15,-11 V-7 M7,-15 H11 M19,-15 H23" stroke="#fff1ac" stroke-width="1.8"/>
         </g>
-        <rect x="342" y="348" width="82" height="20" rx="10" fill="#8a6233"/>
-        <text x="383.0" y="361.5" text-anchor="middle" class="badge-txt" fill="#fff8e8" style="font-size:9.5px">A CONFIRMAR</text>
+        <text x="422" y="364" text-anchor="end" class="mono-sm" style="font-size:11px">88 KB</text>
         <text x="274" y="417" class="item-name" style="font-size:12.5px">varinha.glb</text>
-        <text x="274" y="432" class="item-sub" style="font-size:11px">88 KB · #wand-hand</text>
+        <text x="274" y="432" class="item-sub" style="font-size:11px">#wand-hand</text>
         
         <rect x="448" y="336" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="458" y="346" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -118,10 +114,9 @@
           <line x1="5" y1="-3" x2="14" y2="-3" stroke="#8a6233" stroke-width="1.6"/>
           <line x1="5" y1="3" x2="13" y2="3" stroke="#244238" stroke-width="1.6"/>
         </g>
-        <rect x="554" y="348" width="56" height="20" rx="10" fill="#244238"/>
-        <text x="582.0" y="361.5" text-anchor="middle" class="badge-txt" fill="#e8f3ed" style="font-size:9.5px">EQUIPE</text>
+        <text x="608" y="364" text-anchor="end" class="mono-sm" style="font-size:11px">44 KB</text>
         <text x="460" y="417" class="item-name" style="font-size:12.5px">grimorio.glb</text>
-        <text x="460" y="432" class="item-sub" style="font-size:11px">44 KB · #grimorio-livro</text>
+        <text x="460" y="432" class="item-sub" style="font-size:11px">#grimorio-livro</text>
         
         <rect x="76" y="452" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="86" y="462" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -132,10 +127,9 @@
           <line x1="15" y1="-14" x2="-15" y2="14"/>
           <rect x="-15" y="-14" width="30" height="28" rx="2"/>
         </g>
-        <rect x="182" y="464" width="56" height="20" rx="10" fill="#244238"/>
-        <text x="210.0" y="477.5" text-anchor="middle" class="badge-txt" fill="#e8f3ed" style="font-size:9.5px">EQUIPE</text>
+        <text x="236" y="480" text-anchor="end" class="mono-sm" style="font-size:11px">40 KB</text>
         <text x="88" y="533" class="item-name" style="font-size:12.5px">caixote.glb</text>
-        <text x="88" y="548" class="item-sub" style="font-size:11px">40 KB · 2× lançável</text>
+        <text x="88" y="548" class="item-sub" style="font-size:11px">2× lançável</text>
         
         <rect x="262" y="452" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="272" y="462" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -146,10 +140,9 @@
           <line x1="-15" y1="-6" x2="15" y2="-6" stroke="#efbf71" stroke-width="2.2"/>
           <line x1="-15" y1="6" x2="15" y2="6" stroke="#efbf71" stroke-width="2.2"/>
         </g>
-        <rect x="368" y="464" width="56" height="20" rx="10" fill="#244238"/>
-        <text x="396.0" y="477.5" text-anchor="middle" class="badge-txt" fill="#e8f3ed" style="font-size:9.5px">EQUIPE</text>
+        <text x="422" y="480" text-anchor="end" class="mono-sm" style="font-size:11px">69 KB</text>
         <text x="274" y="533" class="item-name" style="font-size:12.5px">barril.glb</text>
-        <text x="274" y="548" class="item-sub" style="font-size:11px">69 KB · 2× pesado</text>
+        <text x="274" y="548" class="item-sub" style="font-size:11px">2× pesado</text>
         
         <rect x="448" y="452" width="172" height="104" rx="10" fill="#f8faf5" stroke="#d4dbce" stroke-width="1.2"/>
         <rect x="458" y="462" width="54" height="54" rx="8" fill="#1a302f"/>
@@ -160,10 +153,9 @@
           <path d="M-12,-9 C-12,-21 12,-21 12,-9" stroke="#efbf71" stroke-width="1.8"/>
           <line x1="-11.5" y1="3" x2="11.5" y2="3" stroke="#efbf71" stroke-width="1.8"/>
         </g>
-        <rect x="554" y="464" width="56" height="20" rx="10" fill="#244238"/>
-        <text x="582.0" y="477.5" text-anchor="middle" class="badge-txt" fill="#e8f3ed" style="font-size:9.5px">EQUIPE</text>
+        <text x="608" y="480" text-anchor="end" class="mono-sm" style="font-size:11px">38 KB</text>
         <text x="460" y="533" class="item-name" style="font-size:12.5px">balde.glb</text>
-        <text x="460" y="548" class="item-sub" style="font-size:11px">38 KB · 2× leve</text>
+        <text x="460" y="548" class="item-sub" style="font-size:11px">2× leve</text>
         <g filter="url(#cardShadow)"><rect x="668" y="156" width="584" height="412" rx="14" fill="#ffffff" stroke="#cfd5c8" stroke-width="1.5"/></g>
     <rect x="668" y="156" width="584" height="64" rx="14" fill="#eef2ea"/>
     <rect x="668" y="206" width="584" height="14" fill="#eef2ea"/>
@@ -470,9 +462,7 @@
         <text x="1726" y="906" class="mono-sm" style="font-size:10px">Diffindo.tiff</text>
         
     <rect x="1300" y="920" width="544" height="30" rx="8" fill="#eef2ea" stroke="#d4dbce" stroke-width="1"/>
-    <rect x="1306" y="925" width="128" height="20" rx="10" fill="#8a6233"/>
-    <text x="1370" y="938.5" text-anchor="middle" class="badge-txt" fill="#fff8e8" style="font-size:10px">DESENHOS DO MARCELO</text>
-    <text x="1444" y="939" class="item-sub" style="font-size:12px">Referência de design em src/assets/conceito-feitico/ (fora do runtime)</text>
+    <text x="1572" y="939" text-anchor="middle" class="item-sub" style="font-size:12.5px">Referência de design em src/assets/conceito-feitico/ (fora do runtime)</text>
     
     <rect x="56" y="986" width="1808" height="70" rx="12" fill="#1a302f"/>
     <rect x="56" y="986" width="9" height="70" rx="4" fill="#d3ac69"/>
@@ -507,11 +497,6 @@
         <text x="1352.0" y="1025" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#f8f4e6">Anel de voz</text>
         
     <line x1="1438" y1="1000" x2="1438" y2="1042" stroke="#3e5e57" stroke-width="1.5"/>
-    <circle cx="1460" cy="1011" r="5" fill="#34c97b"/>
-    <text x="1472" y="1015" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#e6efe9">Equipe (20)</text>
-    <circle cx="1576" cy="1011" r="5" fill="#d3ac69"/>
-    <text x="1588" y="1015" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#e6efe9">Marcelo (8)</text>
-    <circle cx="1696" cy="1011" r="5" fill="#e08e26"/>
-    <text x="1708" y="1015" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#e6efe9">A confirmar (2)</text>
-    <text x="1456" y="1038" font-family="Consolas, Courier New, monospace" font-size="11.5" fill="#a8c0b7">Inventário completo e licenças: docs/mapa-de-assets.md</text>
+    <text x="1458" y="1015" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#efbf71">Inventário técnico · Entrega 03</text>
+    <text x="1458" y="1037" font-family="Consolas, Courier New, monospace" font-size="11.5" fill="#b7ccc4">Tabela completa: docs/mapa-de-assets.md</text>
     </svg>
