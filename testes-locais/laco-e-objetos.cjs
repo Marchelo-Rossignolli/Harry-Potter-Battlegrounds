@@ -181,12 +181,18 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     s = await ev(() => ({estado: obj(5).estado, y: obj(5).el.object3D.position.y}));
     check('Após 6 s de flutuação, o balde volta ao chão e fica livre', s.estado === 'livre' && s.y === 0, `y=${s.y}`);
 
-    // 8. Accio pela pose: sem puxada desfaz em 2 s; com a ponta indo à cabeça, puxa.
+    // 8. Accio pela pose: o laço espera 3 s, pulsando; sem puxada, desfaz; com a ponta indo à cabeça, puxa.
     await ev(() => { document.querySelector('a-scene').setAttribute('laco-feiticos', 'puxadaAutomaticaMesa', false);
       qa.log = []; conj('accio', 'completa'); lacar('accio', 4); });
     await wait(2300);
+    s = await ev(() => ({aberto: !!document.querySelector('a-scene').components['laco-feiticos'].laco, falhou: ultimo('laco-falhou'),
+      puxe: document.querySelector('a-scene').components['efeitos-laco'].argola.userData.puxeAgora === true}));
+    check('Aos 2,3 s o laço do Accio ainda espera a puxada', s.aberto && !s.falhou, JSON.stringify(s));
+    check(comTexturas ? 'Argola do Accio pulsa como "puxe agora" enquanto espera' : 'Sem textura, a argola não pulsa',
+      s.puxe === comTexturas, JSON.stringify(s));
+    await wait(1000);
     s = await ev(() => ultimo('laco-falhou'));
-    check('Sem puxada em 2 s, o laço do Accio se desfaz', s?.motivo === 'sem-puxada');
+    check('Sem puxada em 3 s, o laço do Accio se desfaz', s?.motivo === 'sem-puxada');
     await ev(() => { qa.log = []; conj('accio', 'completa'); lacar('accio', 4); });
     await ev(async () => {
       const hand = document.querySelector('#wand-hand').object3D;
@@ -203,6 +209,51 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
       s.flutua && s.halo === comTexturas, JSON.stringify(s));
     await ev(() => document.querySelector('#reset-wand').click());
 
+    // 8b. Puxada tolerante: deriva lenta e gesto lateral não puxam; puxão para baixo ou para trás a ~1 m/s puxa.
+    const mover = (dx, dy, dz, passos = 8) => page.evaluate(async ([dx, dy, dz, passos]) => {
+      const hand = document.querySelector('#wand-hand').object3D;
+      for (let i = 0; i < passos; i++) { hand.position.x += dx; hand.position.y += dy; hand.position.z += dz;
+        await new Promise(r => requestAnimationFrame(r)); }
+    }, [dx, dy, dz, passos]);
+    // Os objetos puxados aqui voltam ao chão, na posição de origem, para não alterar os casos seguintes.
+    const devolver = i => page.evaluate(([i, p]) => { const o = obj(i); o.soltar(); o.el.object3D.position.set(p[0], 0, p[2]);
+      o.velocidade.set(0, 0, 0); o.parado = true; }, [i, origem8b[i]]);
+    await page.waitForFunction(() => obj(3).estado === 'livre' && obj(4).estado === 'livre', null, {timeout: 15000});
+    const origem8b = await ev(() => ({3: obj(3).el.object3D.position.toArray(), 4: obj(4).el.object3D.position.toArray()}));
+    await ev(() => { qa.log = []; conj('accio', 'simples'); lacar('accio', 3); });
+    await mover(0, -0.004, 0.004, 20);   // ~0,3 m/s em diagonal para baixo e para trás
+    await mover(0.016, 0, 0, 12);        // ~1 m/s para o lado de fora
+    s = await ev(() => ({puxada: ultimo('laco-puxada'), aberto: !!document.querySelector('a-scene').components['laco-feiticos'].laco}));
+    check('Deriva lenta e gesto lateral não acionam a puxada', !s.puxada && s.aberto, JSON.stringify(s));
+    await mover(0, -0.016, 0, 10);       // ~1 m/s para baixo
+    s = await ev(() => ultimo('laco-puxada'));
+    check('Puxão para baixo a ~1 m/s aciona o Accio', !!s && s.forca > 0.7 && s.forca < 1.6, JSON.stringify(s));
+    await devolver(3);
+    await ev(() => document.querySelector('#reset-wand').click());
+    // Andar para trás e girar com a mão parada em relação ao jogador não puxam; a mesma marcha somada a um puxão, sim.
+    await ev(() => { qa.log = []; conj('accio', 'simples'); lacar('accio', 3); });
+    const moverRig = (dz, giro, passos) => page.evaluate(async ([dz, giro, passos]) => {
+      const rig = document.querySelector('#player-rig').object3D;
+      for (let i = 0; i < passos; i++) { rig.position.z += dz; rig.rotation.y += giro; await new Promise(r => requestAnimationFrame(r)); }
+    }, [dz, giro, passos]);
+    await moverRig(0.025, 0, 12);        // ~1,5 m/s para trás
+    await moverRig(0, 0.03, 12);         // giro de ~100°/s
+    s = await ev(() => ({puxada: ultimo('laco-puxada'), aberto: !!document.querySelector('a-scene').components['laco-feiticos'].laco}));
+    check('Marcha e giro com a mão parada preservam o laço do Accio', !s.puxada && s.aberto, JSON.stringify(s));
+    await moverRig(0, -0.36, 1);
+    await mover(0, -0.016, 0, 10);       // puxão para baixo durante a espera
+    s = await ev(() => ultimo('laco-puxada'));
+    check('Depois da marcha, o puxão da mão ainda aciona o Accio', !!s && s.forca > 0.7, JSON.stringify(s));
+    await ev(() => { const r = document.querySelector('#player-rig').object3D; r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); });
+    await devolver(3);
+    await ev(() => document.querySelector('#reset-wand').click());
+    await ev(() => { qa.log = []; conj('accio', 'simples'); lacar('accio', 4); });
+    await mover(0, 0, 0.013, 10);        // ~0,8 m/s para trás, no plano
+    s = await ev(() => ultimo('laco-puxada'));
+    check('Puxão para trás a ~0,8 m/s aciona o Accio', !!s && s.forca > 0.7, JSON.stringify(s));
+    await devolver(4);
+    await ev(() => document.querySelector('#reset-wand').click());
+
     // 9. Accio no boneco: evento para o boneco tratar.
     await ev(() => { qa.log = []; document.querySelector('a-scene').setAttribute('laco-feiticos', 'puxadaAutomaticaMesa', true);
       conj('accio', 'simples'); document.querySelector('a-scene').setAttribute('laco-feiticos', 'puxadaAutomaticaMesa', false);
@@ -215,6 +266,23 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     await wait(200);
     s = await ev(() => ultimo('accio-puxada'));
     check('Accio no boneco emite accio-puxada', !!s && s.conjuracao === 'simples');
+    // 9b. O boneco para a 1,6–2,0 m da cabeça, com a face mais próxima a ~1,6 m e o alvo na altura do peito.
+    await page.waitForFunction(() => document.querySelector('#training-dummy').components['alvo-boneco'].accioState?.fase === 'flutuando',
+      null, {timeout: 5000}).catch(() => {});
+    s = await ev(() => {
+      const h = new THREE.Vector3(); document.querySelector('#head').object3D.getWorldPosition(h);
+      const el = document.querySelector('#training-dummy'), d = ultimo('accio-puxada').destino;
+      el.object3D.updateWorldMatrix(true, true);
+      const caixa = new THREE.Box3().setFromObject(el.getObject3D('mesh'));
+      const p = el.object3D.getWorldPosition(new THREE.Vector3());
+      const perto = caixa.clampPoint(h, new THREE.Vector3());
+      return {fase: el.components['alvo-boneco'].accioState?.fase, centro: +Math.hypot(p.x - h.x, p.z - h.z).toFixed(3),
+        face: +Math.hypot(perto.x - h.x, perto.z - h.z).toFixed(3), peito: +(d.y - (h.y - 0.35)).toFixed(3),
+        alvoY: +(p.y + 1.1).toFixed(3), destinoY: +d.y.toFixed(3)};
+    });
+    check('Boneco puxado para a 1,6–2,0 m, com a face a ≥1,5 m e o alvo na altura do peito',
+      s.fase === 'flutuando' && s.centro >= 1.6 && s.centro <= 2.0 && s.face >= 1.5 && Math.abs(s.peito) < 0.01 &&
+      Math.abs(s.alvoY - s.destinoY) < 0.06, JSON.stringify(s));
     // O boneco reage ao Accio: vem para perto do jogador e flutua por 6 s. Volta à base agora para não ficar
     // no caminho dos arremessos seguintes.
     await ev(() => document.querySelector('#training-dummy').components['alvo-boneco']?.resetDummyImmediate());

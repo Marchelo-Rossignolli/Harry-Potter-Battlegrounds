@@ -5,8 +5,10 @@
 //   (m/s, ou null no modo de mesa); no Accio, a soltura não fecha o laço;
 //   `feitico-conjuracao` {feitico, tipo, fator, momento} informa se a conjuração é simples ou completa.
 // Wingardium prende o objeto mais próximo da mira, que segue a ponta e sai com a velocidade da soltura.
-// Accio laça um objeto ou o boneco e exige a puxada (ponta indo em direção à cabeça), com o gatilho
-// segurado ou já solto, até 2 s após o laço. A confirmação da voz promove qualquer laço aberto do mesmo feitiço.
+// Accio laça um objeto ou o boneco e exige a puxada, com o gatilho segurado ou já solto, até 3 s após o laço:
+// um puxão da ponta para trás, para baixo ou em direção ao corpo. Enquanto espera, o laço pulsa ("puxe agora").
+// O boneco para a 1,6–2,0 m do jogador (face mais próxima da caixa delimitadora a 1,6 m), com o centro do
+// alvo na altura do peito; os objetos param a 0,8 m. A confirmação da voz promove qualquer laço aberto do mesmo feitiço.
 (() => {
   const WINGARDIUM = 'wingardium-leviosa';
   const ACCIO = 'accio';
@@ -22,9 +24,11 @@
       alcanceAccio: {default: 8},
       alcanceAccioCompleta: {default: 14},
       coneMira: {default: 14},          // graus em torno da linha de mira
-      limiarPuxada: {default: 1.2},     // m/s da ponta em direção à cabeça
-      tempoPuxada: {default: 2000},     // ms sem puxada até desfazer o laço
-      distanciaChegada: {default: 0.8}, // m diante da cabeça
+      limiarPuxada: {default: 0.7},     // m/s da ponta para trás, para baixo ou em direção ao corpo
+      tempoPuxada: {default: 3000},     // ms sem puxada até desfazer o laço
+      distanciaChegada: {default: 0.8}, // m diante da cabeça (objetos)
+      chegadaBoneco: {default: 1.6},    // m da cabeça à face mais próxima do boneco
+      chegadaBonecoMaxima: {default: 2.0}, // m da cabeça ao centro do boneco, no máximo
       ganhoArremesso: {default: 1.5},
       ganhoArremessoCompleta: {default: 1.8},
       velocidadeMaxima: {default: 14},
@@ -42,8 +46,12 @@
       this.dir = new THREE.Vector3();
       this.cabeca = new THREE.Vector3();
       this.tmp = new THREE.Vector3();
+      this.corpo = new THREE.Vector3();
+      this.caixa = new THREE.Box3();
       this.tip = this.el.querySelector('#wand-tip');
       this.head = this.el.querySelector('#head');
+      this.rig = this.el.querySelector('#player-rig');
+      this.rigQuat = new THREE.Quaternion();
       this.boneco = this.el.querySelector('#training-dummy');
       this.onConjuracao = this.onConjuracao.bind(this);
       this.onDisparo = this.onDisparo.bind(this);
@@ -226,24 +234,64 @@
       if (laco.objeto?.estado === 'levitando') laco.objeto.soltar();
       this.laco = null;
       this.fio.visible = false;
+      this.fio.material.opacity = 0.9;
     },
 
-    // Velocidade da ponta em m/s nos últimos ~100 ms.
+    // Velocidade da ponta em m/s nos últimos ~100 ms, medida no referencial do jogador (rig) e expressa
+    // em direções do mundo: andar ou girar com a mão parada não conta como gesto.
     velocidadePonta(agora) {
-      this.historico.push({t: agora, p: this.ponta.clone()});
+      const rig = this.rig?.object3D;
+      rig?.updateWorldMatrix(true, false);
+      const local = rig ? rig.worldToLocal(this.ponta.clone()) : this.ponta.clone();
+      this.historico.push({t: agora, p: local});
       while (this.historico.length > 2 && agora - this.historico[0].t > 100) this.historico.shift();
       const primeiro = this.historico[0];
       const dt = (agora - primeiro.t) / 1000;
-      return dt > 0.02 ? this.ponta.clone().sub(primeiro.p).divideScalar(dt) : new THREE.Vector3();
+      if (dt <= 0.02) return new THREE.Vector3();
+      const v = local.clone().sub(primeiro.p).divideScalar(dt);
+      return rig ? v.applyQuaternion(rig.getWorldQuaternion(this.rigQuat)) : v;
     },
 
-    destinoAccio() {
+    destinoAccio(boneco = false) {
       this.head.object3D.getWorldPosition(this.cabeca);
+      const peito = this.cabeca.y - 0.35;
+      if (boneco) return this.destinoBoneco(peito);
       this.head.object3D.getWorldDirection(this.tmp);
       this.tmp.set(-this.tmp.x, 0, -this.tmp.z);
       if (this.tmp.lengthSq() < 1e-6) this.tmp.set(0, 0, -1);
       this.tmp.normalize();
-      return this.cabeca.clone().addScaledVector(this.tmp, this.data.distanciaChegada).setY(this.cabeca.y - 0.35);
+      return this.cabeca.clone().addScaledVector(this.tmp, this.data.distanciaChegada).setY(peito);
+    },
+
+    // O boneco (1,75 m com poste e base) vem pela linha entre ele e o jogador e para com a face mais
+    // próxima da caixa delimitadora a `chegadaBoneco` da cabeça, sem passar de `chegadaBonecoMaxima`
+    // nem se afastar de onde já está. O destino é o centro do alvo, na altura do peito do jogador.
+    destinoBoneco(peito) {
+      const objeto = this.boneco.object3D;
+      objeto.updateWorldMatrix(true, true);
+      // Só o modelo entra na caixa: barra de vida e efeitos presos ao boneco a inflariam.
+      this.caixa.setFromObject(this.boneco.getObject3D('mesh') || objeto);
+      const centro = objeto.getWorldPosition(new THREE.Vector3());
+      const direcao = this.tmp.set(centro.x - this.cabeca.x, 0, centro.z - this.cabeca.z);
+      const atual = direcao.length();
+      if (atual < 1e-3) direcao.set(0, 0, -1); else direcao.divideScalar(atual);
+      const meia = this.caixa.isEmpty() ? 0.3 : Math.abs(direcao.x) * (this.caixa.max.x - this.caixa.min.x) / 2 +
+        Math.abs(direcao.z) * (this.caixa.max.z - this.caixa.min.z) / 2;
+      const distancia = Math.min(this.data.chegadaBoneco + meia, this.data.chegadaBonecoMaxima, Math.max(atual, 0.01));
+      return this.cabeca.clone().addScaledVector(direcao, distancia).setY(peito);
+    },
+
+    // Maior componente da velocidade da ponta entre as direções aceitas como puxada: em direção à cabeça,
+    // em direção ao peito, para trás (do alvo ao jogador, no plano) e para baixo.
+    forcaPuxada(v, destino) {
+      this.head.object3D.getWorldPosition(this.cabeca);
+      const paraCabeca = this.tmp.copy(this.cabeca).sub(this.ponta).normalize();
+      let forca = v.dot(paraCabeca);
+      const paraPeito = this.corpo.copy(this.cabeca).setY(this.cabeca.y - 0.35).sub(this.ponta).normalize();
+      forca = Math.max(forca, v.dot(paraPeito), -v.y);
+      const tras = this.tmp.set(this.cabeca.x - destino.x, 0, this.cabeca.z - destino.z);
+      if (tras.lengthSq() > 1e-6) forca = Math.max(forca, v.dot(tras.normalize()));
+      return forca;
     },
 
     tick(time) {
@@ -264,11 +312,14 @@
         }
         return;
       }
-      // Accio: espera a puxada por até 2 s.
+      // Accio: espera a puxada por até 3 s, com o laço pulsando.
       const destino = laco.boneco ? this.boneco.object3D.getWorldPosition(new THREE.Vector3()).setY(1.2)
         : laco.objeto.centro(new THREE.Vector3());
       this.atualizarFio(destino, COR[ACCIO], completa, time);
       const v = this.velocidadePonta(agora);
+      laco.aguardandoPuxada = !laco.aguardandoVoz;
+      // Sinal de "puxe agora": o fio pisca enquanto a puxada é aguardada.
+      if (laco.aguardandoPuxada) this.fio.material.opacity = 0.55 + 0.45 * Math.abs(Math.sin(time / 140));
       if (laco.aguardandoVoz) {
         // Alvo entre 8 e 14 m na simples: sem confirmação dentro da janela, o laço se desfaz.
         if (agora - laco.inicio > this.data.janelaVoz) {
@@ -277,20 +328,21 @@
         }
         return;
       }
-      this.head.object3D.getWorldPosition(this.cabeca);
-      const paraCabeca = this.cabeca.clone().sub(this.ponta).normalize();
+      laco.forca = this.forcaPuxada(v, destino);
       const mesa = !this.el.renderer?.xr.isPresenting && this.data.puxadaAutomaticaMesa;
-      const puxou = v.dot(paraCabeca) > this.data.limiarPuxada || (mesa && agora - laco.inicio > 250);
+      const puxou = laco.forca > this.data.limiarPuxada || (mesa && agora - laco.inicio > 250);
       if (puxou) {
-        const alvo = this.destinoAccio();
+        const alvo = this.destinoAccio(Boolean(laco.boneco));
         if (laco.boneco) {
           this.boneco.emit('accio-puxada', {conjuracao: laco.conjuracao, destino: {x: alvo.x, y: alvo.y, z: alvo.z}}, true);
         } else {
           laco.objeto.puxar(alvo, {conjuracao: laco.conjuracao});
         }
-        this.el.emit('laco-puxada', {alvo: laco.boneco ? 'boneco' : laco.objeto.tipo, conjuracao: laco.conjuracao}, false);
+        this.el.emit('laco-puxada', {alvo: laco.boneco ? 'boneco' : laco.objeto.tipo, conjuracao: laco.conjuracao,
+          forca: laco.forca, destino: {x: alvo.x, y: alvo.y, z: alvo.z}}, false);
         this.laco = null;
         this.fio.visible = false;
+        this.fio.material.opacity = 0.9;
       } else if (agora - laco.inicio > this.data.tempoPuxada) {
         this.el.emit('laco-falhou', {feitico: ACCIO, motivo: 'sem-puxada'}, false);
         this.desfazer();

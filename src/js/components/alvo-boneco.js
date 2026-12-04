@@ -761,8 +761,8 @@
     },
 
     /**
-     * ACCIO: `accio-puxada` {conjuracao, destino}. O peito do boneco vai até o destino (0,8 m diante
-     * da cabeça do jogador), flutua para permitir combo e depois volta à base.
+     * ACCIO: `accio-puxada` {conjuracao, destino}. O peito do boneco vai até o destino (1,6 a 2,0 m
+     * diante da cabeça do jogador, na altura do peito, calculado por `laco-feiticos`), flutua para permitir combo e depois volta à base.
      */
     onAccioPuxada(event) {
       const detail = event.detail || {};
