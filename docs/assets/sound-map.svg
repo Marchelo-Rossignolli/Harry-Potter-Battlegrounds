@@ -1,0 +1,331 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc">
+  <title id="title">Sound Map do Campo de Treino — Visão em Três Camadas</title>
+  <desc id="desc">Planta acústica simplificada do campo de treino (13,00 por 15,60 metros) em três camadas visuais de leitura imediata: ambiente 3D ao redor do pátio, sons com o jogador e ação mágica nos alvos, com síntese procedural via Web Audio API e espacialização HRTF.</desc>
+  <!--
+    Escala da planta acústica X–Z: 34 unidades gráficas por metro.
+    Origem do jogador (0,00; 0,00) em (464, 744):
+      sx = 464 + 34 * X   |   sy = 744 + 34 * Z   (−Z aponta para o alto)
+    Fontes geométricas: docs/assets/esboco-campo-treino-vistas.svg, src/index.html e patio-de-treino.glb.
+  -->
+  <defs>
+    <clipPath id="map-clip">
+      <rect x="64" y="172" width="936" height="808" rx="12"/>
+    </clipPath>
+
+    <pattern id="grade" patternUnits="userSpaceOnUse" x="464" y="744" width="34" height="34">
+      <path d="M0 34V0H34" fill="none" stroke="#cfd5c3" stroke-width="1"/>
+    </pattern>
+
+    <radialGradient id="halo-player" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#245ca6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#245ca6" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="halo-magic" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c97810" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#c0392b" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#c0392b" stop-opacity="0"/>
+    </radialGradient>
+
+    <marker id="arr-magic" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#c97810"/>
+    </marker>
+
+    <marker id="arr-env" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 2L9 5L1 8Z" fill="#1d7864"/>
+    </marker>
+
+    <!-- Ícones vetoriais limpos (brancos sobre distintivos coloridos) -->
+    <g id="ic-wind" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+      <path d="M-7-3H3.5a2.2 2.2 0 1 0-1.6-3.7"/>
+      <path d="M-8 0.5H6a2.3 2.3 0 1 1-1.7 3.8"/>
+      <path d="M-6 4H0.5"/>
+    </g>
+    <g id="ic-bird" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-7.5-1.5C-5-5-1.5-4.5 0-1.5C1.5-4.5 5-5 7.5-1.5"/>
+      <path d="M-4 3.5C-2 1.2 0 1.5 1.5 3.2C3 1.5 5 1.2 6.8 3.2"/>
+    </g>
+    <g id="ic-lantern" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-3.5-5.5H3.5L4.8-2.5H-4.8Z"/>
+      <rect x="-4" y="-2.5" width="8" height="7.5" rx="1"/>
+      <path d="M0-0.8C1.5 0.8 1.5 2.8 0 3.6C-1.5 2.8-1.5 0.8 0-0.8Z" fill="#ffffff" stroke="none"/>
+      <path d="M-2.8 5H2.8M0-7.2V-5.5"/>
+    </g>
+    <g id="ic-banner" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-5.5-6.5V7"/>
+      <path d="M-5.5-5.5H5.5L3-2L5.5 1.5H-5.5Z" fill="#ffffff" fill-opacity="0.28"/>
+    </g>
+    <g id="ic-player" fill="#ffffff">
+      <circle cx="0" cy="-4.2" r="3.2"/>
+      <path d="M-6 6.5C-6 2.2-3.4 0.5 0 0.5C3.4 0.5 6 2.2 6 6.5Z"/>
+    </g>
+    <g id="ic-wand" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+      <path d="M-6.5 6.5L1.5-1.5"/>
+      <path d="M3-6.5V-3M3-1V1M-0.5-3.5H1.5M4.5-3.5H7"/>
+    </g>
+    <g id="ic-book" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0-4.5C-2-5.8-5-5.8-7-4.5V4.5C-5 3.4-2 3.4 0 4.8C2 3.4 5 3.4 7 4.5V-4.5C5-5.8 2-5.8 0-4.5Z"/>
+      <path d="M0-4.5V4.8"/>
+    </g>
+    <g id="ic-impact" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="0,-6.6 1.8,-2.2 6.5,-2.6 2.9,0.7 4.6,5.5 0,2.7 -4.6,5.5 -2.9,0.7 -6.5,-2.6 -1.8,-2.2" fill="#ffffff" fill-opacity="0.28"/>
+    </g>
+    <g id="ic-fire" fill="#ffffff">
+      <path d="M0.4-7C2.2-4 5.2-1.8 5.2 1.8A5.2 5.2 0 1 1-5.2 1.8C-5.2-0.8-3.8-2.8-2.3-4.3C-2.5-2.2-1.3-1.2-0.5-1.5C-1.1-3.4-0.6-5.4 0.4-7Z"/>
+    </g>
+    <g id="ic-crate" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="-5.2" y="-5.2" width="10.4" height="10.4" rx="1"/>
+      <path d="M-5.2-5.2L5.2 5.2M5.2-5.2L-5.2 5.2"/>
+    </g>
+
+    <style>
+      text { fill:#244238; font:18px 'Segoe UI',Arial,sans-serif }
+      .eyebrow { font:700 17px 'Segoe UI',Arial,sans-serif; letter-spacing:2.8px; fill:#466051 }
+      .display { font:50px Georgia,serif; letter-spacing:-0.6px; fill:#244238 }
+      .subhead { font:italic 22px Georgia,serif; fill:#466051 }
+      .foot { font:17px 'Segoe UI',Arial,sans-serif; fill:#466051 }
+      .mono { font:14.5px Consolas,'Courier New',monospace; fill:#466051 }
+      .map-title { font:700 16.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
+      .map-sub { font:14px 'Segoe UI',Arial,sans-serif; fill:#466051 }
+      .map-env { font:700 16px 'Segoe UI',Arial,sans-serif; fill:#156352 }
+      .rad-pill { font:700 14.5px Consolas,'Courier New',monospace; fill:#ffffff }
+      .card-num { font:700 14.5px Consolas,'Courier New',monospace; letter-spacing:1.4px }
+      .card-title { font:700 26px Georgia,serif; fill:#244238 }
+      .bullet-k { font:700 17.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
+      .bullet-v { font:16.5px 'Segoe UI',Arial,sans-serif; fill:#425b50 }
+      .chip-txt { font:700 13px 'Segoe UI',Arial,sans-serif; letter-spacing:0.6px; fill:#244238 }
+    </style>
+  </defs>
+
+  <!-- Fundo editorial pergaminho (#f8f6ed, alinhado ao esboço do campo e ao mapa de assets) -->
+  <rect width="1920" height="1080" fill="#f8f6ed"/>
+
+  <!-- ============ CABEÇALHO ============ -->
+  <path d="M64 24H1856" stroke="#244238" stroke-width="4"/>
+  <text x="64" y="58" class="eyebrow">HARRY POTTER BATTLEGROUNDS · PROJETO SONORO · ENTREGA 03</text>
+  <text x="64" y="112" class="display">Sound Map em três camadas</text>
+  <text x="1856" y="108" text-anchor="end" class="subhead">100% síntese procedural (Web Audio API) · Áudio espacial 3D (HRTF)</text>
+  <path d="M64 136H1856" stroke="#b3bdb0" stroke-width="2"/>
+
+  <!-- ============ COLUNA ESQUERDA: PLANTA LIMPA EM 3 CAMADAS ============ -->
+  <rect x="64" y="172" width="936" height="808" rx="12" fill="#f1efe3" stroke="#b3bdb0" stroke-width="2"/>
+
+  <g clip-path="url(#map-clip)">
+    <!-- Entorno arquitetônico discreto -->
+    <!-- Estufa (esquerda) -->
+    <rect x="96" y="452" width="118" height="232" rx="6" fill="#e2e8db" stroke="#96a89a" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="155" y="574" text-anchor="middle" class="map-sub" style="font-weight:600">Estufa</text>
+
+    <!-- Tribuna da casa (frente-direita) -->
+    <rect x="580" y="246" width="242" height="114" rx="8" fill="#d8e7df" stroke="#1d7864" stroke-width="1.8" stroke-opacity="0.7"/>
+    <path d="M598 274H804M598 300H804M598 326H804" stroke="#95b7aa" stroke-width="1.3"/>
+    <text x="701" y="234" text-anchor="middle" class="map-env">Tribuna da casa</text>
+
+    <!-- Sorveira e jardins (leste) -->
+    <circle cx="808" cy="488" r="54" fill="#cde1d2" stroke="#1d7864" stroke-width="1.4" stroke-opacity="0.55"/>
+    <circle cx="850" cy="516" r="44" fill="#c4dac9" stroke="#1d7864" stroke-width="1.3" stroke-opacity="0.45"/>
+    <text x="902" y="482" class="map-env">Sorveira</text>
+    <text x="902" y="502" class="map-sub">e jardins</text>
+
+    <!-- Pátio de treino 13,00 × 15,60 m (X -6,5..+6,5 → x 243..685; Z -10,4..+5,2 → y 390..921) -->
+    <rect x="243" y="390" width="442" height="531" rx="4" fill="#e6ead8"/>
+    <rect x="243" y="390" width="442" height="531" fill="url(#grade)"/>
+    <rect x="243" y="390" width="442" height="531" rx="4" fill="none" stroke="#466051" stroke-width="4.5"/>
+
+    <!-- Perímetro caminhável 12,00 × 14,30 m -->
+    <rect x="260" y="418" width="408" height="486" fill="none" stroke="#b98836" stroke-width="2" stroke-opacity="0.65"/>
+
+    <!-- ============ CAMADA 1: AMBIENTE 3D — APENAS 3 ARCOS SUAVES DE EXEMPLO ============ -->
+    <!-- Exemplo A: Pássaros (~10 m = 340 px) -->
+    <circle cx="816" cy="494" r="340" fill="#1d7864" fill-opacity="0.055" stroke="#1d7864" stroke-width="2" stroke-dasharray="12 8" stroke-opacity="0.65"/>
+    <line x1="816" y1="494" x2="816" y2="830" stroke="#1d7864" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr-env)"/>
+    <rect x="774" y="656" width="84" height="28" rx="14" fill="#1d7864"/>
+    <text x="816" y="675" text-anchor="middle" class="rad-pill">~10 m</text>
+
+    <!-- Exemplo B: Estandartes na Tribuna (~6 m = 204 px) -->
+    <circle cx="701" cy="304" r="204" fill="#1d7864" fill-opacity="0.065" stroke="#1d7864" stroke-width="2" stroke-dasharray="9 6" stroke-opacity="0.72"/>
+    <line x1="701" y1="304" x2="558" y2="446" stroke="#1d7864" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr-env)"/>
+    <rect x="598" y="350" width="72" height="27" rx="13.5" fill="#1d7864"/>
+    <text x="634" y="368.5" text-anchor="middle" class="rad-pill">~6 m</text>
+
+    <!-- Exemplo C: UMA lanterna demonstrando alcance (~3 m = 102 px); outras 5 sem círculo -->
+    <circle cx="243" cy="656" r="102" fill="#1d7864" fill-opacity="0.09" stroke="#1d7864" stroke-width="2" stroke-dasharray="6 5" stroke-opacity="0.82"/>
+    <line x1="243" y1="656" x2="150" y2="700" stroke="#1d7864" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-env)"/>
+    <rect x="108" y="688" width="70" height="27" rx="13.5" fill="#1d7864"/>
+    <text x="143" y="706.5" text-anchor="middle" class="rad-pill">~3 m</text>
+
+    <!-- ============ CAMADA 3: AÇÃO E ALVOS (CENTRO, 0 → 4 m) ============ -->
+    <circle cx="464" cy="608" r="96" fill="url(#halo-magic)"/>
+
+    <!-- 6 objetos lançáveis nas alas (referência discreta) -->
+    <circle cx="359" cy="588" r="7.5" fill="#764e2e" stroke="#d3ac69" stroke-width="1.6"/>
+    <rect x="368" y="634" width="16" height="16" rx="2" fill="#9b6a3f" stroke="#53371e" stroke-width="1.6"/>
+    <circle cx="384" cy="673" r="6" fill="#4f5d63" stroke="#242e33" stroke-width="1.4"/>
+    <rect x="563" y="573" width="16" height="16" rx="2" fill="#9b6a3f" stroke="#53371e" stroke-width="1.6"/>
+    <circle cx="556" cy="635" r="7.5" fill="#764e2e" stroke="#d3ac69" stroke-width="1.6"/>
+    <circle cx="544" cy="669" r="6" fill="#4f5d63" stroke="#242e33" stroke-width="1.4"/>
+
+    <!-- Fluxo limpo da magia: ponta da varinha → boneco (projétil) e ponta → objeto (laço) -->
+    <path d="M474 714L465 628" fill="none" stroke="#c97810" stroke-width="4.6" stroke-linecap="round" marker-end="url(#arr-magic)"/>
+    <path d="M484 716Q522 686 550 648" fill="none" stroke="#c97810" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round" marker-end="url(#arr-magic)"/>
+
+    <!-- ============ CAMADA 2: COM O JOGADOR (0; 0) ============ -->
+    <circle cx="464" cy="744" r="68" fill="url(#halo-player)"/>
+    <rect x="430" y="710" width="68" height="68" rx="8" fill="#dce8f5" fill-opacity="0.45" stroke="#245ca6" stroke-width="1.8" stroke-dasharray="5 4"/>
+
+    <!-- ============ ÍCONES PRINCIPAIS NA PLANTA ============ -->
+    <!-- Ambiente (#1d7864): Sorveira, Tribuna, 1 lanterna destaque + 5 pontos discretos -->
+    <g transform="translate(816 494)"><circle r="18" fill="#1d7864" stroke="#f8f6ed" stroke-width="3"/><use href="#ic-bird"/></g>
+    <g transform="translate(701 304)"><circle r="18" fill="#1d7864" stroke="#f8f6ed" stroke-width="3"/><use href="#ic-banner"/></g>
+    <g transform="translate(243 656)"><circle r="16" fill="#1d7864" stroke="#f8f6ed" stroke-width="2.6"/><use href="#ic-lantern" transform="scale(0.92)"/></g>
+    <!-- Outras 5 lanternas (ícones discretos sem círculo) -->
+    <g fill="#1d7864" stroke="#f8f6ed" stroke-width="2.2">
+      <circle cx="243" cy="390" r="8"/><circle cx="685" cy="390" r="8"/>
+      <circle cx="685" cy="656" r="8"/>
+      <circle cx="243" cy="921" r="8"/><circle cx="685" cy="921" r="8"/>
+    </g>
+
+    <!-- Com o jogador (#245ca6 / #7d3c8e) + Ponta da varinha (#c97810) -->
+    <g transform="translate(464 744)"><circle r="17" fill="#245ca6" stroke="#f8f6ed" stroke-width="3"/><use href="#ic-player"/></g>
+    <g transform="translate(426 724)"><circle r="14" fill="#7d3c8e" stroke="#f8f6ed" stroke-width="2.4"/><use href="#ic-book" transform="scale(0.84)"/></g>
+    <g transform="translate(496 718)"><circle r="14" fill="#c97810" stroke="#f8f6ed" stroke-width="2.4"/><use href="#ic-wand" transform="scale(0.84)"/></g>
+
+    <!-- Ação e alvos (#c0392b / #c97810) -->
+    <g transform="translate(464 608)"><circle r="18" fill="#c0392b" stroke="#f8f6ed" stroke-width="3"/><use href="#ic-fire"/></g>
+    <g transform="translate(494 584)"><circle r="14" fill="#c97810" stroke="#f8f6ed" stroke-width="2.4"/><use href="#ic-impact" transform="scale(0.84)"/></g>
+    <g transform="translate(376 642)"><circle r="14" fill="#c0392b" stroke="#f8f6ed" stroke-width="2.4"/><use href="#ic-crate" transform="scale(0.82)"/></g>
+
+    <!-- ============ RÓTULOS GRANDES E LIMPOS NA PLANTA (ZERO CRUZAMENTO) ============ -->
+    <!-- Faixa Vento (estéreo global) -->
+    <g transform="translate(86 196)">
+      <rect width="388" height="58" rx="10" fill="#ffffff" fill-opacity="0.96" stroke="#1d7864" stroke-width="1.8"/>
+      <circle cx="30" cy="29" r="16" fill="#1d7864"/><use href="#ic-wind" transform="translate(30 29) scale(0.9)"/>
+      <text x="58" y="25" class="map-env">Vento · todo o pátio (estéreo)</text>
+      <text x="58" y="45" class="map-sub" style="font-size:13.5px">Camada contínua não espacial</text>
+    </g>
+
+    <!-- Rótulo 6 Lanternas (acima da Estufa, 100% livre) -->
+    <g transform="translate(86 362)">
+      <rect width="144" height="52" rx="8" fill="#ffffff" fill-opacity="0.96" stroke="#1d7864" stroke-width="1.5"/>
+      <text x="72" y="22" text-anchor="middle" class="map-env" style="font-size:14.5px">6 Lanternas</text>
+      <text x="72" y="41" text-anchor="middle" class="map-sub" style="font-size:12.5px">~3 m nas muralhas</text>
+    </g>
+
+    <!-- Chamada Ação e alvos (acima do boneco) -->
+    <g transform="translate(334 480)">
+      <rect width="260" height="58" rx="10" fill="#ffffff" fill-opacity="0.96" stroke="#c97810" stroke-width="1.8"/>
+      <text x="130" y="24" text-anchor="middle" class="map-title" style="fill:#a15d07">3 · Na magia e nos alvos</text>
+      <text x="130" y="45" text-anchor="middle" class="map-sub" style="font-size:13.5px">Disparo → voo → impacto, laço e fogo</text>
+    </g>
+    <line x1="464" y1="538" x2="464" y2="584" stroke="#c97810" stroke-width="1.6" stroke-dasharray="4 3"/>
+
+    <!-- Chamada Com o jogador (abaixo do jogador) -->
+    <g transform="translate(320 806)">
+      <rect width="288" height="58" rx="10" fill="#ffffff" fill-opacity="0.96" stroke="#245ca6" stroke-width="1.8"/>
+      <text x="144" y="24" text-anchor="middle" class="map-title" style="fill:#1c4a87">2 · Com você (0; 0)</text>
+      <text x="144" y="45" text-anchor="middle" class="map-sub" style="font-size:13.5px">Passos, varinha, grimório, menu e voz</text>
+    </g>
+    <line x1="464" y1="764" x2="464" y2="806" stroke="#245ca6" stroke-width="1.6" stroke-dasharray="4 3"/>
+
+    <!-- Indicador Frente (−Z) -->
+    <g transform="translate(948 224)">
+      <path d="M0-22 9 4 0-3-9 4Z" fill="#244238"/>
+      <path d="M0-3V22" stroke="#244238" stroke-width="2.4"/>
+      <text x="0" y="42" text-anchor="middle" class="map-title" style="font-size:14px">Frente</text>
+      <text x="0" y="59" text-anchor="middle" class="mono">−Z</text>
+    </g>
+
+    <!-- Escala gráfica (4 m = 136 px) -->
+    <g transform="translate(88 928)">
+      <rect x="0" y="0" width="34" height="8" fill="#244238"/>
+      <rect x="34" y="0" width="34" height="8" fill="#f8f6ed" stroke="#244238" stroke-width="1.4"/>
+      <rect x="68" y="0" width="34" height="8" fill="#244238"/>
+      <rect x="102" y="0" width="34" height="8" fill="#f8f6ed" stroke="#244238" stroke-width="1.4"/>
+      <text x="0" y="26" class="mono" style="font-size:13px">0</text>
+      <text x="68" y="26" text-anchor="middle" class="mono" style="font-size:13px">2</text>
+      <text x="136" y="26" text-anchor="middle" class="mono" style="font-size:13px">4 m</text>
+    </g>
+    <text x="976" y="954" text-anchor="end" class="mono" style="font-size:13.5px">Pátio 13,0 × 15,6 m · 3 alcances de exemplo</text>
+  </g>
+
+  <!-- ============ COLUNA DIREITA: 3 GRANDES BLOCOS LEGÍVEIS EM 3 SEGUNDOS ============ -->
+  <!-- Legenda compacta das 5 categorias -->
+  <g transform="translate(1032 172)">
+    <rect width="824" height="58" rx="10" fill="#ffffff" stroke="#b3bdb0" stroke-width="1.6"/>
+    <g transform="translate(26 29)">
+      <circle cx="8" cy="0" r="7" fill="#1d7864"/><text x="22" y="5" class="chip-txt" style="fill:#156352">AMBIENTE (4)</text>
+      <circle cx="172" cy="0" r="7" fill="#245ca6"/><text x="186" y="5" class="chip-txt" style="fill:#1c4a87">JOGADOR (2)</text>
+      <circle cx="332" cy="0" r="7" fill="#7d3c8e"/><text x="346" y="5" class="chip-txt" style="fill:#642d73">INTERFACE (3)</text>
+      <circle cx="508" cy="0" r="7" fill="#c97810"/><text x="522" y="5" class="chip-txt" style="fill:#9c5b08">FEITIÇO (4)</text>
+      <circle cx="658" cy="0" r="7" fill="#c0392b"/><text x="672" y="5" class="chip-txt" style="fill:#99291e">ALVO (3)</text>
+    </g>
+  </g>
+
+  <!-- BLOCO 1: AO REDOR DO PÁTIO (Ambiente 3D · 4 fontes) -->
+  <g transform="translate(1032 250)">
+    <rect width="824" height="224" rx="12" fill="#ffffff" stroke="#1d7864" stroke-width="1.8"/>
+    <rect width="9" height="224" rx="4.5" fill="#1d7864"/>
+    <text x="32" y="34" class="card-num" style="fill:#156352">CAMADA 01 · AMBIENTE 3D (4 FONTES)</text>
+    <text x="32" y="68" class="card-title">1. Ao redor do pátio</text>
+
+    <circle cx="40" cy="104" r="5" fill="#1d7864"/>
+    <text x="56" y="110" class="bullet-k">Vento (estéreo global):</text>
+    <text x="256" y="110" class="bullet-v">camada contínua e suave cobrindo todo o pátio.</text>
+
+    <circle cx="40" cy="140" r="5" fill="#1d7864"/>
+    <text x="56" y="146" class="bullet-k">Lanternas (~3 m · 6 pontos):</text>
+    <text x="304" y="146" class="bullet-v">crepitar contínuo nas muralhas laterais e cantos.</text>
+
+    <circle cx="40" cy="176" r="5" fill="#1d7864"/>
+    <text x="56" y="182" class="bullet-k">Estandartes (~6 m) e Pássaros (~10 m):</text>
+    <text x="394" y="182" class="bullet-v">tribuna contínua; cantos aleatórios (6–15 s)</text>
+    <text x="394" y="204" class="bullet-v">na sorveira e nos jardins do vale.</text>
+  </g>
+
+  <!-- BLOCO 2: COM VOCÊ (Jogador + Interface · 5 fontes) -->
+  <g transform="translate(1032 494)">
+    <rect width="824" height="206" rx="12" fill="#ffffff" stroke="#245ca6" stroke-width="1.8"/>
+    <rect width="9" height="206" rx="4.5" fill="#245ca6"/>
+    <text x="32" y="34" class="card-num" style="fill:#1c4a87">CAMADA 02 · JOGADOR E INTERFACE (5 FONTES)</text>
+    <text x="32" y="68" class="card-title">2. Com você — corpo, mãos e visor</text>
+
+    <circle cx="40" cy="102" r="5" fill="#245ca6"/>
+    <text x="56" y="108" class="bullet-k">Passos e voz (não espaciais):</text>
+    <text x="304" y="108" class="bullet-v">passos ao andar; sinal de voz ouvindo / confirmada no visor.</text>
+
+    <circle cx="40" cy="138" r="5" fill="#245ca6"/>
+    <text x="56" y="144" class="bullet-k">Ponta da varinha (HRTF):</text>
+    <text x="278" y="144" class="bullet-v">zumbido contínuo acompanhando o traçado no ar.</text>
+
+    <circle cx="40" cy="174" r="5" fill="#7d3c8e"/>
+    <text x="56" y="180" class="bullet-k">Grimório e menu (HRTF):</text>
+    <text x="276" y="180" class="bullet-v">folhear páginas na mão do livro e clique nos botões do painel.</text>
+  </g>
+
+  <!-- BLOCO 3: NA MAGIA E NOS ALVOS (Feitiço + Alvo · 7 fontes) -->
+  <g transform="translate(1032 720)">
+    <rect width="824" height="260" rx="12" fill="#ffffff" stroke="#c97810" stroke-width="1.8"/>
+    <rect width="9" height="260" rx="4.5" fill="#c97810"/>
+    <text x="32" y="34" class="card-num" style="fill:#9c5b08">CAMADA 03 · FEITIÇO E ALVO (7 FONTES · 0 A 4 m)</text>
+    <text x="32" y="68" class="card-title">3. Na magia e nos alvos</text>
+
+    <circle cx="40" cy="104" r="5" fill="#c97810"/>
+    <text x="56" y="110" class="bullet-k">Conjuração e voo (HRTF):</text>
+    <text x="278" y="110" class="bullet-v">um timbre por feitiço (+camada na voz) e projétil em voo.</text>
+
+    <circle cx="40" cy="142" r="5" fill="#c97810"/>
+    <text x="56" y="148" class="bullet-k">Impacto e laço (HRTF):</text>
+    <text x="256" y="148" class="bullet-v">Levioso (sino), Bombarda (explosão), Crucio (elétrico), Expelliarmus,</text>
+    <text x="256" y="170" class="bullet-v">Confringo (fogo), Diffindo (lâmina); laços Wingardium (sibilo) e Accio.</text>
+
+    <circle cx="40" cy="208" r="5" fill="#c0392b"/>
+    <text x="56" y="214" class="bullet-k">Reação do alvo (HRTF):</text>
+    <text x="258" y="214" class="bullet-v">palha, queda e recomposição do boneco; madeira, metal e quique</text>
+    <text x="258" y="236" class="bullet-v">dos objetos lançáveis; fogo contínuo enquanto queima.</text>
+  </g>
+
+  <!-- ============ RODAPÉ ============ -->
+  <path d="M64 1014H1856" stroke="#244238" stroke-width="2"/>
+  <text x="64" y="1048" class="foot">Planta derivada do campo de treino (A-Frame 1.8.0 · 1 u = 1 m) · 16 fontes sonoras sintetizadas via Web Audio API, sem arquivos externos</text>
+  <text x="1856" y="1048" text-anchor="end" class="foot">Áudio posicional HRTF (three.js) · 3 raios de referência em escala (3 m, 6 m, 10 m)</text>
+</svg>

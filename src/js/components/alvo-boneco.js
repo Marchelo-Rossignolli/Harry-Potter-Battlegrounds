@@ -1,30 +1,73 @@
 /**
  * Componente A-Frame: alvo-boneco
- * Controla as reações físicas cinemáticas e os efeitos visuais do boneco de palha (#training-dummy),
- * fiel aos 4 conceitos desenhados por Marcelo em src/assets/conceito-feitico/:
+ * Controla a vida, a barra de vida, as reações físicas cinemáticas e os efeitos visuais do boneco
+ * de palha (#training-dummy), a partir dos conceitos desenhados em src/assets/conceito-feitico/.
  *
- * 1. levioso (ascendio.tiff, roxo #8b3dff):
- *    - Aura e partículas pontilhadas roxas ao redor da base/alvo.
- *    - O boneco sobe suavemente na vertical até Y = +1.50 m, permanece suspenso (~1.8 s) com flutuação
- *      senoidal e retorna suavemente a Y = 0.
- * 2. bombarda (bombarda.tiff, #ff3b1f + #ffe066 + #66f2ff):
- *    - Explosão radial no ponto de impacto com anéis expansivos e raios em zigue-zague nas cores
- *      vermelho, amarelo e ciano, mais fragmentos de palha dispersos.
- *    - Forte recuo angular do torso na base com retorno elástico amortecido.
- * 3. crucio (crucio.tiff, verde #2be84a):
- *    - Durante o feixe (~2 s), o boneco sofre contrações/vibrações rápidas com pulsos e espinhos verdes.
- *    - Mantém a marca/malha esverdeada residual ao redor do alvo por mais ~2 s antes de limpar.
- * 4. expelliarmus (expelliarmus.tiff, vermelho #e6192e):
- *    - Anexa uma varinha de treino visual na mão do boneco.
- *    - Ao ser atingido, a varinha do boneco se desprende, gira em arco parabólico e cai no chão ao lado
- *      da base, retornando à mão do boneco após ~2.5 s para permitir repetição infinita.
+ * Vida: 250 pontos, com barra presa ao boneco. Ao zerar, o boneco cai e se recompõe em 3 s.
+ * O dano de cada feitiço depende da conjuração: simples (só o gesto) ou completa (gesto e voz).
+ * A tabela fica em `AFRAME.components['alvo-boneco'].dano(feitico, conjuracao)`, compartilhada
+ * com os objetos lançáveis. Sem `conjuracao` no evento, vale a simples.
+ *
+ * Reações:
+ * 1. levioso (#8b3dff): sobe até +1,50 m e fica suspenso por 2 s (simples) ou 4 s (completa).
+ * 2. bombarda (#ff3b1f + #ffe066 + #66f2ff): explosão radial com anéis, raios e palha; recuo forte.
+ * 3. crucio (#2be84a): contrações durante o feixe e marca verde enquanto dura o dano contínuo
+ *    (40 em 10 s na simples, 88 em 20 s na completa).
+ * 4. expelliarmus (#e6192e): a varinha de treino se desprende; a completa empurra mais o boneco.
+ * 5. confringo (#ff7b00 + #d90467): estouro de fogo no ponto de impacto; a queimadura fica com o
+ *    componente `queimando`, quando presente.
+ * 6. diffindo (#2563eb + #f0f7ff + #0f2466): rasgo na orientação do corte (`corte.angulo` em graus,
+ *    anti-horário visto pelo jogador), curto na simples e longo na completa.
+ * 7. accio (`accio-puxada` {conjuracao, destino}): vem até o destino diante do jogador a 6 m/s
+ *    (simples) ou 9 m/s (completa), flutua por 6 s, como os objetos, e volta à base.
+ *
+ * Eventos recebidos no boneco: `feitico-acerto`, `objeto-impacto` {objeto, dano, conjuracao},
+ * `accio-puxada` e `feitico-dano` {dano, feitico, conjuracao, origem}. Na cena: `feitico-conjuracao` com `momento: 'voz'` promove o último
+ * acerto simples do feitiço, aplicando a diferença de dano e o bônus da completa.
+ * Eventos emitidos no boneco: `boneco-reagiu`, `boneco-dano`, `boneco-derrubado`,
+ * `boneco-recomposto` e `boneco-reset`.
  */
 (function () {
+  const RAIO_BOMBARDA = 1.5;
+
+  // Valores finais por conjuração. `continuo` distribui `total` em pulsos a cada `intervalo` segundos.
+  const TABELA_DANO = {
+    expelliarmus: { simples: { imediato: 10 }, completa: { imediato: 20 } },
+    confringo: {
+      simples: { imediato: 13, continuo: { total: 3, duracao: 3, intervalo: 3 } },
+      completa: { imediato: 25, continuo: { total: 9, duracao: 9, intervalo: 3 } }
+    },
+    bombarda: { simples: { imediato: 18 }, completa: { imediato: 35, area: { raio: RAIO_BOMBARDA } } },
+    diffindo: { simples: { imediato: 23 }, completa: { imediato: 45 } },
+    crucio: {
+      simples: { continuo: { total: 40, duracao: 10, intervalo: 0.5 } },
+      completa: { continuo: { total: 88, duracao: 20, intervalo: 0.5 } }
+    },
+    levioso: { simples: { erguer: 2 }, completa: { erguer: 4 } }
+  };
+
+  const CORES_BARRA = { alta: '#34c97b', media: '#f0ad38', baixa: '#e63946' };
+
   function normalizeSpellKey(raw) {
     if (!raw) return 'levioso';
     const s = String(raw).trim().toLowerCase();
     if (s === 'ascendio') return 'levioso';
     return s;
+  }
+
+  function tipoConjuracao(conjuracao) {
+    return conjuracao === 'completa' ? 'completa' : 'simples';
+  }
+
+  /** Dano de um feitiço numa conjuração: valores finais, já com a diferença entre simples e completa. */
+  function danoFeitico(feitico, conjuracao) {
+    const linha = TABELA_DANO[normalizeSpellKey(feitico)]?.[tipoConjuracao(conjuracao)] || {};
+    return {
+      imediato: linha.imediato || 0,
+      continuo: linha.continuo ? { ...linha.continuo } : null,
+      area: linha.area ? { ...linha.area } : null,
+      erguer: linha.erguer || 0
+    };
   }
 
   function easeOutCubic(t) {
@@ -33,6 +76,10 @@
 
   function easeInOutQuad(t) {
     return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  function easeInQuad(t) {
+    return t * t;
   }
 
   function disposeObject3D(root) {
@@ -47,10 +94,25 @@
             if (m && !m.userData?.shared) m.dispose();
           });
         } else if (!node.material.userData?.shared) {
+          if (node.material.map && !node.material.map.userData?.shared) node.material.map.dispose();
           node.material.dispose();
         }
       }
     });
+  }
+
+  function toVector3(vecLike, fallback) {
+    if (vecLike && typeof vecLike.x === 'number') return new THREE.Vector3(vecLike.x, vecLike.y, vecLike.z);
+    return fallback.clone();
+  }
+
+  /** Lâmina em forma de lente, ao longo de X, para o rasgo do Diffindo. */
+  function criarGeometriaRasgo() {
+    const forma = new THREE.Shape();
+    forma.moveTo(-0.5, 0);
+    forma.quadraticCurveTo(0, 0.5, 0.5, 0);
+    forma.quadraticCurveTo(0, -0.5, -0.5, 0);
+    return new THREE.ShapeGeometry(forma, 12);
   }
 
   AFRAME.registerComponent('alvo-boneco', {
@@ -58,8 +120,20 @@
       dummySelector: { type: 'string', default: '#training-dummy' },
       levitateHeight: { type: 'number', default: 1.5 },
       levitateRiseTime: { type: 'number', default: 0.55 },
-      levitateHoldTime: { type: 'number', default: 1.8 },
-      levitateDropTime: { type: 'number', default: 0.5 }
+      levitateHoldTime: { type: 'number', default: 2 },
+      levitateDropTime: { type: 'number', default: 0.5 },
+      vidaMaxima: { type: 'number', default: 250 },
+      // Tempo entre zerar a vida e voltar de pé com a vida cheia.
+      tempoRecomposicao: { type: 'number', default: 3 },
+      // Prazo, a partir do acerto, em que a voz ainda promove um acerto simples.
+      janelaPromocao: { type: 'number', default: 2 },
+      alturaBarra: { type: 'number', default: 2.02 },
+      // Accio: altura do peito do boneco, que chega ao destino da puxada; velocidade e tempo no ar.
+      accioAlturaPeito: { type: 'number', default: 1.1 },
+      accioVelocidadeSimples: { type: 'number', default: 6 },
+      accioVelocidadeCompleta: { type: 'number', default: 9 },
+      accioFlutuarSimples: { type: 'number', default: 6 },
+      accioFlutuarCompleta: { type: 'number', default: 6 }
     },
 
     init() {
@@ -75,20 +149,33 @@
         this.baseRot.copy(this.dummyEl.object3D.rotation);
       }
 
+      this.vida = this.data.vidaMaxima;
+      this.relogio = 0;
+      // Acertos recentes por ID do disparo, para a promoção tardia da voz.
+      this.acertosPorDisparo = new Map();
+      this.danosContinuos = [];
+
       // Estados independentes e combináveis
       this.leviosoState = null;
-      this.bombardaState = null;
+      this.recuoState = null;
       this.crucioState = null;
       this.expelliarmusState = null;
+      this.empurraoState = null;
+      this.quedaState = null;
+      this.accioState = null;
       this.activeBursts = [];
+      this.rasgos = [];
 
-      // Geometrias compartilhadas para as explosões do Bombarda
+      // Geometrias compartilhadas
       this.sharedBurstGeos = {
         ring0: new THREE.RingGeometry(0.08, 0.15, 24),
         ring1: new THREE.RingGeometry(0.12, 0.20, 24),
         ring2: new THREE.RingGeometry(0.16, 0.25, 24),
         bolt: new THREE.ConeGeometry(0.032, 0.36, 4),
-        straw: new THREE.BoxGeometry(0.016, 0.14, 0.016)
+        straw: new THREE.BoxGeometry(0.016, 0.14, 0.016),
+        flame: new THREE.ConeGeometry(0.03, 0.16, 6),
+        flash: new THREE.SphereGeometry(0.5, 16, 12),
+        rasgo: criarGeometriaRasgo()
       };
       Object.values(this.sharedBurstGeos).forEach(g => {
         g.userData = { shared: true };
@@ -110,22 +197,33 @@
       this.setupDummyPropWand();
       this.setupLeviosoAura();
       this.setupCrucioResidualMark();
+      this.criarBarra();
 
       this.onSpellHit = this.onSpellHit.bind(this);
+      this.onObjetoImpacto = this.onObjetoImpacto.bind(this);
+      this.onFeiticoDano = this.onFeiticoDano.bind(this);
+      this.onConjuracao = this.onConjuracao.bind(this);
+      this.onAccioPuxada = this.onAccioPuxada.bind(this);
       this.el.addEventListener('feitico-acerto', this.onSpellHit);
+      this.el.addEventListener('accio-puxada', this.onAccioPuxada);
+      this.el.addEventListener('objeto-impacto', this.onObjetoImpacto);
+      this.el.addEventListener('feitico-dano', this.onFeiticoDano);
+      this.sceneEl.addEventListener('feitico-conjuracao', this.onConjuracao);
     },
 
     remove() {
       this.el.removeEventListener('feitico-acerto', this.onSpellHit);
+      this.el.removeEventListener('objeto-impacto', this.onObjetoImpacto);
+      this.el.removeEventListener('feitico-dano', this.onFeiticoDano);
+      this.el.removeEventListener('accio-puxada', this.onAccioPuxada);
+      this.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
       this.resetDummyImmediate();
-      if (this.worldFxGroup) {
-        if (this.worldFxGroup.parent) this.worldFxGroup.parent.remove(this.worldFxGroup);
-        disposeObject3D(this.worldFxGroup);
+      for (const grupo of [this.worldFxGroup, this.attachedFxGroup, this.barra?.grupo]) {
+        if (!grupo) continue;
+        if (grupo.parent) grupo.parent.remove(grupo);
+        disposeObject3D(grupo);
       }
-      if (this.attachedFxGroup) {
-        if (this.attachedFxGroup.parent) this.attachedFxGroup.parent.remove(this.attachedFxGroup);
-        disposeObject3D(this.attachedFxGroup);
-      }
+      if (this.barra) this.barra.textura.dispose();
       if (this.sharedBurstGeos) {
         Object.values(this.sharedBurstGeos).forEach(g => g.dispose());
       }
@@ -181,6 +279,7 @@
 
     /**
      * Cria a nuvem/aura pontilhada roxa ao redor da base do boneco (conforme desenho em ascendio.tiff / Levioso).
+     * A segunda espiral (#d6b3ff) aparece só na conjuração completa.
      */
     setupLeviosoAura() {
       this.leviosoAuraGroup = new THREE.Group();
@@ -219,6 +318,24 @@
         });
       }
 
+      // Espiral dupla da completa: pontos #8b3dff e #d6b3ff girando ao redor do corpo
+      this.leviosoEspiral = [];
+      this.leviosoEspiralGroup = new THREE.Group();
+      this.leviosoEspiralGroup.visible = false;
+      for (let i = 0; i < 32; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? '#8b3dff' : '#d6b3ff',
+          transparent: true,
+          opacity: 0.9
+        });
+        const mesh = new THREE.Mesh(dotGeo, mat);
+        mesh.name = 'spell-ignore-raycast';
+        mesh.scale.setScalar(0.8);
+        this.leviosoEspiralGroup.add(mesh);
+        this.leviosoEspiral.push({ mesh, mat, fase: (i % 2) * Math.PI, altura: (Math.floor(i / 2) / 15) * 1.7 });
+      }
+      this.leviosoAuraGroup.add(this.leviosoEspiralGroup);
+
       // Anel roxo brilhante sob a base suspensa
       const ringGeo = new THREE.RingGeometry(0.28, 0.48, 28);
       ringGeo.rotateX(-Math.PI / 2);
@@ -239,6 +356,7 @@
 
     /**
      * Cria a malha/marca verde e os espinhos de agonia ao redor do torso do boneco (conforme crucio.tiff).
+     * Na simples aparece metade dos espinhos; na completa, todos.
      */
     setupCrucioResidualMark() {
       this.crucioAuraGroup = new THREE.Group();
@@ -277,90 +395,453 @@
         sMesh.position.set(Math.cos(angle) * 0.42, yOff, Math.sin(angle) * 0.32);
         sMesh.rotation.z = angle - Math.PI / 2;
         this.crucioAuraGroup.add(sMesh);
-        this.crucioSpikes.push({ mesh: sMesh, mat: sMat, baseAngle: angle, phase: i * 0.7 });
+        this.crucioSpikes.push({ mesh: sMesh, mat: sMat, baseAngle: angle, phase: i * 0.7, completa: i % 2 === 1 });
       }
 
       this.attachedFxGroup.add(this.crucioAuraGroup);
     },
 
-    onSpellHit(event) {
-      const detail = event?.detail || {};
-      const key = normalizeSpellKey(detail.feitico);
-      const p = detail.ponto
-        ? new THREE.Vector3(detail.ponto.x, detail.ponto.y, detail.ponto.z)
-        : new THREE.Vector3(this.basePos.x, this.basePos.y + 1.2, this.basePos.z);
-      const d = detail.direcao
-        ? new THREE.Vector3(detail.direcao.x, detail.direcao.y, detail.direcao.z)
-        : new THREE.Vector3(0, 0, -1);
+    // ---------------------------------------------------------------- Barra de vida
 
-      this.aplicarFeitico(key, p, d, detail.cor);
+    /**
+     * Barra presa ao boneco, voltada para o jogador só pelo eixo Y. Placa 0,80 × 0,115 m com filete
+     * de latão, trilha 0,74 × 0,056 m com divisórias a cada 50 pontos, barra fantasma e contador.
+     */
+    criarBarra() {
+      const grupo = new THREE.Group();
+      grupo.name = 'barra-vida-boneco';
+      let ordem = 10;
+      const plano = (largura, altura, cor, opacidade, z, ancoraEsquerda = false) => {
+        const geo = new THREE.PlaneGeometry(largura, altura);
+        if (ancoraEsquerda) geo.translate(largura / 2, 0, 0);
+        const mat = new THREE.MeshBasicMaterial({
+          color: cor, transparent: true, opacity: opacidade, depthWrite: false, fog: false, toneMapped: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = 'spell-ignore-raycast';
+        mesh.position.z = z;
+        mesh.renderOrder = ordem++;
+        grupo.add(mesh);
+        return mesh;
+      };
+
+      const LARGURA = 0.74;
+      plano(0.812, 0.127, '#d3ac69', 1, 0);
+      plano(0.80, 0.115, '#1a302f', 0.92, 0.001);
+      plano(LARGURA, 0.056, '#0d1a19', 1, 0.002);
+      const fantasma = plano(LARGURA, 0.056, '#fff1ac', 0.9, 0.003, true);
+      const preenchimento = plano(LARGURA, 0.056, CORES_BARRA.alta, 1, 0.004, true);
+      fantasma.position.x = preenchimento.position.x = -LARGURA / 2;
+      for (let k = 1; k < 5; k++) {
+        const divisoria = plano(0.004, 0.056, '#1a302f', 0.85, 0.005);
+        divisoria.position.x = -LARGURA / 2 + (LARGURA * k) / 5;
+      }
+
+      // Contador "250 / 250" desenhado num canvas, sem acentos.
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 48;
+      const textura = new THREE.CanvasTexture(canvas);
+      textura.colorSpace = THREE.SRGBColorSpace;
+      const texto = plano(0.26, 0.26 * 48 / 256, '#ffffff', 1, 0.006);
+      texto.material.map = textura;
+
+      this.sceneEl.object3D.add(grupo);
+      this.barra = {
+        grupo, preenchimento, fantasma, texto, canvas, textura,
+        fantasmaDe: this.data.vidaMaxima, fantasmaTempo: 1, valorMostrado: null,
+        piscar: 0, oculta: false
+      };
+      this._camPos = new THREE.Vector3();
+      this._bonecoPos = new THREE.Vector3();
+      this.desenharContador();
     },
 
-    aplicarFeitico(feitico, pontoImpacto, direcao, cor) {
-      const key = normalizeSpellKey(feitico);
+    desenharContador() {
+      const b = this.barra;
+      const valor = Math.ceil(this.vida);
+      if (b.valorMostrado === valor) return;
+      b.valorMostrado = valor;
+      const ctx = b.canvas.getContext('2d');
+      ctx.clearRect(0, 0, b.canvas.width, b.canvas.height);
+      ctx.font = 'bold 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(13, 26, 25, 0.85)';
+      const rotulo = `${valor} / ${this.data.vidaMaxima}`;
+      ctx.strokeText(rotulo, 128, 26);
+      ctx.fillStyle = '#f8f4e6';
+      ctx.fillText(rotulo, 128, 26);
+      b.textura.needsUpdate = true;
+    },
 
-      const hitPoint = pontoImpacto instanceof THREE.Vector3
-        ? pontoImpacto.clone()
-        : new THREE.Vector3(
-            pontoImpacto?.x ?? this.basePos.x,
-            pontoImpacto?.y ?? (this.basePos.y + 1.2),
-            pontoImpacto?.z ?? this.basePos.z
-          );
+    atualizarBarra(dt) {
+      const b = this.barra;
+      const dummyObj = this.dummyEl.object3D;
+      dummyObj.getWorldPosition(this._bonecoPos);
+      b.grupo.position.set(this._bonecoPos.x, this._bonecoPos.y + this.data.alturaBarra, this._bonecoPos.z);
+      const camera = this.sceneEl.camera;
+      if (camera) {
+        camera.getWorldPosition(this._camPos);
+        b.grupo.rotation.set(0, Math.atan2(this._camPos.x - b.grupo.position.x, this._camPos.z - b.grupo.position.z), 0);
+      }
+
+      const max = this.data.vidaMaxima;
+      const fracao = Math.max(0, this.vida) / max;
+      b.fantasmaTempo = Math.min(1, b.fantasmaTempo + dt / 0.35);
+      const fantasma = THREE.MathUtils.lerp(b.fantasmaDe, this.vida, b.fantasmaTempo);
+      b.preenchimento.scale.x = Math.max(1e-4, fracao);
+      b.fantasma.scale.x = Math.max(1e-4, Math.max(fantasma, this.vida) / max);
+      b.preenchimento.material.color.set(fracao > 0.5 ? CORES_BARRA.alta : fracao > 0.25 ? CORES_BARRA.media : CORES_BARRA.baixa);
+
+      // Ao zerar: pisca em vermelho e some até a recomposição.
+      if (b.piscar > 0) {
+        b.piscar = Math.max(0, b.piscar - dt);
+        b.preenchimento.scale.x = 1;
+        b.preenchimento.material.color.set(CORES_BARRA.baixa);
+        b.grupo.visible = Math.floor(b.piscar / 0.075) % 2 === 0;
+        if (b.piscar === 0) b.oculta = true;
+      } else {
+        b.grupo.visible = !b.oculta;
+      }
+      this.desenharContador();
+    },
+
+    // ---------------------------------------------------------------- Vida e dano
+
+    /** Aplica dano à vida. Durante a queda o boneco não recebe dano. Devolve o dano aplicado. */
+    aplicarDano(valor, origem = {}) {
+      if (!(valor > 0) || this.quedaState) return 0;
+      const antes = this.vida;
+      this.vida = Math.max(0, this.vida - valor);
+      const aplicado = antes - this.vida;
+      // A barra fantasma recua a partir do valor que estava na tela.
+      const b = this.barra;
+      b.fantasmaDe = Math.max(THREE.MathUtils.lerp(b.fantasmaDe, antes, b.fantasmaTempo), this.vida);
+      b.fantasmaTempo = 0;
+      this.el.emit('boneco-dano', {
+        ...origem, dano: aplicado, vida: this.vida, vidaMaxima: this.data.vidaMaxima
+      }, true);
+      if (this.vida <= 0) this.derrubar();
+      return aplicado;
+    },
+
+    /** Vida zerada: o boneco cai para trás, fica no chão e se levanta com a vida cheia. */
+    derrubar() {
+      const liftY = this.dummyEl ? this.dummyEl.object3D.position.y - this.basePos.y : 0;
+      this.leviosoState = null;
+      this.crucioState = null;
+      this.recuoState = null;
+      this.empurraoState = null;
+      this.danosContinuos = [];
+      this.leviosoAuraGroup.visible = false;
+      this.crucioAuraGroup.visible = false;
+      this.dummyEl.components?.queimando?.apagar?.();
+      // Puxado pelo Accio, cai onde está e só volta à base depois de se levantar.
+      if (this.accioState) this.accioState.fase = 'caido';
+      this.quedaState = {
+        elapsed: 0,
+        startY: Math.max(0, liftY),
+        roll: (Math.random() - 0.5) * 0.3,
+        total: this.data.tempoRecomposicao
+      };
+      this.barra.piscar = 0.45;
+      this.el.emit('boneco-derrubado', { vidaMaxima: this.data.vidaMaxima }, true);
+    },
+
+    recompor() {
+      this.quedaState = null;
+      if (this.accioState) this.iniciarVoltaAccio(false);
+      this.vida = this.data.vidaMaxima;
+      this.barra.oculta = false;
+      this.barra.piscar = 0;
+      this.barra.fantasmaDe = this.vida;
+      this.barra.fantasmaTempo = 1;
+      this.el.emit('boneco-recomposto', { vida: this.vida }, true);
+      this.el.emit('boneco-reset', { feitico: 'queda' }, true);
+    },
+
+    /** Inicia ou atualiza o dano contínuo de um feitiço (Crucio; Confringo sem o componente `queimando`). */
+    iniciarContinuo(feitico, conjuracao, continuo) {
+      this.danosContinuos = this.danosContinuos.filter(d => d.feitico !== feitico);
+      this.danosContinuos.push({
+        feitico, conjuracao, ...continuo, elapsed: 0, aplicado: 0, pulso: 1
+      });
+    },
+
+    /** Promove um dano contínuo em andamento: o restante do novo total segue nos pulsos seguintes. */
+    promoverContinuo(feitico, continuo) {
+      const atual = this.danosContinuos.find(d => d.feitico === feitico);
+      if (!atual) return false;
+      Object.assign(atual, continuo, { conjuracao: 'completa' });
+      return true;
+    },
+
+    atualizarContinuos(dt) {
+      for (let i = this.danosContinuos.length - 1; i >= 0; i--) {
+        const d = this.danosContinuos[i];
+        d.elapsed += dt;
+        while (d.pulso * d.intervalo <= d.elapsed + 1e-6 && d.pulso * d.intervalo <= d.duracao + 1e-6) {
+          const alvo = d.total * Math.min(1, (d.pulso * d.intervalo) / d.duracao);
+          const parcela = alvo - d.aplicado;
+          d.aplicado = alvo;
+          d.pulso++;
+          if (d.feitico === 'crucio') this.pulsoCrucio = 1;
+          this.aplicarDano(parcela, { feitico: d.feitico, conjuracao: d.conjuracao, continuo: true });
+          if (this.quedaState) return;
+        }
+        if (d.elapsed >= d.duracao) this.danosContinuos.splice(i, 1);
+      }
+    },
+
+    // ---------------------------------------------------------------- Eventos
+
+    onSpellHit(event) {
+      const detail = event?.detail || {};
+      if (this.quedaState) return;
+      const key = normalizeSpellKey(detail.feitico);
+      const p = toVector3(detail.ponto, new THREE.Vector3(this.basePos.x, this.basePos.y + 1.2, this.basePos.z));
+      const d = toVector3(detail.direcao, new THREE.Vector3(0, 0, -1));
+      this.reagir(key, p, d, tipoConjuracao(detail.conjuracao), {
+        cor: detail.cor, area: !!detail.area, corte: detail.corte, promocao: !!detail.promocao,
+        disparo: detail.disparo ?? null
+      });
+    },
+
+    /** Objeto arremessado pelo jogador: o dano já vem calculado. */
+    onObjetoImpacto(event) {
+      const detail = event?.detail || {};
+      if (this.quedaState) return;
+      const direcao = toVector3(detail.direcao, new THREE.Vector3(0, 0, -1));
+      const ponto = toVector3(detail.ponto, new THREE.Vector3(this.basePos.x, this.basePos.y + 1.1, this.basePos.z));
+      const conjuracao = tipoConjuracao(detail.conjuracao ?? detail.tipoConjuracao);
+      const dano = Number(detail.dano) || 0;
+      this.iniciarRecuo(-0.16 - Math.min(0.3, dano / 300), 0.9, null);
+      this.iniciarEmpurrao(direcao, Math.min(0.3, 0.06 + dano / 400), 0.9);
+      this.estourarPalha(ponto, 10);
+      const aplicado = this.aplicarDano(dano, { objeto: detail.objeto || null, conjuracao });
+      this.el.emit('boneco-reagiu', {
+        objeto: detail.objeto || null, conjuracao, dano: aplicado, vida: this.vida,
+        ponto: { x: ponto.x, y: ponto.y, z: ponto.z }
+      }, true);
+    },
+
+    /** Dano contínuo emitido no boneco, por exemplo a queimadura do componente `queimando`. */
+    onFeiticoDano(event) {
+      const detail = event?.detail || {};
+      this.aplicarDano(Number(detail.dano) || 0, {
+        feitico: detail.feitico || null, conjuracao: tipoConjuracao(detail.conjuracao),
+        origem: detail.origem || 'continuo', continuo: true
+      });
+    },
+
+    /**
+     * Voz confirmada depois do disparo. Se o efeito ainda estiver em voo, a promoção vale para ele
+     * e o acerto já chega completo; se já acertou como simples, aplica a diferença uma única vez.
+     */
+    onConjuracao(event) {
+      const detail = event?.detail || {};
+      if (detail.momento !== 'voz' || detail.tipo !== 'completa' || this.quedaState) return;
+      const key = normalizeSpellKey(detail.feitico);
+      const efeitos = this.sceneEl.components['efeitos-feiticos'];
+      // Só o acerto do disparo promovido. Se esse disparo errou ou ainda está em voo, nenhum outro
+      // acerto do mesmo feitiço é promovido; sem ID, nada é promovido.
+      const disparo = detail.disparo ?? efeitos?.disparoPromovido?.(key, detail) ?? null;
+      if (disparo == null) return;
+      const registro = this.acertosPorDisparo.get(disparo);
+      if (!registro || registro.feitico !== key || registro.conjuracao !== 'simples' || registro.promovido) return;
+      if (this.relogio - registro.tempo > this.data.janelaPromocao) return;
+      registro.promovido = true;
+      this.reagir(key, registro.ponto, registro.direcao, 'completa', {
+        promocao: true, cor: registro.cor, corte: registro.corte
+      });
+    },
+
+    /**
+     * Aplica o dano e a reação de um feitiço. Com `promocao`, aplica só a diferença entre a
+     * simples já recebida e a completa, mais o bônus visual da completa.
+     */
+    reagir(key, ponto, direcao, conjuracao, opcoes = {}) {
+      const dano = danoFeitico(key, conjuracao);
+      const base = opcoes.promocao ? danoFeitico(key, 'simples') : null;
+      const completa = conjuracao === 'completa';
+      const hitPoint = ponto.clone();
 
       if (key === 'levioso') {
-        this.triggerLevioso();
+        this.triggerLevioso(dano.erguer || this.data.levitateHoldTime, completa, opcoes.promocao);
       } else if (key === 'bombarda') {
-        this.triggerBombarda(hitPoint);
+        this.triggerBombarda(hitPoint, completa);
       } else if (key === 'crucio') {
-        this.triggerCrucio();
+        this.triggerCrucio(completa, opcoes.promocao);
       } else if (key === 'expelliarmus') {
-        this.triggerExpelliarmus();
+        this.triggerExpelliarmus(direcao, completa, opcoes.promocao);
+      } else if (key === 'confringo') {
+        this.triggerConfringo(hitPoint, direcao, completa);
+      } else if (key === 'diffindo') {
+        this.triggerDiffindo(hitPoint, direcao, completa, opcoes.corte);
+      }
+
+      // Dano contínuo: o Crucio fica no boneco; a queimadura do Confringo fica com o componente
+      // `queimando` quando ele está carregado.
+      const queimandoNoAlvo = key === 'confringo' && AFRAME.components.queimando;
+      if (dano.continuo && !queimandoNoAlvo) {
+        if (!(opcoes.promocao && this.promoverContinuo(key, dano.continuo))) {
+          this.iniciarContinuo(key, conjuracao, dano.continuo);
+        }
+      }
+      if (this.crucioState && key === 'crucio') {
+        this.crucioState.residualDuration = Math.max(0, (dano.continuo?.duracao || 2) - this.crucioState.activeDuration);
+      }
+
+      const imediato = Math.max(0, dano.imediato - (base ? base.imediato : 0));
+      const aplicado = this.aplicarDano(imediato, { feitico: key, conjuracao, area: !!opcoes.area, promocao: !!opcoes.promocao });
+
+      if (!opcoes.promocao && opcoes.disparo != null) {
+        for (const [id, r] of this.acertosPorDisparo) {
+          if (this.relogio - r.tempo > this.data.janelaPromocao) this.acertosPorDisparo.delete(id);
+        }
+        // A área da Bombarda no boneco não substitui o acerto direto do mesmo disparo.
+        if (!(opcoes.area && this.acertosPorDisparo.has(opcoes.disparo))) this.acertosPorDisparo.set(opcoes.disparo, {
+          feitico: key,
+          conjuracao, tempo: this.relogio, ponto: hitPoint.clone(), direcao: direcao.clone(),
+          cor: opcoes.cor || null, corte: opcoes.corte || null, promovido: false
+        });
       }
 
       this.el.emit('boneco-reagiu', {
         feitico: key,
-        cor: cor || null,
-        ponto: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z }
+        cor: opcoes.cor || null,
+        ponto: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z },
+        conjuracao,
+        dano: aplicado,
+        vida: this.vida,
+        area: !!opcoes.area,
+        promocao: !!opcoes.promocao
       }, true);
     },
 
+    /** Compatibilidade com chamadas diretas: reação simples, sem dados extras. */
+    aplicarFeitico(feitico, pontoImpacto, direcao, cor) {
+      const ponto = pontoImpacto instanceof THREE.Vector3
+        ? pontoImpacto
+        : toVector3(pontoImpacto, new THREE.Vector3(this.basePos.x, this.basePos.y + 1.2, this.basePos.z));
+      const dir = direcao instanceof THREE.Vector3 ? direcao : toVector3(direcao, new THREE.Vector3(0, 0, -1));
+      this.reagir(normalizeSpellKey(feitico), ponto, dir, 'simples', { cor });
+    },
+
+    // ---------------------------------------------------------------- Reações
+
     /**
-     * 1. LEVIOSO: Sobe até Y = +1.50 m, flutua por ~1.8 s com aura roxa e desce suavemente a Y = 0.
+     * LEVIOSO: sobe até +1,50 m, flutua por `segundos` com aura roxa e desce suavemente.
+     * Na promoção, estende o tempo no ar em vez de recomeçar a subida.
      */
-    triggerLevioso() {
+    triggerLevioso(segundos, completa, promocao) {
+      const st = this.leviosoState;
+      if (promocao && st && st.elapsed <= st.riseTime + st.holdTime) {
+        st.holdTime += Math.max(0, segundos - st.segundos);
+        st.segundos = segundos;
+        st.completa = true;
+        this.leviosoEspiralGroup.visible = true;
+        return;
+      }
       const currentY = this.dummyEl ? this.dummyEl.object3D.position.y - this.basePos.y : 0;
       this.leviosoState = {
         elapsed: 0,
         startY: Math.max(0, currentY),
         targetY: this.data.levitateHeight,
         riseTime: this.data.levitateRiseTime,
-        holdTime: this.data.levitateHoldTime,
-        dropTime: this.data.levitateDropTime
+        holdTime: segundos,
+        segundos,
+        dropTime: this.data.levitateDropTime,
+        completa
       };
       this.leviosoAuraGroup.visible = true;
+      this.leviosoEspiralGroup.visible = completa;
     },
 
     /**
-     * 2. BOMBARDA: Explosão multicolorida (vermelho #ff3b1f, amarelo #ffe066, ciano #66f2ff),
-     * palha espalhada e recuo angular forte do torso na base.
+     * ACCIO: `accio-puxada` {conjuracao, destino}. O peito do boneco vai até o destino (1,6 a 2,0 m
+     * diante da cabeça do jogador, na altura do peito, calculado por `laco-feiticos`), flutua para permitir combo e depois volta à base.
      */
-    triggerBombarda(worldHitPoint) {
-      this.bombardaState = {
+    onAccioPuxada(event) {
+      const detail = event.detail || {};
+      if (event.target !== this.el || this.quedaState || !detail.destino) return;
+      const completa = detail.conjuracao === 'completa';
+      const destino = toVector3(detail.destino, this.basePos);
+      const alvo = new THREE.Vector3(
+        destino.x - this.basePos.x,
+        Math.max(0, destino.y - this.basePos.y - this.data.accioAlturaPeito),
+        destino.z - this.basePos.z
+      );
+      const atual = this.dummyEl.object3D.position.clone().sub(this.basePos);
+      atual.y = Math.max(0, atual.y);
+      this.accioState = {
+        fase: 'vindo',
         elapsed: 0,
-        duration: 1.35,
-        maxPitch: -0.46, // Recuo forte para trás (~26 graus)
-        maxRoll: (Math.random() - 0.5) * 0.18
+        completa,
+        atual,
+        alvo,
+        velocidade: completa ? this.data.accioVelocidadeCompleta : this.data.accioVelocidadeSimples,
+        flutuar: completa ? this.data.accioFlutuarCompleta : this.data.accioFlutuarSimples
       };
+      this.el.emit('boneco-reagiu', { feitico: 'accio', conjuracao: completa ? 'completa' : 'simples' }, true);
+    },
 
-      // Ponto real de contato no espaço do grupo de efeitos; os limites acompanham a levitação.
+    /** Volta à base a ~2,5 m/s; depois da queda, já parte do chão. */
+    iniciarVoltaAccio(doAr) {
+      const st = this.accioState;
+      if (!st) return;
+      const origem = st.atual.clone();
+      if (!doAr) origem.y = 0;
+      st.fase = 'voltando';
+      st.elapsed = 0;
+      st.origem = origem;
+      st.duracao = THREE.MathUtils.clamp(origem.length() / 2.5, 0.8, 2.5);
+    },
+
+    iniciarRecuo(maxPitch, duration, feitico) {
+      // Um recuo mais forte em andamento não é substituído por um mais fraco.
+      if (this.recuoState && this.recuoState.maxPitch < maxPitch && this.recuoState.elapsed < this.recuoState.duration * 0.5) return;
+      this.recuoState = {
+        elapsed: 0,
+        duration,
+        maxPitch,
+        maxRoll: (Math.random() - 0.5) * 0.18,
+        feitico
+      };
+    },
+
+    /** Deslocamento horizontal no sentido do golpe, com retorno à base. */
+    iniciarEmpurrao(direcao, distancia, duracao) {
+      const horizontal = new THREE.Vector3(direcao.x, 0, direcao.z);
+      if (horizontal.lengthSq() < 1e-6) horizontal.set(0, 0, -1);
+      horizontal.normalize();
+      const atual = this.empurraoState;
+      if (atual && atual.distancia > distancia && atual.elapsed < atual.duracao * 0.4) return;
+      this.empurraoState = { elapsed: 0, distancia, duracao, direcao: horizontal };
+    },
+
+    /** Ponto de impacto no espaço do grupo de efeitos, limitado ao corpo do boneco. */
+    impactoLocal(worldHitPoint) {
       this.worldFxGroup.updateWorldMatrix(true, false);
       const localImpact = this.worldFxGroup.worldToLocal(worldHitPoint.clone());
       const lift = this.dummyEl ? this.dummyEl.object3D.position.y - this.basePos.y : 0;
       localImpact.y = THREE.MathUtils.clamp(localImpact.y, 0.5 + lift, 1.65 + lift);
       localImpact.z = THREE.MathUtils.clamp(localImpact.z, -0.35, 0.45);
+      return localImpact;
+    },
+
+    /**
+     * BOMBARDA: Explosão multicolorida (vermelho #ff3b1f, amarelo #ffe066, ciano #66f2ff),
+     * palha espalhada e recuo angular forte do torso na base. A completa amplia a explosão.
+     */
+    triggerBombarda(worldHitPoint, completa) {
+      this.iniciarRecuo(completa ? -0.58 : -0.46, completa ? 1.6 : 1.35, 'bombarda');
 
       const explosionGroup = new THREE.Group();
-      explosionGroup.position.copy(localImpact);
+      explosionGroup.position.copy(this.impactoLocal(worldHitPoint));
+      if (completa) explosionGroup.scale.setScalar(1.45);
 
       const ringColors = ['#ff3b1f', '#ffe066', '#66f2ff'];
       const ringGeos = [this.sharedBurstGeos.ring0, this.sharedBurstGeos.ring1, this.sharedBurstGeos.ring2];
@@ -402,8 +883,21 @@
         bolts.push({ mesh: bMesh, mat: bMat, vel });
       }
 
+      const straws = this.criarPalha(explosionGroup, 24);
+      this.worldFxGroup.add(explosionGroup);
+      this.activeBursts.push({
+        group: explosionGroup,
+        rings,
+        bolts,
+        straws,
+        elapsed: 0,
+        duration: 0.95
+      });
+    },
+
+    criarPalha(grupo, quantidade) {
       const straws = [];
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < quantidade; i++) {
         const sMat = new THREE.MeshBasicMaterial({
           color: i % 2 === 0 ? '#e6c26e' : '#c99e46',
           transparent: true,
@@ -423,38 +917,49 @@
           (Math.random() - 0.5) * 10,
           (Math.random() - 0.5) * 10
         );
-        explosionGroup.add(sMesh);
+        grupo.add(sMesh);
         straws.push({ mesh: sMesh, mat: sMat, vel, rotVel });
       }
+      return straws;
+    },
 
-      this.worldFxGroup.add(explosionGroup);
-      this.activeBursts.push({
-        group: explosionGroup,
-        rings,
-        bolts,
-        straws,
-        elapsed: 0,
-        duration: 0.95
-      });
+    /** Palha solta no ponto do golpe, sem anéis nem raios. */
+    estourarPalha(worldHitPoint, quantidade) {
+      const grupo = new THREE.Group();
+      grupo.position.copy(this.impactoLocal(worldHitPoint));
+      const straws = this.criarPalha(grupo, quantidade);
+      this.worldFxGroup.add(grupo);
+      this.activeBursts.push({ group: grupo, rings: [], bolts: [], straws, elapsed: 0, duration: 0.8 });
     },
 
     /**
-     * 3. CRUCIO: ~2 s de agonia/contração com pulsos e espinhos verdes + ~2 s de marca esverdeada residual.
+     * CRUCIO: contrações enquanto o feixe dura (~2 s) e marca verde até o fim do dano contínuo.
+     * Na promoção, o estado em andamento passa a completo e a marca dura até o novo fim.
      */
-    triggerCrucio() {
+    triggerCrucio(completa, promocao) {
+      if (promocao && this.crucioState) {
+        this.crucioState.completa = true;
+        return;
+      }
       this.crucioState = {
         elapsed: 0,
         activeDuration: 2.0,
-        residualDuration: 2.0
+        residualDuration: 2.0,
+        completa
       };
       this.crucioAuraGroup.visible = true;
     },
 
     /**
-     * 4. EXPELLIARMUS: A varinha de treino se desprende da mão do boneco, gira em arco parabólico,
-     * quica ao lado da base e retorna à mão do boneco após ~2.5 s.
+     * EXPELLIARMUS: A varinha de treino se desprende da mão do boneco, gira em arco parabólico,
+     * quica ao lado da base e retorna à mão após ~2.5 s. A completa empurra o boneco para trás.
      */
-    triggerExpelliarmus() {
+    triggerExpelliarmus(direcao, completa, promocao) {
+      this.iniciarEmpurrao(direcao, completa ? 0.42 : 0.12, completa ? 1.3 : 0.8);
+      if (promocao) {
+        this.iniciarRecuo(-0.3, 0.8, null);
+        return;
+      }
       const currentLiftY = this.dummyEl ? (this.dummyEl.object3D.position.y - this.basePos.y) : 0;
       const startPos = this.propWandRestPos.clone();
       startPos.y += currentLiftY;
@@ -472,27 +977,134 @@
         groundHoldTime: 1.55,
         totalDuration: 2.5,
         startPos,
-        vel: new THREE.Vector3(1.15, 2.35, 0.45),
+        vel: new THREE.Vector3(completa ? 1.6 : 1.15, completa ? 2.9 : 2.35, 0.45),
         gravity: -7.8,
         spin: new THREE.Vector3(11.5, 6.0, -14.0),
         landed: false
       };
+      this.iniciarRecuo(completa ? -0.3 : -0.18, completa ? 0.85 : 0.65, null);
+    },
 
-      if (!this.bombardaState) {
-        this.bombardaState = {
-          elapsed: 0,
-          duration: 0.65,
-          maxPitch: -0.18,
-          maxRoll: 0.12
-        };
+    /**
+     * CONFRINGO: estouro de fogo no ponto de impacto (laranja #ff7b00, magenta #d90467 e núcleo
+     * #fff6cc) com línguas de chama que sobem. A queimadura que fica no alvo é do componente
+     * `queimando`.
+     */
+    triggerConfringo(worldHitPoint, direcao, completa) {
+      this.iniciarRecuo(completa ? -0.36 : -0.24, completa ? 1.1 : 0.85, 'confringo');
+      const grupo = new THREE.Group();
+      grupo.position.copy(this.impactoLocal(worldHitPoint));
+      const escala = completa ? 1.35 : 0.85;
+
+      const flashMat = new THREE.MeshBasicMaterial({ color: '#ff7b00', transparent: true, opacity: 0.85, depthWrite: false });
+      const flash = new THREE.Mesh(this.sharedBurstGeos.flash, flashMat);
+      flash.name = 'spell-ignore-raycast';
+      flash.scale.setScalar(0.05);
+      grupo.add(flash);
+      const nucleoMat = new THREE.MeshBasicMaterial({ color: '#fff6cc', transparent: true, opacity: 0.95, depthWrite: false });
+      const nucleo = new THREE.Mesh(this.sharedBurstGeos.flash, nucleoMat);
+      nucleo.name = 'spell-ignore-raycast';
+      nucleo.scale.setScalar(0.03);
+      grupo.add(nucleo);
+
+      const chamas = [];
+      const paleta = ['#ff7b00', '#d90467', '#ffb347', '#fff6cc'];
+      const quantidade = completa ? 26 : 14;
+      for (let i = 0; i < quantidade; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: paleta[i % paleta.length], transparent: true, opacity: 0.95, depthWrite: false });
+        const mesh = new THREE.Mesh(this.sharedBurstGeos.flame, mat);
+        mesh.name = 'spell-ignore-raycast';
+        const vel = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5)
+          .normalize().addScaledVector(direcao, -0.5).normalize().multiplyScalar((1.1 + Math.random() * 1.4) * escala);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vel.clone().normalize());
+        mesh.scale.setScalar(escala * (0.7 + Math.random() * 0.6));
+        grupo.add(mesh);
+        chamas.push({ mesh, mat, vel });
       }
+
+      this.worldFxGroup.add(grupo);
+      this.activeBursts.push({
+        group: grupo, rings: [], bolts: [], straws: [], elapsed: 0, duration: completa ? 0.9 : 0.65,
+        chamas, flash: { mesh: flash, mat: flashMat, tamanho: 0.55 * escala }, nucleo: { mesh: nucleo, mat: nucleoMat, tamanho: 0.22 * escala }
+      });
+    },
+
+    /**
+     * DIFFINDO: rasgo em safira (#2563eb) com fio branco-gelo (#f0f7ff) e contorno (#0f2466),
+     * preso ao boneco na orientação do corte. Curto na simples (0,6×) e longo na completa (1,5×).
+     */
+    triggerDiffindo(worldHitPoint, direcao, completa, corte) {
+      this.iniciarRecuo(completa ? -0.28 : -0.16, 0.7, 'diffindo');
+      const dummyObj = this.dummyEl.object3D;
+      dummyObj.updateWorldMatrix(true, false);
+      const ponto = dummyObj.worldToLocal(worldHitPoint.clone().addScaledVector(direcao, -0.02));
+      ponto.y = THREE.MathUtils.clamp(ponto.y, 0.45, 1.75);
+
+      // O rasgo fica no plano voltado para quem lançou, com X horizontal à direita do jogador,
+      // girado pelo ângulo do corte (positivo no sentido anti-horário visto pelo jogador).
+      const frente = direcao.clone().normalize();
+      const direita = new THREE.Vector3().crossVectors(frente, new THREE.Vector3(0, 1, 0));
+      if (direita.lengthSq() < 1e-6) direita.set(1, 0, 0);
+      direita.normalize();
+      const cima = new THREE.Vector3().crossVectors(direita, frente).normalize();
+      const quaternionMundo = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(direita, cima, frente.clone().negate()));
+      const quaternionBoneco = dummyObj.getWorldQuaternion(new THREE.Quaternion());
+      const angulo = THREE.MathUtils.degToRad(typeof corte?.angulo === 'number' && Number.isFinite(corte.angulo) ? corte.angulo : 35);
+
+      const grupo = new THREE.Group();
+      grupo.position.copy(ponto);
+      grupo.quaternion.copy(quaternionBoneco.invert().multiply(quaternionMundo));
+      grupo.rotateZ(angulo);
+      const comprimento = completa ? 0.75 : 0.3;
+      grupo.scale.set(0.05, comprimento * (completa ? 0.16 : 0.12), 1);
+
+      const camada = (cor, sx, sy, z, opacidade) => {
+        const mat = new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: opacidade, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(this.sharedBurstGeos.rasgo, mat);
+        mesh.name = 'spell-ignore-raycast';
+        mesh.scale.set(sx, sy, 1);
+        mesh.position.z = z;
+        grupo.add(mesh);
+        return mat;
+      };
+      const materiais = [
+        camada('#0f2466', 1.08, 1.5, 0, 0.95),
+        camada('#2563eb', 1, 1, 0.002, 0.98),
+        camada('#f0f7ff', 0.86, 0.28, 0.004, 1)
+      ];
+      this.attachedFxGroup.add(grupo);
+      this.rasgos.push({ grupo, materiais, elapsed: 0, comprimento, duracao: 4, abertura: 0.12 });
+      while (this.rasgos.length > 6) this.removerRasgo(0);
+
+      // Fiapos de palha soltos pelo corte.
+      this.estourarPalha(worldHitPoint, completa ? 12 : 6);
+    },
+
+    removerRasgo(indice) {
+      const rasgo = this.rasgos[indice];
+      if (rasgo.grupo.parent) rasgo.grupo.parent.remove(rasgo.grupo);
+      disposeObject3D(rasgo.grupo);
+      this.rasgos.splice(indice, 1);
     },
 
     resetDummyImmediate() {
       this.leviosoState = null;
-      this.bombardaState = null;
+      this.recuoState = null;
       this.crucioState = null;
       this.expelliarmusState = null;
+      this.empurraoState = null;
+      this.quedaState = null;
+      this.accioState = null;
+      this.danosContinuos = [];
+      this.vida = this.data.vidaMaxima;
+      if (this.barra) {
+        this.barra.oculta = false;
+        this.barra.piscar = 0;
+        this.barra.fantasmaDe = this.vida;
+        this.barra.fantasmaTempo = 1;
+      }
+      while (this.rasgos?.length) this.removerRasgo(0);
 
       if (this.dummyEl && this.dummyEl.object3D) {
         this.dummyEl.object3D.position.copy(this.basePos);
@@ -514,16 +1126,20 @@
     tick(time, delta) {
       if (!this.dummyEl || !this.dummyEl.object3D) return;
       const dt = Math.min(delta || 16, 100) / 1000;
+      this.relogio += dt;
       const dummyObj = this.dummyEl.object3D;
 
       let offsetY = 0;
       let offsetX = 0;
+      let offsetZ = 0;
       let rotX = this.baseRot.x;
       let rotY = this.baseRot.y;
       let rotZ = this.baseRot.z;
       let scaleX = 1;
       let scaleY = 1;
       let scaleZ = 1;
+
+      this.atualizarContinuos(dt);
 
       // 1. Máquina de estados: LEVIOSO (Subida -> Suspensão em +1.50 m -> Descida)
       if (this.leviosoState) {
@@ -557,26 +1173,31 @@
         }
 
         if (this.leviosoState) {
-          this.leviosoRingMesh.rotation.z += dt * 2.4;
+          this.leviosoRingMesh.rotation.z += dt * (st.completa ? 4 : 2.4);
           this.leviosoRingMat.opacity = 0.7 * auraAlpha;
           for (let i = 0; i < this.leviosoDots.length; i++) {
             const d = this.leviosoDots[i];
             d.mat.opacity = 0.88 * auraAlpha;
             d.mesh.position.y = d.basePos.y + Math.sin(st.elapsed * 5 + d.phase) * 0.035;
           }
+          if (st.completa) {
+            for (let i = 0; i < this.leviosoEspiral.length; i++) {
+              const e = this.leviosoEspiral[i];
+              const a = e.fase + e.altura * 3.2 + st.elapsed * 3;
+              e.mesh.position.set(Math.cos(a) * 0.5, 0.1 + e.altura, Math.sin(a) * 0.42);
+              e.mat.opacity = 0.9 * auraAlpha;
+            }
+          }
         }
       }
 
-      // 2. Máquina de estados: BOMBARDA (Recuo elástico amortecido na base)
-      if (this.bombardaState) {
-        const st = this.bombardaState;
+      // 2. Máquina de estados: RECUO (Recuo elástico amortecido na base)
+      if (this.recuoState) {
+        const st = this.recuoState;
         st.elapsed += dt;
         if (st.elapsed >= st.duration) {
-          const isBombarda = st.maxPitch <= -0.3;
-          this.bombardaState = null;
-          if (isBombarda) {
-            this.el.emit('boneco-reset', { feitico: 'bombarda' }, true);
-          }
+          this.recuoState = null;
+          if (st.feitico) this.el.emit('boneco-reset', { feitico: st.feitico }, true);
         } else {
           const p = st.elapsed / st.duration;
           const damp = Math.exp(-3.6 * p);
@@ -586,42 +1207,48 @@
         }
       }
 
-      // 3. Máquina de estados: CRUCIO (2s de contração/agonia com espinhos + 2s de marca verde residual)
+      // 3. Máquina de estados: CRUCIO (contração durante o feixe + marca verde até o fim do dano)
       if (this.crucioState) {
         const st = this.crucioState;
         st.elapsed += dt;
         const total = st.activeDuration + st.residualDuration;
+        const intensidade = st.completa ? 1.5 : 1;
+        this.pulsoCrucio = Math.max(0, (this.pulsoCrucio || 0) - dt * 3);
 
         if (st.elapsed <= st.activeDuration) {
-          const tremor = Math.sin(st.elapsed * 48) * 0.045;
-          const twitch = Math.cos(st.elapsed * 34) * 0.035;
+          const tremor = Math.sin(st.elapsed * 48) * 0.045 * intensidade;
+          const twitch = Math.cos(st.elapsed * 34) * 0.035 * intensidade;
           rotZ += tremor;
           rotY += twitch;
           rotX += 0.1 + Math.sin(st.elapsed * 22) * 0.05;
           offsetX += Math.sin(st.elapsed * 55) * 0.018;
 
-          const squeeze = 1 - 0.06 * (0.5 + 0.5 * Math.sin(st.elapsed * 16));
+          const squeeze = 1 - 0.06 * intensidade * (0.5 + 0.5 * Math.sin(st.elapsed * 16));
           scaleX = squeeze;
           scaleZ = squeeze;
           scaleY = 1 + (1 - squeeze) * 0.5;
 
           this.crucioCageMat.opacity = 0.55 + 0.35 * Math.sin(st.elapsed * 20);
-          this.crucioCageMesh.rotation.y += dt * 2.5;
+          this.crucioCageMesh.rotation.y += dt * 2.5 * intensidade;
           for (let i = 0; i < this.crucioSpikes.length; i++) {
             const sp = this.crucioSpikes[i];
-            sp.mesh.visible = true;
+            sp.mesh.visible = st.completa || !sp.completa;
             sp.mat.opacity = 0.9;
-            sp.mesh.scale.y = 0.8 + 0.5 * Math.sin(st.elapsed * 28 + sp.phase);
+            sp.mesh.scale.y = (0.8 + 0.5 * Math.sin(st.elapsed * 28 + sp.phase)) * (st.completa ? 1.3 : 1);
           }
         } else if (st.elapsed <= total) {
-          const resP = (st.elapsed - st.activeDuration) / st.residualDuration;
-          const fade = Math.max(0, 1 - resP);
-          this.crucioCageMat.opacity = 0.55 * fade;
+          // Marca residual: pulsa a cada parcela de dano e some no último segundo.
+          const restante = total - st.elapsed;
+          const fade = Math.min(1, restante);
+          const pulso = this.pulsoCrucio;
+          rotZ += Math.sin(st.elapsed * 40) * 0.02 * pulso * intensidade;
+          this.crucioCageMat.opacity = (0.3 + 0.35 * pulso) * fade;
           this.crucioCageMesh.rotation.y += dt * 0.6;
           for (let i = 0; i < this.crucioSpikes.length; i++) {
             const sp = this.crucioSpikes[i];
-            sp.mat.opacity = 0.35 * fade;
-            sp.mesh.scale.y = Math.max(0.1, 1 - resP);
+            sp.mesh.visible = st.completa || !sp.completa;
+            sp.mat.opacity = (0.25 + 0.5 * pulso) * fade;
+            sp.mesh.scale.y = 0.45 + 0.6 * pulso;
           }
         } else {
           this.crucioAuraGroup.visible = false;
@@ -664,7 +1291,92 @@
         }
       }
 
-      // 5. Atualiza explosões do Bombarda (anéis, raios e palha) e faz dispose de materiais ao encerrar
+      // 5. Empurrão: sai rápido no sentido do golpe e volta suavemente à base.
+      if (this.empurraoState) {
+        const st = this.empurraoState;
+        st.elapsed += dt;
+        const p = st.elapsed / st.duracao;
+        if (p >= 1) {
+          this.empurraoState = null;
+        } else {
+          const ida = 0.18;
+          const forma = p < ida ? easeOutCubic(p / ida) : 1 - easeInOutQuad((p - ida) / (1 - ida));
+          offsetX += st.direcao.x * st.distancia * forma;
+          offsetZ += st.direcao.z * st.distancia * forma;
+        }
+      }
+
+      // 5b. Accio: vem até o jogador, flutua e volta à base.
+      if (this.accioState) {
+        const st = this.accioState;
+        st.elapsed += dt;
+        if (st.fase === 'vindo') {
+          const falta = st.alvo.clone().sub(st.atual);
+          const passo = st.velocidade * dt;
+          if (falta.length() <= passo) {
+            st.atual.copy(st.alvo);
+            st.fase = 'flutuando';
+            st.elapsed = 0;
+          } else {
+            st.atual.addScaledVector(falta.normalize(), passo);
+          }
+          rotX -= 0.18; // inclina para a frente, puxado pelo laço
+        } else if (st.fase === 'flutuando') {
+          st.atual.set(st.alvo.x, st.alvo.y + Math.sin(st.elapsed * 3.2) * 0.05, st.alvo.z);
+          rotZ += Math.sin(st.elapsed * 2.2) * 0.05;
+          rotX += Math.cos(st.elapsed * 1.8) * 0.03;
+          if (st.elapsed >= st.flutuar) this.iniciarVoltaAccio(true);
+        } else if (st.fase === 'voltando') {
+          const p = Math.min(1, st.elapsed / st.duracao);
+          const forma = easeInOutQuad(p);
+          st.atual.copy(st.origem).multiplyScalar(1 - forma);
+          // Descida antes do deslize, para não atravessar o chão.
+          st.atual.y = st.origem.y * (1 - easeOutCubic(Math.min(1, p * 2)));
+          if (p >= 1) {
+            this.accioState = null;
+            this.el.emit('boneco-reset', { feitico: 'accio' }, true);
+          }
+        }
+        if (this.accioState) {
+          offsetX += st.atual.x;
+          offsetZ += st.atual.z;
+          if (st.fase !== 'caido') offsetY = Math.max(offsetY, st.atual.y);
+        }
+      }
+
+      // 6. Queda ao zerar a vida: cai para trás, fica no chão e se levanta.
+      if (this.quedaState) {
+        const st = this.quedaState;
+        st.elapsed += dt;
+        const cair = 0.55;
+        const levantar = 0.75;
+        const deitado = -1.42;
+        let pitch;
+        if (st.elapsed <= cair) {
+          const p = easeInQuad(st.elapsed / cair);
+          pitch = deitado * p;
+          offsetY = THREE.MathUtils.lerp(st.startY, 0, p);
+        } else if (st.elapsed <= st.total - levantar) {
+          const t = st.elapsed - cair;
+          pitch = deitado + Math.sin(t * 14) * 0.06 * Math.exp(-t * 5);
+          offsetY = 0;
+        } else {
+          const p = easeInOutQuad(Math.min(1, (st.elapsed - (st.total - levantar)) / levantar));
+          pitch = deitado * (1 - p);
+          offsetY = 0;
+        }
+        rotX = this.baseRot.x + pitch;
+        rotY = this.baseRot.y;
+        rotZ = this.baseRot.z + st.roll * Math.min(1, st.elapsed / cair);
+        scaleX = scaleY = scaleZ = 1;
+        if (st.elapsed >= st.total) {
+          rotX = this.baseRot.x;
+          rotZ = this.baseRot.z;
+          this.recompor();
+        }
+      }
+
+      // 7. Explosões, estouros de fogo e palha: atualiza e faz dispose de materiais ao encerrar
       for (let i = this.activeBursts.length - 1; i >= 0; i--) {
         const b = this.activeBursts[i];
         b.elapsed += dt;
@@ -691,6 +1403,18 @@
           st.mesh.rotation.z += st.rotVel.z * dt;
           st.mat.opacity = 0.95 * fade;
         }
+        if (b.chamas) {
+          for (let j = 0; j < b.chamas.length; j++) {
+            const c = b.chamas[j];
+            c.vel.y += 1.6 * dt; // o fogo sobe
+            c.mesh.position.addScaledVector(c.vel, dt);
+            c.mat.opacity = 0.95 * fade;
+          }
+          b.flash.mesh.scale.setScalar(0.05 + b.flash.tamanho * Math.sqrt(Math.min(1, p * 1.6)));
+          b.flash.mat.opacity = 0.85 * fade * fade;
+          b.nucleo.mesh.scale.setScalar(0.03 + b.nucleo.tamanho * Math.min(1, p * 3));
+          b.nucleo.mat.opacity = 0.95 * Math.max(0, 1 - p * 2);
+        }
 
         if (b.elapsed >= b.duration) {
           if (b.group.parent) b.group.parent.remove(b.group);
@@ -699,9 +1423,25 @@
         }
       }
 
-      dummyObj.position.set(this.basePos.x + offsetX, this.basePos.y + offsetY, this.basePos.z);
+      // 8. Rasgos do Diffindo: abrem rápido, ficam e somem no último segundo.
+      for (let i = this.rasgos.length - 1; i >= 0; i--) {
+        const r = this.rasgos[i];
+        r.elapsed += dt;
+        const abertura = easeOutCubic(Math.min(1, r.elapsed / r.abertura));
+        r.grupo.scale.x = Math.max(0.05, r.comprimento * abertura);
+        const fade = Math.min(1, Math.max(0, r.duracao - r.elapsed));
+        r.materiais.forEach((m, k) => { m.opacity = [0.95, 0.98, 1][k] * fade; });
+        if (r.elapsed >= r.duracao) this.removerRasgo(i);
+      }
+
+      dummyObj.position.set(this.basePos.x + offsetX, this.basePos.y + offsetY, this.basePos.z + offsetZ);
       dummyObj.rotation.set(rotX, rotY, rotZ);
       dummyObj.scale.set(scaleX, scaleY, scaleZ);
+
+      this.atualizarBarra(dt);
     }
   });
+
+  // Tabela compartilhada com os objetos lançáveis: função pura, sem estado do componente.
+  AFRAME.components['alvo-boneco'].dano = danoFeitico;
 })();
