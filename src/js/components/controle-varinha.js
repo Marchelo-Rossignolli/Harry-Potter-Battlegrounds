@@ -3,20 +3,6 @@ function isPhysicalController(input) {
     input.targetRayMode === 'tracked-pointer' && input.gamepad && !input.hand;
 }
 
-// Índices adicionais ao xr-standard, definidos nos perfis Touch do WebXR.
-const touchWithMenu = new Set(['meta-quest-touch-plus', 'meta-quest-touch-plus-v2',
-  'meta-quest-touch-pro', 'oculus-touch-v3']);
-
-function isLeftMenuPressed(input) {
-  if (!input || input.gamepad.mapping !== 'xr-standard') return false;
-  const buttons = input.gamepad.buttons;
-  if (input.profiles.some(profile => touchWithMenu.has(profile))) {
-    return buttons[7]?.pressed || buttons[5]?.pressed;
-  }
-  return input.profiles.some(profile => profile === 'oculus-touch' || profile === 'oculus-touch-v2') &&
-    buttons[5]?.pressed;
-}
-
 AFRAME.registerComponent('controle-varinha', {
   init() {
     this.panel = document.querySelector('aside');
@@ -43,7 +29,6 @@ AFRAME.registerComponent('controle-varinha', {
       const xr = this.el.sceneEl.renderer.xr;
       if (!xr.isPresenting) return;
       this.session = xr.getSession();
-      this.menuPressed = false;
       this.session.addEventListener('select', this.selectVRHand);
       this.panel.hidden = true;
       this.menu()?.abrir('mao');
@@ -127,15 +112,7 @@ AFRAME.registerComponent('controle-varinha', {
     if (scene.renderer.xr.isPresenting) {
       const xr = scene.renderer.xr;
       const controllers = Array.from(xr.getSession()?.inputSources ?? []).filter(isPhysicalController);
-      const left = controllers.find(input => input.handedness === 'left');
-      const pressed = isLeftMenuPressed(left);
-      // Y ou Menu abre e fecha o painel; durante a escolha da mão, só abre.
-      if (pressed && !this.menuPressed) {
-        const menu = this.menu();
-        if (!menu) this.vrMenu.object3D.visible = true;
-        else if (menu.modo !== 'mao') menu.alternar();
-      }
-      this.menuPressed = pressed;
+      // O painel abre e fecha pelo evento `controle-menu` (entrada-controles.js e menu-painel.js).
       const source = controllers.find(input => input.handedness === this.handSelect.value);
       const space = xr.getReferenceSpace();
       const pose = source && space && scene.frame?.getPose(source.targetRaySpace, space);

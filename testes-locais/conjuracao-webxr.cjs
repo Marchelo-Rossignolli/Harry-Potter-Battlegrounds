@@ -113,7 +113,7 @@ comNavegador(async (browser, url) => {
     await qa.frames(3);
   });
   assert.equal(await page.locator('#handedness').inputValue(), hand);
-  // Após a escolha da mão, o painel passa à Introdução; o Y o fecha.
+  // Após a escolha da mão, o painel passa à Introdução; o ☰ o fecha.
   assert.deepEqual(
     await page.locator('#vr-menu').evaluate((el) => [
       el.object3D.visible,
@@ -123,8 +123,8 @@ comNavegador(async (browser, url) => {
     [true, 'abas', 'introducao'],
   );
   await page.evaluate(async () => {
-    await qa.button('y-button', 1, 'left');
-    await qa.button('y-button', 0, 'left');
+    await qa.button('menu', 1, 'left');
+    await qa.button('menu', 0, 'left');
   });
   assert.equal(
     await page.locator('#vr-menu').evaluate((el) => el.object3D.visible),
@@ -392,8 +392,8 @@ comNavegador(async (browser, url) => {
   );
   const menuStart = (await getLog()).length;
   await page.evaluate(async () => {
-    await qa.button('y-button', 1, 'left');
-    await qa.button('y-button', 0, 'left');
+    await qa.button('menu', 1, 'left');
+    await qa.button('menu', 0, 'left');
   });
   assert(await page.locator('#vr-menu').evaluate((el) => el.object3D.visible));
   await page.evaluate(async () => {
@@ -406,10 +406,10 @@ comNavegador(async (browser, url) => {
     (await getLog()).slice(menuStart).map(([t]) => t),
     ['feitico-cancelado'],
   );
-  // Com o painel aberto, gatilho e grip não conjuram; o Y fecha o painel.
+  // Com o painel aberto, gatilho e grip não conjuram; o ☰ fecha o painel.
   await page.evaluate(async () => {
-    await qa.button('y-button', 1, 'left');
-    await qa.button('y-button', 0, 'left');
+    await qa.button('menu', 1, 'left');
+    await qa.button('menu', 0, 'left');
   });
   assert.equal(
     await page.locator('#vr-menu').evaluate((el) => el.object3D.visible),
