@@ -5,7 +5,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node modo-mesa.cjs && node colisao-feiticos.cjs && node conjuracao-webxr.cjs && node som-espacial.cjs"
+    "test": "node modo-mesa.cjs && node colisao-feiticos.cjs && node conjuracao-webxr.cjs && node som-espacial.cjs && node glacius-e-depulso.cjs"
   },
   "devDependencies": {
     "iwer": "2.8.0",

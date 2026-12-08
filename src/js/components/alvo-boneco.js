@@ -20,12 +20,17 @@
  *    anti-horário visto pelo jogador), curto na simples e longo na completa.
  * 7. accio (`accio-puxada` {conjuracao, destino}): vem até o destino diante do jogador a 6 m/s
  *    (simples) ou 9 m/s (completa), flutua por 6 s, como os objetos, e volta à base.
+ * 8. glacius (#bfefff, PROVISÓRIO): congela a pose por 3 s (simples) ou 5 s (completa), com uma casca
+ *    de gelo translúcida. O dano contínuo segue. A promoção tardia pela voz segue o ID do disparo e
+ *    leva o gelo a 5 s contados do impacto.
+ * 9. depulso (#e879f9, PROVISÓRIO): quebra o gelo do Glacius na hora, empurra o boneco para longe do
+ *    jogador, mais que o Expelliarmus, e desfaz a puxada do Accio. Glacius e Depulso ainda não causam dano (reação mínima).
  *
  * Eventos recebidos no boneco: `feitico-acerto`, `objeto-impacto` {objeto, dano, conjuracao},
  * `accio-puxada` e `feitico-dano` {dano, feitico, conjuracao, origem}. Na cena: `feitico-conjuracao` com `momento: 'voz'` promove o último
  * acerto simples do feitiço, aplicando a diferença de dano e o bônus da completa.
  * Eventos emitidos no boneco: `boneco-reagiu`, `boneco-dano`, `boneco-derrubado`,
- * `boneco-recomposto` e `boneco-reset`.
+ * `boneco-recomposto`, `boneco-reset`, `boneco-congelado` {duracao, conjuracao} e `boneco-descongelado`.
  */
 (function () {
   const RAIO_BOMBARDA = 1.5;
@@ -163,6 +168,7 @@
       this.empurraoState = null;
       this.quedaState = null;
       this.accioState = null;
+      this.congeladoState = null;
       this.activeBursts = [];
       this.rasgos = [];
 
@@ -197,6 +203,7 @@
       this.setupDummyPropWand();
       this.setupLeviosoAura();
       this.setupCrucioResidualMark();
+      this.setupGeloGlacius();
       this.criarBarra();
 
       this.onSpellHit = this.onSpellHit.bind(this);
@@ -534,6 +541,7 @@
       this.crucioState = null;
       this.recuoState = null;
       this.empurraoState = null;
+      this.descongelar();
       this.danosContinuos = [];
       this.leviosoAuraGroup.visible = false;
       this.crucioAuraGroup.visible = false;
@@ -654,7 +662,7 @@
       if (this.relogio - registro.tempo > this.data.janelaPromocao) return;
       registro.promovido = true;
       this.reagir(key, registro.ponto, registro.direcao, 'completa', {
-        promocao: true, cor: registro.cor, corte: registro.corte
+        promocao: true, cor: registro.cor, corte: registro.corte, decorrido: this.relogio - registro.tempo
       });
     },
 
@@ -680,6 +688,10 @@
         this.triggerConfringo(hitPoint, direcao, completa);
       } else if (key === 'diffindo') {
         this.triggerDiffindo(hitPoint, direcao, completa, opcoes.corte);
+      } else if (key === 'glacius') {
+        this.triggerGlacius(completa, opcoes.decorrido || 0);
+      } else if (key === 'depulso') {
+        this.triggerDepulso(direcao, completa);
       }
 
       // Dano contínuo: o Crucio fica no boneco; a queimadura do Confringo fica com o componente
@@ -798,6 +810,62 @@
       st.elapsed = 0;
       st.origem = origem;
       st.duracao = THREE.MathUtils.clamp(origem.length() / 2.5, 0.8, 2.5);
+    },
+
+    /** PROVISÓRIO: casca de gelo do Glacius, um cilindro translúcido em volta do boneco. */
+    setupGeloGlacius() {
+      this.geloGroup = new THREE.Group();
+      this.geloGroup.name = 'glacius-gelo';
+      this.geloGroup.visible = false;
+      this.geloMat = new THREE.MeshBasicMaterial({
+        color: '#bfefff', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide
+      });
+      const casca = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.9, 8, 1), this.geloMat);
+      casca.position.y = 0.95;
+      casca.name = 'spell-ignore-raycast';
+      this.geloGroup.add(casca);
+      this.attachedFxGroup.add(this.geloGroup);
+    },
+
+    /**
+     * GLACIUS (PROVISÓRIO): congela a pose atual. Um novo Glacius estende o tempo até o da conjuração
+     * mais forte, sem encurtar o que resta. Na promoção pela voz, `decorrido` (s) é o tempo desde o
+     * impacto do mesmo disparo: o gelo passa a durar 5 s contados do impacto, e não da voz.
+     */
+    triggerGlacius(completa, decorrido = 0) {
+      const duracao = completa ? 5 : 3;
+      const restante = duracao - decorrido;
+      if (restante <= 0) return;
+      const st = this.congeladoState;
+      if (st) {
+        st.restante = Math.max(st.restante, restante);
+        st.completa = st.completa || completa;
+      } else {
+        this.congeladoState = { restante, completa };
+      }
+      this.geloGroup.visible = true;
+      this.el.emit('boneco-congelado', { duracao, conjuracao: completa ? 'completa' : 'simples' }, true);
+    },
+
+    descongelar() {
+      if (!this.congeladoState) return;
+      this.congeladoState = null;
+      this.geloGroup.visible = false;
+      this.el.emit('boneco-descongelado', {}, true);
+      this.el.emit('boneco-reset', { feitico: 'glacius' }, true);
+    },
+
+    /**
+     * DEPULSO (PROVISÓRIO): quebra o gelo do Glacius na hora, empurra para longe do jogador e desfaz a
+     * puxada do Accio.
+     */
+    triggerDepulso(direcao, completa) {
+      this.descongelar();
+      if (this.accioState && this.accioState.fase !== 'voltando' && this.accioState.fase !== 'caido') {
+        this.iniciarVoltaAccio(true);
+      }
+      this.iniciarRecuo(completa ? -0.42 : -0.3, completa ? 1.2 : 1.0, 'depulso');
+      this.iniciarEmpurrao(direcao, completa ? 1.4 : 0.8, completa ? 1.8 : 1.3);
     },
 
     iniciarRecuo(maxPitch, duration, feitico) {
@@ -1096,6 +1164,8 @@
       this.empurraoState = null;
       this.quedaState = null;
       this.accioState = null;
+      this.congeladoState = null;
+      if (this.geloGroup) this.geloGroup.visible = false;
       this.danosContinuos = [];
       this.vida = this.data.vidaMaxima;
       if (this.barra) {
@@ -1141,10 +1211,19 @@
 
       this.atualizarContinuos(dt);
 
+      // Glacius (PROVISÓRIO): congelado, os estados do corpo param no tempo e a pose fica fixa. O
+      // empurrão (5) e a queda (6) seguem com o tempo real.
+      if (this.congeladoState) {
+        this.congeladoState.restante -= dt;
+        this.geloMat.opacity = 0.35 * Math.min(1, Math.max(0, this.congeladoState.restante) / 0.4);
+        if (this.congeladoState.restante <= 0) this.descongelar();
+      }
+      const dtCorpo = this.congeladoState ? 0 : dt;
+
       // 1. Máquina de estados: LEVIOSO (Subida -> Suspensão em +1.50 m -> Descida)
       if (this.leviosoState) {
         const st = this.leviosoState;
-        st.elapsed += dt;
+        st.elapsed += dtCorpo;
         const t1 = st.riseTime;
         const t2 = st.riseTime + st.holdTime;
         const t3 = t2 + st.dropTime;
@@ -1173,7 +1252,7 @@
         }
 
         if (this.leviosoState) {
-          this.leviosoRingMesh.rotation.z += dt * (st.completa ? 4 : 2.4);
+          this.leviosoRingMesh.rotation.z += dtCorpo * (st.completa ? 4 : 2.4);
           this.leviosoRingMat.opacity = 0.7 * auraAlpha;
           for (let i = 0; i < this.leviosoDots.length; i++) {
             const d = this.leviosoDots[i];
@@ -1194,7 +1273,7 @@
       // 2. Máquina de estados: RECUO (Recuo elástico amortecido na base)
       if (this.recuoState) {
         const st = this.recuoState;
-        st.elapsed += dt;
+        st.elapsed += dtCorpo;
         if (st.elapsed >= st.duration) {
           this.recuoState = null;
           if (st.feitico) this.el.emit('boneco-reset', { feitico: st.feitico }, true);
@@ -1210,10 +1289,10 @@
       // 3. Máquina de estados: CRUCIO (contração durante o feixe + marca verde até o fim do dano)
       if (this.crucioState) {
         const st = this.crucioState;
-        st.elapsed += dt;
+        st.elapsed += dtCorpo;
         const total = st.activeDuration + st.residualDuration;
         const intensidade = st.completa ? 1.5 : 1;
-        this.pulsoCrucio = Math.max(0, (this.pulsoCrucio || 0) - dt * 3);
+        this.pulsoCrucio = Math.max(0, (this.pulsoCrucio || 0) - dtCorpo * 3);
 
         if (st.elapsed <= st.activeDuration) {
           const tremor = Math.sin(st.elapsed * 48) * 0.045 * intensidade;
@@ -1229,7 +1308,7 @@
           scaleY = 1 + (1 - squeeze) * 0.5;
 
           this.crucioCageMat.opacity = 0.55 + 0.35 * Math.sin(st.elapsed * 20);
-          this.crucioCageMesh.rotation.y += dt * 2.5 * intensidade;
+          this.crucioCageMesh.rotation.y += dtCorpo * 2.5 * intensidade;
           for (let i = 0; i < this.crucioSpikes.length; i++) {
             const sp = this.crucioSpikes[i];
             sp.mesh.visible = st.completa || !sp.completa;
@@ -1243,7 +1322,7 @@
           const pulso = this.pulsoCrucio;
           rotZ += Math.sin(st.elapsed * 40) * 0.02 * pulso * intensidade;
           this.crucioCageMat.opacity = (0.3 + 0.35 * pulso) * fade;
-          this.crucioCageMesh.rotation.y += dt * 0.6;
+          this.crucioCageMesh.rotation.y += dtCorpo * 0.6;
           for (let i = 0; i < this.crucioSpikes.length; i++) {
             const sp = this.crucioSpikes[i];
             sp.mesh.visible = st.completa || !sp.completa;
@@ -1260,7 +1339,7 @@
       // 4. Máquina de estados: EXPELLIARMUS (Voo parabólico da varinha do boneco + queda + reposição)
       if (this.expelliarmusState) {
         const st = this.expelliarmusState;
-        st.elapsed += dt;
+        st.elapsed += dtCorpo;
 
         if (!st.landed) {
           const t = Math.min(st.elapsed, st.flightTime);
@@ -1274,9 +1353,9 @@
             this.propWandGroup.rotation.set(Math.PI / 2, 0.4, 1.1);
           } else {
             this.propWandGroup.position.set(x, y, z);
-            this.propWandGroup.rotation.x += st.spin.x * dt;
-            this.propWandGroup.rotation.y += st.spin.y * dt;
-            this.propWandGroup.rotation.z += st.spin.z * dt;
+            this.propWandGroup.rotation.x += st.spin.x * dtCorpo;
+            this.propWandGroup.rotation.y += st.spin.y * dtCorpo;
+            this.propWandGroup.rotation.z += st.spin.z * dtCorpo;
           }
         }
 
@@ -1309,10 +1388,10 @@
       // 5b. Accio: vem até o jogador, flutua e volta à base.
       if (this.accioState) {
         const st = this.accioState;
-        st.elapsed += dt;
+        st.elapsed += dtCorpo;
         if (st.fase === 'vindo') {
           const falta = st.alvo.clone().sub(st.atual);
-          const passo = st.velocidade * dt;
+          const passo = st.velocidade * dtCorpo;
           if (falta.length() <= passo) {
             st.atual.copy(st.alvo);
             st.fase = 'flutuando';
