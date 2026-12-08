@@ -14,6 +14,8 @@
   <script src="js/components/alvo-boneco.js"></script>
   <script src="js/components/controle-varinha.js"></script>
   <script src="js/components/tracado-mesa.js"></script>
+  <script src="js/components/entrada-controles.js"></script>
+  <script src="js/components/diagnostico-controles.js"></script>
   <script src="js/components/locomocao-jogador.js"></script>
   <script src="js/components/comando-voz.js"></script>
   <script src="js/components/reforco-voz.js"></script>
@@ -41,7 +43,8 @@
       <li><kbd>Botão direito</kbd> ou <kbd>Shift</kbd>+<kbd>arrastar</kbd> desenha</li>
       <li><kbd>Arrastar</kbd> olha · <kbd>Setas</kbd> giram a varinha</li>
       <li><kbd>Espaço</kbd> ou clique direito dispara</li>
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo</li>
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo · <kbd>Shift</kbd> corre</li>
+      <li><kbd>R</kbd> Aparato (desvio) · <kbd>F</kbd> segurado: Protego</li>
       <li><kbd>Q</kbd> e <kbd>E</kbd> folheiam o grimório · <kbd>G</kbd> mostra ou oculta</li>
       <li><kbd>M</kbd> abre o painel com os oito feitiços e as configurações</li>
     </ul>
@@ -64,7 +67,7 @@
            webxr="referenceSpaceType: local-floor" xr-mode-ui="enabled: false; XRMode: vr"
            carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz
            reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco
-           painel-microfone estandarte-casa
+           painel-microfone estandarte-casa entrada-controles diagnostico-controles
            som-ambiente som-jogador som-feiticos som-alvos som-interface escudo-protego>
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>

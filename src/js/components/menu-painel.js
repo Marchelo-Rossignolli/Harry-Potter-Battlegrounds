@@ -7,7 +7,8 @@
 // - gatilho: aciona abas e botões;
 // - grip: pega a janela e a arrasta, mantendo a distância do raio e a face voltada
 //   para a cabeça; ao soltar, a janela fica onde está.
-// No computador, M abre ou fecha o painel e o clique esquerdo aciona os botões.
+// O painel abre e fecha com o evento `controle-menu` de entrada-controles.js: ☰ do controle
+// esquerdo, clique no analógico direito ou, no computador, M. No computador, o clique esquerdo aciona os botões.
 //
 // Modos:
 // - 'mao': primeiro uso de cada sessão imersiva; o gatilho de um controle escolhe a
@@ -131,7 +132,7 @@
           ui.texto(texto, x + 22, y + 112, {tamanho: 26, largura: larg - 44});
         });
         ui.texto('O grimório na outra mão mostra o traçado de cada feitiço. ' +
-          'Abra este painel a qualquer momento com o botão Y ou Menu do controle esquerdo.',
+          'Abra este painel com o botão ☰ do controle esquerdo ou clicando o analógico direito.',
         c.x, y + 330, {tamanho: 26, cor: CORES.suave, largura: c.w - 40});
       }
     },
@@ -142,21 +143,25 @@
         const ladoVarinha = controle?.handSelect?.value === 'left' ? 'esquerda' : 'direita';
         const ladoLivro = ladoVarinha === 'direita' ? 'esquerda' : 'direita';
         const colunas = [
-          [`Mão da varinha · ${ladoVarinha}`, [
+          [`Varinha · ${ladoVarinha}`, [
             ['Gatilho segurado', 'desenha o feitiço'],
-            ['Soltar o gatilho', 'prepara o feitiço na ponta'],
-            ['Grip ou toque no gatilho', 'lança o feitiço'],
-            ['Gatilho segurado (laço)', 'prende e arrasta o alvo'],
-            ['Joystick', 'gira 30° para cada lado']
+            ['Soltar o gatilho', 'prepara o feitiço'],
+            ['Grip ou toque', 'lança o feitiço'],
+            ['Gatilho no laço', 'prende e arrasta o alvo']
           ]],
-          [`Mão do livro · ${ladoLivro}`, [
-            ['Gatilho', 'avança a página do grimório'],
+          [`Grimório · ${ladoLivro}`, [
+            ['Gatilho', 'avança a página'],
             ['Grip', 'volta a página'],
-            ['Joystick', 'anda pelo pátio'],
-            ['Y ou Menu', 'abre e fecha este painel']
+            ['Joystick direito', 'gira 30°; clique abre o painel']
+          ]],
+          ['Controle esquerdo', [
+            ['Joystick', 'anda; clique para correr'],
+            ['Y', 'Aparato: desvio rápido'],
+            ['X segurado', 'Protego'],
+            ['☰', 'abre e fecha este painel']
           ]]
         ];
-        const larg = (c.w - 30) / 2;
+        const larg = (c.w - 60) / 3;
         colunas.forEach(([titulo, linhas], i) => {
           const x = c.x + i * (larg + 30);
           ui.texto(titulo, x, c.y + 6, {tamanho: 34, fonte: SERIFA, cor: CORES.destaque, largura: larg});
@@ -178,6 +183,14 @@
           onClick: () => ui.painel.definirMao('right')});
         ui.botao({x: c.x + 500, y: yPainel + 76, w: 220, h: 70, rotulo: 'Esquerda', ativo: lado === 'left',
           onClick: () => ui.painel.definirMao('left')});
+        // Painel de diagnóstico: mostra qualquer botão ou eixo dos controles (ensaios no Quest).
+        const diagnostico = ui.painel.el.sceneEl.components['diagnostico-controles'];
+        if (diagnostico) {
+          ui.botao({id: 'diagnostico', x: c.x + c.w - 330, y: yPainel + 76, w: 330, h: 70,
+            rotulo: diagnostico.data.ativo ? 'Diagnóstico: ligado' : 'Diagnóstico: desligado',
+            ativo: diagnostico.data.ativo, tamanho: 26,
+            onClick: () => diagnostico.alternar()});
+        }
       }
     },
     {
@@ -314,11 +327,11 @@
         mat: new THREE.Matrix4(), olhar: new THREE.Object3D()
       };
 
-      this.onKey = event => {
-        if (event.repeat || event.key.toLowerCase() !== 'm') return;
-        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) return;
-        if (this.el.sceneEl.renderer?.xr?.isPresenting) return;
-        this.alternar();
+      // Durante a escolha da mão (primeiro uso no VR), o comando só abre o painel.
+      this.onControleMenu = () => {
+        if (this.modo === 'mao' && this.el.object3D.visible) return;
+        if (this.modo === 'mao') this.abrir('mao');
+        else this.alternar();
       };
       this.onMouseDown = event => {
         if (event.button === 0) this.mouse = {x: event.clientX, y: event.clientY};
@@ -344,7 +357,7 @@
     },
 
     play() {
-      window.addEventListener('keydown', this.onKey);
+      this.el.sceneEl.addEventListener('controle-menu', this.onControleMenu);
       const canvas = this.el.sceneEl.canvas;
       const ligar = () => {
         const alvo = this.el.sceneEl.canvas;
@@ -358,7 +371,7 @@
     },
 
     pause() {
-      window.removeEventListener('keydown', this.onKey);
+      this.el.sceneEl.removeEventListener('controle-menu', this.onControleMenu);
       const canvas = this.el.sceneEl.canvas;
       canvas?.removeEventListener('mousedown', this.onMouseDown);
       canvas?.removeEventListener('mouseup', this.onMouseUp);
@@ -697,7 +710,7 @@
         largura: c.w});
       y = ui.texto('Aperte o gatilho do controle dessa mão.', c.x, y + 30, {tamanho: 40, largura: c.w});
       ui.texto('A outra mão segura o grimório com os traçados dos feitiços. ' +
-        'Depois, o botão Y ou Menu do controle esquerdo abre este painel.', c.x, y + 40,
+        'Depois, o botão ☰ do controle esquerdo (ou o clique no analógico direito) abre este painel.', c.x, y + 40,
       {tamanho: 30, cor: CORES.suave, largura: c.w});
     },
 
