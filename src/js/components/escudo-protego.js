@@ -2,10 +2,21 @@
 /**
  * Componente A-Frame: escudo-protego (na a-scene)
  *
- * Protego por botão, fora do traçado e da voz. Enquanto o botão é mantido, uma barreira envolve o
- * jogador e detém os projéteis inimigos. Um bloqueio iniciado pouco antes do impacto (janela
- * perfeita) dispara Estupefaça contra o atacante, que recebe `atordoado` e fica parado por alguns
- * segundos.
+ * Protego por botão, fora do traçado e da voz, com regra de parry:
+ * - Tempo perfeito: o Protego começa até `janelaPerfeita` (200 ms, limite incluído) antes do impacto e anula todo o
+ *   efeito. Se o botão continuar segurado `confirmacaoEstupefaca` segundos depois, sai o Estupefaça
+ *   contra o atacante, que recebe `atordoado` e fica parado por alguns segundos.
+ * - Fora do tempo perfeito: a barreira reduz o dano pela metade (`reducaoParcial`).
+ * - A barreira dura no máximo `duracaoMaxima` (≈1 s), mesmo com o botão segurado. Ao expirar ou ser
+ *   solta, entra a `recarga` (≈1 s), indicada por um anel que se completa embaixo do campo de visão.
+ *   Um Protego encerrado depois de um bloqueio perfeito não entra em recarga, para permitir parry
+ *   em sequência.
+ * - Trava contra apertos repetidos: um Protego iniciado menos de `intervaloPerfeito` (0,6 s) depois
+ *   do anterior não pode ser perfeito, mas só quando o anterior NÃO foi perfeito (parcial, expirado
+ *   ou sem impacto). Depois de um parry perfeito, o próximo pode ser perfeito de imediato, porque o
+ *   inimigo encadeia ataques.
+ * - O estado do parry é registrado antes de `protego-bloqueio`: quem ouvir o evento pode encerrar o
+ *   Protego na hora (`protego-fim`) sem iniciar recarga nem deixar Estupefaça pendente.
  *
  * Entrada:
  * - `protego-inicio` e `protego-fim` na cena (emitidos pela entrada de controles: X no controle
@@ -19,23 +30,30 @@
  * (Protego inativo), ele é resolvido em `impacto()`.
  *
  * Eventos emitidos na cena (ganchos de som e de pontuação; nenhum som é tocado aqui):
- * - `protego-ativado` {origem} e `protego-desativado` {duracao}
+ * - `protego-ativado` {origem} e `protego-desativado` {duracao, motivo: 'solto' | 'expirado'}
+ * - `protego-expirado` {} e `protego-recarga` {duracao}; `protego-negado` {restante} em recarga
  * - `projetil-lancado` {atacante}
- * - `protego-bloqueio` {perfeito, atacante, dano}
- * - `jogador-atingido` {dano, atacante}
+ * - `protego-bloqueio` {perfeito, reducao, atacante, dano, danoRecebido}
+ * - `jogador-atingido` {dano, danoOriginal, reducao, atacante}: dano já reduzido pelo Protego
  * - `estupefaca-disparado` {alvo} e `estupefaca-acerto` {alvo, duracao}
  * No atacante: `atordoado` {duracao, origem: 'estupefaca'}.
  */
 (() => {
   const COR_ESCUDO = new THREE.Color('#9fd8ff');
   const COR_PERFEITO = new THREE.Color('#ffe28a');
+  const COR_EXPIRADO = new THREE.Color('#8a9099');
+  const SEGMENTOS_ANEL = 48;
+  const EPSILON = 1e-6;   // s, tolerância nas comparações de tempo
   const COR_ESTUPEFACA = '#ff3b3b';
 
+  // Barreira vista de dentro: véu leve, trama de losangos que corre devagar e borda mais intensa.
   const vertexEscudo = `
     varying vec3 vNormal;
     varying vec3 vVista;
+    varying vec3 vLocal;
     void main() {
       vec4 mundo = modelMatrix * vec4(position, 1.0);
+      vLocal = position;
       vNormal = normalize(mat3(modelMatrix) * normal);
       vVista = normalize(cameraPosition - mundo.xyz);
       gl_Position = projectionMatrix * viewMatrix * mundo;
@@ -44,12 +62,19 @@
     uniform vec3 cor;
     uniform float opacidade;
     uniform float brilho;
+    uniform float tempo;
     varying vec3 vNormal;
     varying vec3 vVista;
+    varying vec3 vLocal;
     void main() {
-      float borda = pow(1.0 - abs(dot(normalize(vNormal), normalize(vVista))), 2.2);
-      float alfa = opacidade * (0.18 + 0.82 * borda) + brilho * 0.35;
-      gl_FragColor = vec4(cor + brilho * 0.6, clamp(alfa, 0.0, 0.85));
+      float borda = pow(1.0 - abs(dot(normalize(vNormal), normalize(vVista))), 2.0);
+      float lon = atan(vLocal.z, vLocal.x) * 3.8197;   // 12 gomos
+      float lat = asin(clamp(vLocal.y, -1.0, 1.0)) * 3.8197 + tempo * 0.35;
+      vec2 g = abs(fract(vec2(lon + lat, lon - lat) * 0.5) - 0.5);
+      float linha = 1.0 - smoothstep(0.0, 0.06, min(g.x, g.y));
+      float onda = 0.5 + 0.5 * sin(vLocal.y * 9.0 - tempo * 2.4);
+      float alfa = opacidade * (0.14 + 0.5 * borda + linha * (0.35 + 0.25 * onda)) + brilho * 0.3;
+      gl_FragColor = vec4(cor + (linha * 0.25 + brilho * 0.6), clamp(alfa, 0.0, 0.8));
     }`;
 
   // Ponto mais próximo de `p` no segmento a-b (evita que um quadro longo atravesse a barreira).
@@ -68,7 +93,11 @@
       raio: {default: 0.9},              // m, raio da barreira em volta do jogador
       raioCorpo: {default: 0.32},        // m, alcance do impacto sem Protego (em torno do peito)
       alturaCentro: {default: 0.45},     // m abaixo dos olhos, centro do corpo e da barreira
-      janelaPerfeita: {default: 0.25},   // s entre o início do Protego e o impacto
+      janelaPerfeita: {default: 0.2},    // s entre o início do Protego e o impacto
+      duracaoMaxima: {default: 1},       // s de barreira, mesmo com o botão segurado
+      recarga: {default: 1},             // s sem Protego depois que a barreira acaba
+      reducaoParcial: {default: 0.5},    // fração do dano anulada fora do tempo perfeito
+      confirmacaoEstupefaca: {default: 0.12}, // s segurando depois do parry para sair o Estupefaça
       intervaloPerfeito: {default: 0.6}, // s sem Protego antes do início, para não premiar repetição
       atordoamento: {default: 3},        // s de Estupefaça no atacante
       velocidadeEstupefaca: {default: 14},
@@ -81,6 +110,11 @@
       this.tInicio = -Infinity;
       this.tFim = -Infinity;
       this.origemAtual = null;
+      this.recargaAte = -Infinity;
+      this.houvePerfeito = false;
+      this.anteriorPerfeito = false;
+      this.estupefacaPendente = null;
+      this.desvanecer = 0;
       this.botaoX = false;
       this.agora = 0;
       this.brilho = 0;
@@ -126,6 +160,7 @@
       this.raios = [];
       this.descartar(this.barreira);
       this.descartar(this.vermelho);
+      this.descartar(this.indicador);
     },
 
     criarVisual() {
@@ -133,7 +168,8 @@
         uniforms: {
           cor: {value: COR_ESCUDO.clone()},
           opacidade: {value: 0.55},
-          brilho: {value: 0}
+          brilho: {value: 0},
+          tempo: {value: 0}
         },
         vertexShader: vertexEscudo,
         fragmentShader: fragmentEscudo,
@@ -159,6 +195,25 @@
       this.vermelho.renderOrder = 20;
       this.vermelho.frustumCulled = false;
       this.el.object3D.add(this.vermelho);
+
+      // Recarga: anel que se completa abaixo do centro da visão, preso à cabeça.
+      const fundo = new THREE.Mesh(
+        new THREE.RingGeometry(0.02, 0.028, SEGMENTOS_ANEL),
+        new THREE.MeshBasicMaterial({color: '#2b3540', transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, fog: false})
+      );
+      this.anelRecarga = new THREE.Mesh(
+        new THREE.RingGeometry(0.02, 0.028, SEGMENTOS_ANEL, 1, Math.PI / 2, -Math.PI * 2),
+        new THREE.MeshBasicMaterial({color: COR_ESCUDO, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide})
+      );
+      this.indicador = new THREE.Group();
+      this.indicador.name = 'protego-recarga';
+      this.indicador.add(fundo, this.anelRecarga);
+      this.indicador.position.set(0, -0.2, -0.6);
+      this.indicador.visible = false;
+      this.indicador.renderOrder = 30;
+      fundo.renderOrder = 30;
+      this.anelRecarga.renderOrder = 31;
+      this.head.object3D.add(this.indicador);
     },
 
     descartar(obj) {
@@ -187,9 +242,19 @@
       return this.ativo ? this.data.raio : this.data.raioCorpo;
     },
 
+    emRecarga() {
+      return this.agora < this.recargaAte;
+    },
+
     iniciar(origem) {
       if (this.ativo) return;
+      if (this.emRecarga()) {
+        this.el.emit('protego-negado', {restante: this.recargaAte - this.agora}, false);
+        return;
+      }
       this.ativo = true;
+      this.houvePerfeito = false;
+      this.desvanecer = 0;
       this.tInicio = this.agora;
       this.origemAtual = origem;
       this.brilho = 0.6;
@@ -197,29 +262,51 @@
       this.el.emit('protego-ativado', {origem}, false);
     },
 
-    terminar() {
+    terminar(motivo = 'solto') {
       if (!this.ativo) return;
       this.ativo = false;
       this.tFim = this.agora;
-      this.barreira.visible = false;
-      this.el.emit('protego-desativado', {duracao: this.agora - this.tInicio}, false);
+      this.estupefacaPendente = null;
+      this.anteriorPerfeito = this.houvePerfeito;
+      if (motivo === 'expirado') {
+        this.desvanecer = 1;
+        this.el.emit('protego-expirado', {}, false);
+      } else {
+        this.barreira.visible = false;
+      }
+      this.el.emit('protego-desativado', {duracao: this.agora - this.tInicio, motivo}, false);
+      if (!this.houvePerfeito) {
+        this.recargaAte = this.agora + this.data.recarga;
+        this.el.emit('protego-recarga', {duracao: this.data.recarga}, false);
+      }
     },
 
-    // Resolve um impacto: 'perfeito', 'bloqueado' ou 'atingido'.
+    // Resolve um impacto: 'perfeito', 'parcial' ou 'atingido'.
     impacto({atacante = null, dano = 10} = {}) {
       if (!this.ativo) {
         this.flashDano = 1;
-        this.el.emit('jogador-atingido', {dano, atacante}, false);
+        this.el.emit('jogador-atingido', {dano, danoOriginal: dano, reducao: 0, atacante}, false);
         return 'atingido';
       }
       const d = this.data;
-      const perfeito = this.agora - this.tInicio <= d.janelaPerfeita &&
-        this.tInicio - this.tFim >= d.intervaloPerfeito;
+      // Tolerância de 1 µs: os tempos vêm em segundos de ponto flutuante (44,45 − 44,25 = 0,2000…03).
+      const semRepeticao = this.anteriorPerfeito || this.tInicio - this.tFim >= d.intervaloPerfeito - EPSILON;
+      const perfeito = this.agora - this.tInicio <= d.janelaPerfeita + EPSILON && semRepeticao;
+      const reducao = perfeito ? 1 : d.reducaoParcial;
+      const danoRecebido = dano * (1 - reducao);
       this.brilho = perfeito ? 1.4 : 0.9;
       this.barreira.material.uniforms.cor.value.copy(perfeito ? COR_PERFEITO : COR_ESCUDO);
-      this.el.emit('protego-bloqueio', {perfeito, atacante, dano}, false);
-      if (perfeito && atacante) this.estupefaca(atacante);
-      return perfeito ? 'perfeito' : 'bloqueado';
+      if (perfeito) {
+        // Estado antes do evento: um protego-fim síncrono já encontra o parry registrado.
+        this.houvePerfeito = true;
+        if (atacante) this.estupefacaPendente = {alvo: atacante, quando: this.agora + d.confirmacaoEstupefaca};
+        this.el.emit('protego-bloqueio', {perfeito, reducao, atacante, dano, danoRecebido}, false);
+        return 'perfeito';
+      }
+      this.el.emit('protego-bloqueio', {perfeito, reducao, atacante, dano, danoRecebido}, false);
+      this.flashDano = 0.5;
+      this.el.emit('jogador-atingido', {dano: danoRecebido, danoOriginal: dano, reducao, atacante}, false);
+      return 'parcial';
     },
 
     // Centro aproximado de uma entidade (caixa da malha), para mirar o Estupefaça.
@@ -298,14 +385,34 @@
       this.agora = time / 1000;
       this.lerBotaoX();
       this.centroJogador(this.centro);
+      if (this.ativo && this.agora - this.tInicio >= this.data.duracaoMaxima) this.terminar('expirado');
+      // Estupefaça só sai se o botão continuar segurado depois do parry.
+      if (this.estupefacaPendente && this.ativo && this.agora >= this.estupefacaPendente.quando) {
+        const alvo = this.estupefacaPendente.alvo;
+        this.estupefacaPendente = null;
+        this.estupefaca(alvo);
+      }
+      this.atualizarIndicador();
 
       // Barreira e aviso de dano acompanham o jogador.
       this.barreira.position.copy(this.centro);
       this.barreira.scale.setScalar(this.data.raio * (1 + this.brilho * 0.04));
       const u = this.barreira.material.uniforms;
       u.brilho.value = this.brilho;
+      u.tempo.value = this.agora;
       this.brilho = Math.max(0, this.brilho - dt * 2.5);
-      if (this.brilho === 0) u.cor.value.lerp(COR_ESCUDO, Math.min(1, dt * 4));
+      if (this.desvanecer > 0) {
+        // Barreira expirada: fica cinza e some em 0,3 s.
+        this.barreira.visible = true;
+        u.cor.value.copy(COR_EXPIRADO);
+        this.barreira.material.uniforms.opacidade.value = 0.55 * this.desvanecer;
+        this.desvanecer = Math.max(0, this.desvanecer - dt / 0.3);
+        if (this.desvanecer === 0) {
+          this.barreira.visible = false;
+          this.barreira.material.uniforms.opacidade.value = 0.55;
+          u.cor.value.copy(COR_ESCUDO);
+        }
+      } else if (this.brilho === 0) u.cor.value.lerp(COR_ESCUDO, Math.min(1, dt * 4));
       this.head.object3D.getWorldPosition(this.vermelho.position);
       this.vermelho.visible = this.flashDano > 0;
       this.vermelho.material.opacity = 0.45 * this.flashDano;
@@ -314,6 +421,15 @@
       if (!dt) return;
       this.moverProjeteis(dt);
       this.moverRaios(dt);
+    },
+
+    atualizarIndicador() {
+      const restante = this.recargaAte - this.agora;
+      this.indicador.visible = restante > 0;
+      if (restante <= 0) return;
+      const progresso = 1 - restante / this.data.recarga;
+      const segmentos = Math.max(1, Math.round(progresso * SEGMENTOS_ANEL));
+      this.anelRecarga.geometry.setDrawRange(0, segmentos * 6);
     },
 
     moverProjeteis(dt) {
