@@ -4,7 +4,7 @@ const path = require('node:path');
 const { comNavegador } = require('./ambiente.cjs');
 
 // Ensaio do painel flutuante no modo de mesa e no perfil Meta Quest 3 do IWER:
-// abas, clique, escolha da mão no primeiro uso, Y para abrir e fechar, arraste
+// abas, clique, escolha da mão no primeiro uso, ☰ para abrir e fechar, arraste
 // pelo grip e bloqueio do traçado com o painel aberto.
 // Com CAPTURAS=<pasta>, grava a textura de cada aba em PNG para conferência visual.
 const capturas = process.env.CAPTURAS;
@@ -219,20 +219,20 @@ comNavegador(async (browser, url) => {
     assert(erro < 0.001, `ponto pego fora do raio: ${(erro * 100).toFixed(2)} cm`);
   }
 
-  // Y fecha e abre; com o painel aberto, gatilho e grip não conjuram.
+  // ☰ fecha e abre; com o painel aberto, gatilho e grip não conjuram.
   await pagina.evaluate(async () => {
-    await qa.botao('y-button', 1, 'left');
-    await qa.botao('y-button', 0, 'left');
+    await qa.botao('menu', 1, 'left');
+    await qa.botao('menu', 0, 'left');
   });
   assert.equal(await visivel(), false);
   await pagina.evaluate(async () => {
-    await qa.botao('y-button', 1, 'left');
-    await qa.botao('y-button', 0, 'left');
+    await qa.botao('menu', 1, 'left');
+    await qa.botao('menu', 0, 'left');
   });
   assert.equal(await visivel(), true);
   assert.equal(await pagina.evaluate(() => qa.painel().modo), 'abas');
   assert.deepEqual(await pagina.evaluate(() => qa.log), []);
-  console.log('Quest 3: escolha da mão, abas pelo gatilho, arraste pelo grip e Y para abrir e fechar.');
+  console.log('Quest 3: escolha da mão, abas pelo gatilho, arraste pelo grip e ☰ para abrir e fechar.');
 
   assert.deepEqual(erros, []);
 });
