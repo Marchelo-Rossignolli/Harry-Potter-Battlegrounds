@@ -42,18 +42,21 @@ caddy run --config Caddyfile
 
 Abra no Meta Quest Browser o endereço HTTPS com o mesmo IP informado ao Caddy. Para estabelecer confiança no certificado HTTPS, a CA pública local do Caddy deve ser reconhecida pelo visor. Na execução padrão do Caddy para Windows, o certificado público fica em `%APPDATA%\Caddy\pki\authorities\local\root.crt`. A página do campo usa a porta TCP 443. [Instalação do Caddy](https://caddyserver.com/docs/install) · [HTTPS local com Caddy](https://caddyserver.com/docs/automatic-https#local-https)
 
-O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entrar, aperte o gatilho do controle com que deseja empunhar a varinha. O painel abre na aba **Controles**. Pressione **Y** para fechá-lo e iniciar o treino. Se esse controle perder o rastreamento, o visor indicará qual controle ativar. A interação é retomada quando a pose volta a ser rastreada.
+O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entrar, aperte o gatilho do controle com que deseja empunhar a varinha. O painel abre na aba **Controles**. Pressione o botão **☰** (Menu) do controle esquerdo para fechá-lo e iniciar o treino. Se o navegador não entregar o ☰ à página, o clique no analógico direito (**R3**) tem a mesma função. Se esse controle perder o rastreamento, o visor indicará qual controle ativar. A interação é retomada quando a pose volta a ser rastreada.
 
 | Ação | Comando no Quest |
 | --- | --- |
 | Andar na direção do olhar | Analógico esquerdo. A velocidade chega a 1,0 m/s com aceleração gradual, e a vinheta acompanha o deslocamento em VR. |
+| Correr | Clique no analógico esquerdo: 1,5 m/s até o jogador parar ou clicar de novo |
+| Aparato (desvio) | **Y**: cerca de 2 m em 0,15 s na direção do analógico esquerdo; sem analógico, para trás. Recarga de 1 s; o deslocamento para em limites e obstáculos, com vinheta mais forte. |
+| Protego | Segurar **X** |
 | Girar | Analógico direito, em passos de 30° |
 | Desenhar | Segurar o gatilho do indicador da mão da varinha, traçar e soltar |
 | Lançar a magia preparada | Na mão da varinha, pressionar o **Grip** (botão lateral) ou dar um toque curto no gatilho. Os feitiços de laço usam o gatilho. |
 | Folhear o grimório | Na mão oposta à varinha, o gatilho avança e o **Grip** volta |
-| Abrir o menu | **Y** esquerdo ou botão **Menu** quando disponível para a página |
+| Abrir e fechar o menu | Botão **☰** do controle esquerdo ou, como alternativa, clique no analógico direito (**R3**) |
 
-Os analógicos mantêm suas funções ao trocar a mão da varinha. Ao fechar a sessão VR, a posição e a rotação do jogador voltam à origem.
+Os analógicos e os botões X e Y mantêm suas funções ao trocar a mão da varinha. No computador, **Shift** corre, **R** executa o Aparato na direção do WASD, **F** segurado ativa o Protego e **M** abre o menu. O botão **Diagnóstico** da aba Controles, ou o parâmetro `?diagnostico` no endereço, mostra um painel com todos os botões e eixos dos controles. Ao fechar a sessão VR, a posição e a rotação do jogador voltam à origem.
 
 ### Conjurar no campo de treino
 
