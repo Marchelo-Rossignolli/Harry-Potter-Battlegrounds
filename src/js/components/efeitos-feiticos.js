@@ -18,6 +18,8 @@
  *   atingir algo. `feitico-orientado` {feitico: 'diffindo', corte} mostra a prévia do corte na ponta.
  * - accio e wingardium-leviosa: agem sobre objetos e ficam com os componentes dos objetos;
  *   aqui só há o clarão na ponta.
+ * - glacius (#bfefff) e depulso (#e879f9): PROVISÓRIOS. Projétil simples (núcleo e halo); a reação
+ *   (congelar e empurrar para longe) fica com alvo-boneco e objeto-lancavel. O visual final é do Design.
  *
  * Disparo: cada `feitico-disparado` traz `disparo` (inteiro único por disparo, do traçado; na
  * falta dele, um número local). O ID acompanha o efeito (`item.disparo`), o `feitico-acerto`, a
@@ -104,6 +106,27 @@
       color: '#38d9f5',
       accent: '#e6fbff',
       type: 'objeto'
+    },
+    // PROVISÓRIO: cores e velocidades provisórias até o visual definitivo de Glacius e Depulso.
+    glacius: {
+      id: 'glacius',
+      label: 'GLACIUS',
+      color: '#bfefff',
+      accent: '#ffffff',
+      type: 'projectile',
+      speed: 12.0,
+      maxLifetime: 1.4,
+      provisorio: true
+    },
+    depulso: {
+      id: 'depulso',
+      label: 'DEPULSO',
+      color: '#e879f9',
+      accent: '#fbe7ff',
+      type: 'projectile',
+      speed: 15.0,
+      maxLifetime: 1.2,
+      provisorio: true
     }
   };
 
@@ -1275,6 +1298,15 @@
           giro.add(rastro);
           camadaCompleta.add(giro);
         }
+      } else if (meta.provisorio) {
+        // PROVISÓRIO (Glacius, Depulso): núcleo claro e halo na cor do feitiço; a completa ganha um halo maior.
+        corpo.add(new THREE.Mesh(this.sharedGeos.conCore, this.material({ color: meta.accent, opacity: 0.98 })));
+        const halo = new THREE.Mesh(this.sharedGeos.impactShock, this.material({ color: meta.color, opacity: 0.45, depthWrite: false }));
+        halo.scale.setScalar(0.16);
+        corpo.add(halo);
+        const haloCompleta = new THREE.Mesh(this.sharedGeos.impactShock, this.material({ color: meta.color, opacity: 0.25, depthWrite: false }));
+        haloCompleta.scale.setScalar(0.3);
+        camadaCompleta.add(haloCompleta);
       }
 
       this.effectsRoot.add(group);

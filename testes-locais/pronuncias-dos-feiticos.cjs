@@ -12,7 +12,9 @@ const amostras = [
   { feitico: 'wingardium-leviosa', 'pt-BR': ["uingárdium leviôsa"], 'en-US': ["wingardium leviosa"] },
   { feitico: 'accio', 'pt-BR': ["áquio","aquiô","ákio","ásio"], 'en-US': ["accio","akio"] },
   { feitico: 'confringo', 'pt-BR': ["confringo","com fringo"], 'en-US': ["confringo","con fringo"] },
-  { feitico: 'diffindo', 'pt-BR': ['difindô', 'di findo'], 'en-US': ['Diffindo', 'dih fin doh'] }
+  { feitico: 'diffindo', 'pt-BR': ['difindô', 'di findo'], 'en-US': ['Diffindo', 'dih fin doh'] },
+  { feitico: 'glacius', 'pt-BR': ['glácius', 'glêicius', 'glacios', 'gleissius'], 'en-US': ['glacius', 'glay she us', 'glacier'] },
+  { feitico: 'depulso', 'pt-BR': ['depulso', 'de pulso', 'dêpulso', 'depulsa'], 'en-US': ['depulso', 'day pull so', 'the pulso'] }
 ];
 
 test('confirma o feitiço do gesto pelas transcrições nos dois idiomas', async t => {

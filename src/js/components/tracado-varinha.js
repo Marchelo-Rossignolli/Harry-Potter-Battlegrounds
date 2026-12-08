@@ -19,6 +19,7 @@
   // um traço reto que define a orientação do corte antes do disparo.
   // Pares que só se distinguem pela orientação: Confringo (Z) e Diffindo (N);
   // Wingardium Leviosa (U) e Accio (arco para cima). Por isso a projeção mantém o Y para cima.
+  // Modelos com `provisorio: true` são temporários; o resultado do reconhecimento repete a marca.
   const GESTOS = [
     {feitico: 'levioso', nome: 'Levioso', cor: '#8b3dff', pontos: [[0, 0], [0.9, 0], [0.9, 0.32], [0.48, 0.31],
       [0.26, 0.34], [0.12, 0.43], [0.09, 0.58], [0.12, 0.73], [0.24, 0.89], [0.44, 1]]},
@@ -37,7 +38,15 @@
       [0.5, 0.06], [0.94, 0.64]],
       // Variante em N mais íngreme (~75°), mais distante do Z do Confringo. Desligada por
       // padrão; liga-se com `tracado-varinha="alternativos: diffindo"`.
-      alternativo: [[0.12, 0.06], [0.34, 0.96], [0.64, 0.04], [0.88, 0.94]]}
+      alternativo: [[0.12, 0.06], [0.34, 0.96], [0.64, 0.04], [0.88, 0.94]]},
+    // PROVISÓRIO: Glacius e Depulso usam traçados temporários até a chegada dos desenhos
+    // definitivos (09/12). Glacius: círculo fechado, começando no alto e girando no sentido
+    // horário. Depulso: "V" da esquerda para a direita, o inverso do arco ∩ do Accio. Uma seta ">"
+    // foi descartada nos ensaios porque se confundia com o "7" do Expelliarmus no traço apressado.
+    {feitico: 'glacius', nome: 'Glacius', cor: '#bfefff', provisorio: true, pontos: [[0.5, 1], [0.75, 0.93],
+      [0.93, 0.75], [1, 0.5], [0.93, 0.25], [0.75, 0.07], [0.5, 0], [0.25, 0.07], [0.07, 0.25], [0, 0.5],
+      [0.07, 0.75], [0.25, 0.93], [0.5, 1]]},
+    {feitico: 'depulso', nome: 'Depulso', cor: '#e879f9', provisorio: true, pontos: [[0, 1], [0.5, 0], [1, 1]]}
   ];
 
   // Traço de orientação do corte: razão mínima entre a distância das pontas e o
@@ -54,9 +63,9 @@
 
   // Modelos normalizados; `alternativos` lista os feitiços que usam a variante da tabela.
   function montarModelos(alternativos = []) {
-    return GESTOS.map(({feitico, nome, cor, modo = 'disparo', pontos, alternativo}) => {
+    return GESTOS.map(({feitico, nome, cor, modo = 'disparo', provisorio = false, pontos, alternativo}) => {
       const usados = alternativo && alternativos.includes(feitico) ? alternativo : pontos;
-      return {feitico, nome, cor, modo, samples: normalize(usados.map(([x, y]) => new THREE.Vector2(x, y)))};
+      return {feitico, nome, cor, modo, provisorio, samples:normalize(usados.map(([x, y]) => new THREE.Vector2(x, y)))};
     });
   }
 
@@ -117,8 +126,10 @@
       }
     }
     if (lowest > LIMIAR || second - lowest < MARGEM) return null;
-    return {feitico: best.feitico, nome: best.nome, cor: best.cor, modo: best.modo,
+    const resultado = {feitico: best.feitico, nome: best.nome, cor: best.cor, modo: best.modo,
       confianca: Math.max(0, 1 - lowest)};
+    if (best.provisorio) resultado.provisorio = true;
+    return resultado;
   }
 
   // Traço reto de orientação do corte: {angulo, inicio, fim} ou null. O ângulo, em

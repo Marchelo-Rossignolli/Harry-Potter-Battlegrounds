@@ -6,6 +6,11 @@
 //   puxar(destino, {conjuracao}), balancar(), soltar(), receberDano(n).
 // Eventos ouvidos no próprio elemento: `feitico-acerto` (dano imediato, impulso e Levioso)
 // e `feitico-dano` (dano contínuo). Ao acertar o boneco em voo, emite `objeto-impacto` nele.
+// PROVISÓRIO: Glacius congela o objeto no lugar por 3 s (simples) ou 5 s (completa), com
+// `objeto-congelado` {objeto, duracao, conjuracao, disparo} e `objeto-descongelado`. A voz confirmada
+// depois do acerto (`feitico-conjuracao` na cena, com o ID do mesmo disparo) leva o gelo a 5 s contados
+// do impacto. Depulso quebra o gelo na hora e arremessa o objeto para longe do jogador, mesmo quando
+// flutua depois do Accio ou do Levioso. Nenhum dos dois causa dano.
 (() => {
   const TIPOS = {
     caixote: {vida: 40, raio: 0.34, colisao: 0.24, altura: 0.48, pesado: false, cores: [0x764e2e, 0xd3ac69, 0x2f363a]},
@@ -23,6 +28,11 @@
     expelliarmus: [10, 20], confringo: [13, 25], bombarda: [18, 35], diffindo: [23, 45], crucio: [0, 0]
   };
   const IMPULSO = {expelliarmus: 2.5, bombarda: 3.5, confringo: 2, diffindo: 1};
+  // PROVISÓRIO: impulso do Depulso (m/s) e tempo do Glacius (ms) por conjuração.
+  const DEPULSO = {simples: 5, completa: 7.5};
+  const GLACIUS_MS = {simples: 3000, completa: 5000};
+  // Janela da promoção tardia pela voz, a mesma do boneco (alvo-boneco.janelaPromocao).
+  const PROMOCAO_MS = 2000;
 
   const chave = nome => String(nome || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
   const tipoConjuracao = c => (c?.tipo || c) === 'completa' ? 'completa' : 'simples';
@@ -58,6 +68,7 @@
       this.conjuracaoVoo = 'simples';
       this.leviosoAte = 0;
       this.flutuarAte = 0;
+      this.congeladoAte = 0;
       this.balanco = null;
       this.lascas = [];
       this.origem = this.el.object3D.position.clone();
@@ -72,6 +83,7 @@
       }
       this.onAcerto = this.onAcerto.bind(this);
       this.onDano = event => this.receberDano(event.detail?.dano || 0);
+      this.onConjuracao = this.onConjuracao.bind(this);
     },
 
     // Substituto com as medidas do colisor enquanto o modelo não estiver disponível.
@@ -87,15 +99,22 @@
     play() {
       this.el.addEventListener('feitico-acerto', this.onAcerto);
       this.el.addEventListener('feitico-dano', this.onDano);
+      this.el.sceneEl.addEventListener('feitico-conjuracao', this.onConjuracao);
     },
 
     pause() {
       this.el.removeEventListener('feitico-acerto', this.onAcerto);
       this.el.removeEventListener('feitico-dano', this.onDano);
+      this.el.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
     },
 
     remove() {
       this.limparLascas();
+      if (this.gelo) {
+        this.gelo.removeFromParent();
+        this.gelo.geometry.dispose();
+        this.gelo.material.dispose();
+      }
       clearTimeout(this.retorno);
     },
 
@@ -112,6 +131,14 @@
       const conjuracao = tipoConjuracao(d.conjuracao);
       if (feitico === 'levioso') {
         this.levitarLevioso(conjuracao);
+        return;
+      }
+      if (feitico === 'glacius') {
+        this.congelar(conjuracao, d.disparo ?? null);
+        return;
+      }
+      if (feitico === 'depulso') {
+        this.repelir(d.direcao, conjuracao);
         return;
       }
       const forca = IMPULSO[feitico];
@@ -131,6 +158,75 @@
       if (this.estado !== 'livre') return;
       this.leviosoAte = performance.now() + (conjuracao === 'completa' ? 4000 : 2000);
       this.alturaLevioso = conjuracao === 'completa' ? 1.5 : 1.0;
+      this.emVoo = false;
+      this.parado = false;
+    },
+
+    // PROVISÓRIO (Glacius): para no lugar, inclusive no ar; o tempo de um novo Glacius não encurta o atual.
+    // `inicio` é o instante do impacto; na promoção, o gelo conta a partir dele.
+    congelar(conjuracao, disparo = null, inicio = performance.now()) {
+      const duracao = GLACIUS_MS[conjuracao];
+      const fim = inicio + duracao;
+      if (fim <= performance.now()) return;
+      this.congeladoAte = Math.max(this.congeladoAte, fim);
+      if (conjuracao === 'simples' && disparo != null) {
+        this.glaciusSimples = {disparo, inicio};
+      } else if (this.glaciusSimples?.disparo === disparo) {
+        this.glaciusSimples = null;
+      }
+      this.mostrarGelo(true);
+      this.el.emit('objeto-congelado', {objeto: this.tipo, duracao: duracao / 1000, conjuracao, disparo}, true);
+    },
+
+    // Voz confirmada depois do acerto: só o Glacius simples do mesmo disparo passa à completa.
+    onConjuracao(event) {
+      const d = event.detail || {};
+      if (d.momento !== 'voz' || d.tipo !== 'completa' || chave(d.feitico) !== 'glacius') return;
+      const registro = this.glaciusSimples;
+      if (!registro || this.quebrado) return;
+      const efeitos = this.el.sceneEl.components['efeitos-feiticos'];
+      const disparo = d.disparo ?? efeitos?.disparoPromovido?.('glacius', d) ?? null;
+      if (disparo !== registro.disparo || performance.now() - registro.inicio > PROMOCAO_MS) return;
+      this.glaciusSimples = null;
+      this.congelar('completa', disparo, registro.inicio);
+    },
+
+    descongelar() {
+      if (!this.congeladoAte) return;
+      this.congeladoAte = 0;
+      this.glaciusSimples = null;
+      this.mostrarGelo(false);
+      this.el.emit('objeto-descongelado', {objeto: this.tipo}, true);
+    },
+
+    mostrarGelo(visivel) {
+      if (!this.gelo && visivel) {
+        const lado = this.colisao * 2 + 0.06;
+        const geometria = new THREE.BoxGeometry(lado, this.altura + 0.06, lado);
+        geometria.translate(0, this.altura / 2, 0);
+        this.gelo = new THREE.Mesh(geometria, new THREE.MeshBasicMaterial({
+          color: '#bfefff', transparent: true, opacity: 0.4, depthWrite: false
+        }));
+        this.gelo.name = 'spell-ignore-raycast';
+        this.el.object3D.add(this.gelo);
+      }
+      if (this.gelo) this.gelo.visible = visivel;
+    },
+
+    // PROVISÓRIO (Depulso): quebra o gelo na hora e dá um impulso horizontal forte no sentido do
+    // feitiço, com leve subida. Solta o objeto que flutua depois do Accio ou do Levioso; o laço
+    // segurado não é desfeito.
+    repelir(direcao, conjuracao) {
+      this.descongelar();
+      if (this.estado === 'levitando') return;
+      if (this.estado === 'puxando') this.soltar();
+      this.leviosoAte = 0;
+      const dir = direcao ? this.tmp.set(direcao.x, 0, direcao.z) : this.tmp.set(0, 0, -1);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+      dir.normalize();
+      const forca = DEPULSO[conjuracao] * (this.pesado ? 0.6 : 1);
+      this.velocidade.copy(dir).multiplyScalar(forca);
+      this.velocidade.y = forca * 0.3;
       this.emVoo = false;
       this.parado = false;
     },
@@ -205,6 +301,7 @@
       this.estado = 'livre';
       this.emVoo = false;
       this.velocidade.set(0, 0, 0);
+      this.descongelar();
       this.el.object3D.visible = false;
       this.el.classList.remove('alvo-feitico', 'obstaculo-feitico');
       this.criarLascas(centro);
@@ -258,6 +355,10 @@
       if (!dt) return;
       if (this.lascas.length) this.animarLascas(dt);
       if (this.quebrado) return;
+      if (this.congeladoAte) {
+        if (performance.now() < this.congeladoAte) return;
+        this.descongelar();
+      }
       const o = this.el.object3D;
       if (this.balanco) {
         const p = (performance.now() - this.balanco.inicio) / this.balanco.duracao;
