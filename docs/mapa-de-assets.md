@@ -29,7 +29,7 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | --- | --- | --- |
 | `src/assets/models/patio-de-treino.glb` | Modelo 3D (`.glb`, 3.527 KB, 13 malhas, 1 textura embutida) | `src/index.html` (`#courtyard-model` em `#field-bounds`); colisão de feitiços em `src/js/components/efeitos-feiticos.js` e limites espaciais em `locomocao-jogador.js` e `objeto-lancavel.js` |
 | `src/assets/models/boneco-de-palha.glb` | Modelo 3D (`.glb`, 105,8 KB, 1 malha, 9 materiais) | `src/index.html` (`#dummy-model` em `#training-dummy`); alvo de vida, dano e reações em `src/js/components/alvo-boneco.js` |
-| `src/assets/models/varinha.glb` | Modelo 3D (`.glb`, 88,3 KB, 1 malha, 9 materiais) | `src/index.html` (`#wand-model` em `#grip`, filho de `#wand-hand`); empunhadura e mira em `src/js/components/controle-varinha.js` |
+| `src/assets/models/varinha.glb` | Modelo 3D (`.glb`, 85,4 KB, 1 malha, 5 materiais) | `src/index.html` (`#wand-model` em `#grip`, filho de `#wand-hand`); empunhadura e mira em `src/js/components/controle-varinha.js` |
 | `src/assets/models/grimorio.glb` | Modelo 3D (`.glb`, 44,0 KB, 6 malhas, 5 materiais) | `src/index.html` (`#grimorio-model` em `#grimorio-livro`); livro aberto na mão secundária com troca de páginas em `src/js/components/grimorio.js` |
 | `src/assets/models/caixote.glb` | Modelo 3D (`.glb`, 39,7 KB, 4 malhas, 5 materiais) | `src/index.html` (`#caixote-model` em 2 instâncias `.objeto-lancavel`); física, dano e arremesso em `src/js/components/objeto-lancavel.js` |
 | `src/assets/models/barril.glb` | Modelo 3D (`.glb`, 69,2 KB, 5 malhas, 5 materiais) | `src/index.html` (`#barril-model` em 2 instâncias `.objeto-lancavel`); objeto pesado controlado em `src/js/components/objeto-lancavel.js` |
