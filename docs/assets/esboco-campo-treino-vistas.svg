@@ -1,55 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc">
-  <title id="title">Campo de treino e arena do vertical slice — planta baixa e corte longitudinal da Entrega 04</title>
-  <desc id="desc">Pátio de 13,00 por 15,60 metros (X de −6,50 a +6,50 m; Z de −10,40 a +5,20 m), com a frente (−Z) no alto da planta. O perímetro de locomoção e Aparato ocupa 12,00 por 14,30 metros (X de −6,00 a +6,00 m; Z de −9,60 a +4,70 m), com margens de 0,50 m nas laterais e no fundo e 0,80 m diante do muro frontal. O corredor central livre de 4,00 metros liga a origem do jogador (0,00; 0,00) ao boneco de treino (0,00; −4,00). Estão demarcadas as estações do tutorial prático (T1 partida/menu/grimório na área rastreada 2 × 2 m; T2 locomoção, corrida e Aparato de 2,00 m em 0,15 s com anéis de destino no piso em (0,00; −1,80) e (+2,00; 0,00) e recuo padrão em (0,00; +2,00); T3 conjuração, voz e barreira Protego de raio 0,90 m no corredor central), a zona de combos com seis objetos lançáveis nas alas (|X| ≥ 2,35 m), a arena do duelo contra o NPC inimigo centrado em (0,00; −7,00) com raio de deslocamento R = 2,00 m (Z de −9,00 a −5,00 m, distância longitudinal de 4,00 a 10,00 m a partir da faixa ativa Z de −1,00 a +1,00 m e até 12,50 m em recuo a Z = +3,50 m) e os corredores seguros de Aparato (transversal sul 12,00 × 6,20 m, laterais externos de 2,20 m de largura com |X| ≥ 3,80 m e corredor central de 2,20 m entre as balizas).</desc>
+  <title id="title">Campo de treino, mini ponte e área da prova — planta baixa e corte longitudinal da Entrega 04</title>
+  <desc id="desc">Planta baixa e corte longitudinal do pátio existente (13,00 por 15,60 m; X de −6,50 a +6,50 m; Z de −10,40 a +5,20 m) conectado, pelo lado +Z atrás do jogador, a uma mini ponte plana no mesmo nível (Y = 0,00 m, sem vão, sem altura e sem rio; 2,20 por 3,50 m; X de −1,10 a +1,10 m; Z de +5,20 a +8,70 m) e à área da prova de combos (7,00 por 11,50 m; X de −3,50 a +3,50 m; Z de +8,70 a +20,20 m), especificadas como modelo separado area-prova.glb. A inspeção de patio-de-treino.glb identifica mureta sul contínua em Z = +4,93..+5,48 m (altura 1,20 m), exigindo abertura central de 2,20 m (X de −1,10 a +1,10 m) alinhada ao arco existente do Pórtico dos jardins (Z = +6,75..+7,55 m, vão livre 2,22 por 2,82 m). A área da prova dispõe da marca de início no chão em (0,00; 0,00; +10,00), de um objeto lançável lateral (caixote ou balde) em (+1,60; 0,00; +11,20) fora do corredor central para Wingardium Leviosa, e de duas posições livres para o espantalho inimigo parado (boneco-inimigo.glb, sem revide, alternando apenas entre rodadas): perto em (0,00; 0,00; +14,00), a 4,00 m da marca, e longe em (0,00; 0,00; +17,50), a 7,50 m da marca (dentro do alcance de 8,00 m de Accio simples). O pátio preserva o corredor livre de 4,00 m até o boneco de treino (0,00; 0,00; −4,00), as balizas (±1,50; 1,20; −4,00), os seis objetos lançáveis nas alas (|X| ≥ 2,35 m), os anéis do tutorial e o Protego (r = 0,90 m).</desc>
   <!--
     Escalas (fontes: src/index.html, src/js/components/locomocao-jogador.js, objeto-lancavel.js,
-    alvo-boneco.js, docs/desafio-entrega-04.md e src/assets/models/patio-de-treino.glb):
-    - Planta X–Z: 40 unidades gráficas por metro; origem do jogador em (400, 696);
-      X cresce para a direita (x = 400 + 40·X) e −Z (frente) aponta para o alto (y = 696 + 40·Z).
-    - Corte Y–Z: escala isotrópica de 80 unidades gráficas por metro; Z = 0 em x = 1010 (x = 1010 − 80·Z),
-      piso (Y = 0) em y = 560 (y = 560 − 80·Y); −Z cresce para a direita e Y para o alto.
+    alvo-boneco.js, src/assets/models/patio-de-treino.glb e area-prova.glb):
+    - Planta X–Z: 20 unidades gráficas por metro; origem do jogador em (400, 484);
+      X cresce para a direita (x = 400 + 20·X) e −Z (frente do pátio) aponta para o alto (y = 484 + 20·Z).
+    - Corte Y–Z: escala isotrópica de 30 unidades gráficas por metro; Z = 0 em x = 1230 (x = 1230 + 30·Z),
+      piso (Y = 0) em y = 540 (y = 540 − 30·Y); −Z à esquerda (boneco), +Z à direita (ponte e prova), Y para o alto.
   -->
   <defs>
-    <pattern id="grade" patternUnits="userSpaceOnUse" x="400" y="696" width="40" height="40">
-      <path d="M0 40V0H40" fill="none" stroke="#c3c9b6" stroke-width="1"/>
+    <pattern id="grade" patternUnits="userSpaceOnUse" x="400" y="484" width="20" height="20">
+      <path d="M0 20V0H20" fill="none" stroke="#c3c9b6" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="grade-prova" patternUnits="userSpaceOnUse" x="400" y="484" width="20" height="20">
+      <path d="M0 20V0H20" fill="none" stroke="#b9c6be" stroke-width="0.9"/>
     </pattern>
     <pattern id="hachura" width="10" height="10" patternUnits="userSpaceOnUse">
       <path d="M-1 1L1-1M0 10L10 0M9 11L11 9" fill="none" stroke="#69786b" stroke-width="1.2"/>
     </pattern>
-    <marker id="arr-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M1 1.5L9 5L1 8.5Z" fill="#236b70"/>
+    <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#ae7731"/>
     </marker>
-    <marker id="arr-npc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M1 1.5L9 5L1 8.5Z" fill="#a63a2b"/>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#1d595e"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#9c2f2f"/>
     </marker>
     <style>
       text { fill:#244238; font:22px 'Segoe UI',Arial,sans-serif }
       .eyebrow { font:700 20px 'Segoe UI',Arial,sans-serif; letter-spacing:3px; fill:#466051 }
-      .display { font:54px Georgia,serif; letter-spacing:-1px }
-      .section { font:33px Georgia,serif }
+      .display { font:45px Georgia,serif; letter-spacing:-1px }
+      .section { font:31px Georgia,serif }
       .strong { font-weight:700 }
-      .minor { fill:#466051; font-size:20px }
-      .dim { font:700 20px 'Segoe UI',Arial,sans-serif; fill:#8a6233 }
-      .tick { font:18px Consolas,'Courier New',monospace; fill:#466051 }
-      .note { font:italic 20px Georgia,serif; fill:#466051 }
-      .foot { font:19px 'Segoe UI',Arial,sans-serif; fill:#466051 }
-      .dimline { fill:none; stroke:#97723f; stroke-width:2 }
-      .leader { fill:none; stroke:#6f8173; stroke-width:1.5 }
-      .axis { fill:none; stroke:#628674; stroke-width:1.4; stroke-dasharray:10 6 }
-      .perim { fill:none; stroke:#b98836; stroke-width:3 }
-      .ring { fill:none; stroke:#b98836; stroke-width:2.2; stroke-dasharray:6 4 }
-      .tut-ring { fill:#efbf71; fill-opacity:0.18; stroke:#c48b28; stroke-width:2.4 }
-      .dash-edge { fill:none; stroke:#236b70; stroke-width:1.5; stroke-dasharray:6 4 }
-      .dash-lbl { font:700 13px 'Segoe UI',Arial,sans-serif; fill:#1d595e; letter-spacing:0.5px }
-      .npc-lbl { font:700 13.5px 'Segoe UI',Arial,sans-serif; fill:#8f2d20; letter-spacing:0.3px }
-      .combo-lbl { font:700 13px 'Segoe UI',Arial,sans-serif; fill:#8a5a18; letter-spacing:0.3px }
-      .protego-lbl { font:700 14.5px 'Segoe UI',Arial,sans-serif; fill:#1f6f8b }
-      .badge-txt { font:700 13px 'Segoe UI',Arial,sans-serif; fill:#f8f6ed }
-      .obj-lbl { font:700 14.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
-      .obj-sub { font:11.5px Consolas,'Courier New',monospace; fill:#466051 }
-      .cal-lbl { font:700 17.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
-      .cal-val { font:16px Consolas,'Courier New',monospace; fill:#466051 }
-      .cal-note { font:16px 'Segoe UI',Arial,sans-serif; fill:#466051 }
+      .minor { fill:#466051; font-size:18px }
+      .dim { font:700 18px 'Segoe UI',Arial,sans-serif; fill:#8a6233 }
+      .tick { font:15.5px Consolas,'Courier New',monospace; fill:#466051 }
+      .note { font:italic 19px Georgia,serif; fill:#466051 }
+      .foot { font:18px 'Segoe UI',Arial,sans-serif; fill:#466051 }
+      .dimline { fill:none; stroke:#97723f; stroke-width:1.8 }
+      .leader { fill:none; stroke:#6f8173; stroke-width:1.4 }
+      .axis { fill:none; stroke:#628674; stroke-width:1.2; stroke-dasharray:8 5 }
+      .perim { fill:none; stroke:#b98836; stroke-width:2.5 }
+      .perim-prova { fill:none; stroke:#236b70; stroke-width:2.4; stroke-dasharray:7 4 }
+      .ring { fill:none; stroke:#b98836; stroke-width:1.8; stroke-dasharray:4 3 }
+      .tut-ring { fill:#efbf71; fill-opacity:0.22; stroke:#c48b28; stroke-width:2 }
+      .lbl-sm { font:700 13.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
+      .lbl-sub { font:12px Consolas,'Courier New',monospace; fill:#466051 }
+      .lbl-prova { font:700 13.5px 'Segoe UI',Arial,sans-serif; fill:#1d595e }
+      .lbl-alvo { font:700 13.5px 'Segoe UI',Arial,sans-serif; fill:#8f2d20 }
+      .cal-lbl { font:700 16.5px 'Segoe UI',Arial,sans-serif; fill:#244238 }
+      .cal-val { font:15px Consolas,'Courier New',monospace; fill:#466051 }
+      .cal-note { font:15.5px 'Segoe UI',Arial,sans-serif; fill:#466051 }
     </style>
   </defs>
 
@@ -57,416 +60,405 @@
 
   <!-- Cabeçalho -->
   <path d="M60 22H1860" stroke="#244238" stroke-width="4"/>
-  <text x="64" y="58" class="eyebrow">HARRY POTTER BATTLEGROUNDS · ENTREGA 04</text>
-  <text x="62" y="118" class="display">Campo de treino e arena do vertical slice</text>
-  <text x="1856" y="118" text-anchor="end" class="note" style="font-size:24px">Tutorial prático, zona de combos, duelo PvE e corredores de Aparato</text>
-  <path d="M60 144H1860" stroke="#a8b2a3" stroke-width="2"/>
-  <path d="M852 168V1006" stroke="#a8b2a3" stroke-width="2"/>
+  <text x="64" y="56" class="eyebrow">HARRY POTTER BATTLEGROUNDS · ENTREGA 04</text>
+  <text x="62" y="114" class="display">Campo de treino, mini ponte e área da prova</text>
+  <text x="1856" y="114" text-anchor="end" class="note" style="font-size:21px">Extensão plana em +Z (area-prova.glb) · marca de início e alvos a 4 m e 7,5 m</text>
+  <path d="M60 140H1860" stroke="#a8b2a3" stroke-width="2"/>
+  <path d="M856 164V1008" stroke="#a8b2a3" stroke-width="2"/>
 
-  <!-- ============ PLANTA X–Z (40 u/m, origem em 400,696) ============ -->
-  <text x="64" y="190" class="eyebrow">PLANTA BAIXA · X–Z</text>
-  <text x="62" y="230" class="section">Zonas, arena de duelo e corredores</text>
+  <!-- ============ PLANTA BAIXA X–Z (20 u/m; origem em 400, 484) ============ -->
+  <text x="64" y="186" class="eyebrow">PLANTA BAIXA · X–Z (20 u/m)</text>
+  <text x="62" y="224" class="section">Pátio, emenda em +Z e área da prova</text>
 
-  <!-- Entorno simplificado, além dos muros -->
-  <path d="M140 264l8-13 8 13Z" fill="#466051"/>
-  <text x="160" y="270" class="note" style="font-size:18px">Castelo e observatório</text>
-  <path d="M644 264l8-13 8 13Z" fill="#466051"/>
-  <text x="638" y="270" text-anchor="end" class="note" style="font-size:18px">Estande da Sonserina</text>
-  <path d="M26 630l13-8v16Z" fill="#466051"/>
-  <text x="41" y="564" transform="rotate(-90 41 564)" text-anchor="middle" class="note" style="font-size:19px">Estufa</text>
+  <!-- Entorno norte -->
+  <path d="M270 262l7-11 7 11Z" fill="#466051"/>
+  <text x="288" y="266" class="note" style="font-size:15.5px">Castelo (−Z)</text>
+  <path d="M516 262l7-11 7 11Z" fill="#466051"/>
+  <text x="512" y="266" text-anchor="end" class="note" style="font-size:15.5px">Tribuna</text>
 
-  <!-- Pátio 13,00 × 15,60 m: X −6,50..+6,50 → x 140..660; Z −10,40..+5,20 → y 280..904 -->
-  <rect x="140" y="280" width="520" height="624" fill="#e6ead8"/>
-  <rect x="140" y="280" width="520" height="624" fill="url(#grade)"/>
-  <rect x="140" y="280" width="520" height="624" fill="none" stroke="#466051" stroke-width="6"/>
-  <path d="M400 280V904M140 696H660" class="axis"/>
+  <!-- Árvores de Jardins do vale ao redor da extensão (referência de folga geométrica) -->
+  <!-- Pós-pórtico: esq X −4,99..−3,63 Z 7,33..8,69 → x 300..327 y 631..658; dir X 3,40..4,58 Z 7,41..8,58 → x 468..492 y 632..656 -->
+  <circle cx="314" cy="644" r="13" fill="#9fb59a" fill-opacity="0.45" stroke="#5f7a5c" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <circle cx="480" cy="644" r="12" fill="#9fb59a" fill-opacity="0.45" stroke="#5f7a5c" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <!-- Fundo da clareira: Z 18,8..21,0 -->
+  <circle cx="294" cy="872" r="12" fill="#9fb59a" fill-opacity="0.40" stroke="#5f7a5c" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <circle cx="350" cy="906" r="11" fill="#9fb59a" fill-opacity="0.40" stroke="#5f7a5c" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <circle cx="488" cy="898" r="12" fill="#9fb59a" fill-opacity="0.40" stroke="#5f7a5c" stroke-width="1.2" stroke-dasharray="3 2"/>
 
-  <!-- Corredores seguros de Aparato (dash) em U contínuo:
-       Lateral esq. X −6,00..−3,80 (x 160..248), lateral dir. X +3,80..+6,00 (x 552..640),
-       transversal sul X −6,00..+6,00 × Z −1,50..+4,70 (y 636..884) -->
-  <path d="M160 312H248V636H552V312H640V884H160Z" fill="#2e8388" fill-opacity="0.11"/>
-  <path d="M248 312V636H552V312" class="dash-edge"/>
-  <text x="196" y="392" transform="rotate(-90 196 392)" text-anchor="middle" class="dash-lbl">CORREDOR DASH</text>
-  <text x="215" y="392" transform="rotate(-90 215 392)" text-anchor="middle" class="obj-sub" style="fill:#1d595e">2,20 m</text>
-  <text x="604" y="392" transform="rotate(90 604 392)" text-anchor="middle" class="dash-lbl">CORREDOR DASH</text>
-  <text x="585" y="392" transform="rotate(90 585 392)" text-anchor="middle" class="obj-sub" style="fill:#1d595e">2,20 m</text>
-  <text x="400" y="870" text-anchor="middle" class="dash-lbl">CORREDOR SEGURO DE APARATO · 12,00 × 6,20 m (Z −1,50..+4,70)</text>
+  <!-- === 1. PÁTIO EXISTENTE: 13,00 × 15,60 m (X −6,50..+6,50 → x 270..530; Z −10,40..+5,20 → y 276..588) === -->
+  <rect x="270" y="276" width="260" height="312" fill="#e6ead8"/>
+  <rect x="270" y="276" width="260" height="312" fill="url(#grade)"/>
+  <!-- Muros do pátio COM abertura central de 2,20 m na mureta sul (X −1,10..+1,10 → x 378..422 em y = 588) -->
+  <path d="M378 588H270V276H530V588H422" fill="none" stroke="#466051" stroke-width="5"/>
+  <!-- Destaque tracejado do vão a abrir na mureta sul (Z +4,93..+5,48) -->
+  <line x1="378" y1="588" x2="422" y2="588" stroke="#c84b38" stroke-width="3.2" stroke-dasharray="4 3"/>
 
-  <!-- Perímetro de locomoção: X −6,00..+6,00 (x 160..640); Z −9,60..+4,70 (y 312..884) -->
-  <rect x="160" y="312" width="480" height="572" fill="none" class="perim"/>
-  <path d="M170 334V322H182 M630 334V322H618 M170 862V874H182 M630 862V874H618" fill="none" stroke="#b98836" stroke-width="2.2"/>
-  <rect x="262" y="315" width="276" height="19" fill="#e6ead8" fill-opacity="0.92"/>
-  <text x="400" y="329" text-anchor="middle" class="dim" style="font-size:14px">PERÍMETRO LOCOMOÇÃO · 12,00 × 14,30 m</text>
-  <!-- Margem 0,80 m frontal -->
-  <path d="M582 280V312" class="dimline"/>
-  <text x="590" y="302" class="dim" style="font-size:15px">0,80 m</text>
+  <!-- === 2. MINI PONTE (area-prova.glb): 2,20 × 3,50 m (X −1,10..+1,10 → x 378..422; Z +5,20..+8,70 → y 588..658) === -->
+  <rect x="378" y="588" width="44" height="70" fill="#dde8e3"/>
+  <rect x="378" y="588" width="44" height="70" fill="url(#grade-prova)"/>
+  <path d="M378 588V658 M422 588V658" fill="none" stroke="#1d595e" stroke-width="3"/>
 
-  <!-- Cotas de Z (esquerda) -->
-  <path d="M132 280H142M132 312H142M132 336H142M132 416H142M132 536H142M132 636H142M132 696H142M132 776H142M132 884H142M132 904H142" stroke="#466051" stroke-width="1.6"/>
-  <text x="126" y="285" text-anchor="end" class="tick" style="font-size:16px">−10,4</text>
-  <text x="126" y="316" text-anchor="end" class="tick" style="font-size:16px;fill:#8a6233">−9,6</text>
-  <text x="126" y="341" text-anchor="end" class="tick" style="font-size:15px;fill:#8f2d20">−9,0</text>
-  <text x="126" y="421" text-anchor="end" class="tick" style="font-size:16px;fill:#8f2d20">−7,0</text>
-  <text x="126" y="541" text-anchor="end" class="tick" style="font-size:16px">−4,0</text>
-  <text x="126" y="641" text-anchor="end" class="tick" style="font-size:15px;fill:#1d595e">−1,5</text>
-  <text x="126" y="701" text-anchor="end" class="tick" style="font-size:16px">0,0</text>
-  <text x="126" y="781" text-anchor="end" class="tick" style="font-size:15px;fill:#1d595e">+2,0</text>
-  <text x="126" y="886" text-anchor="end" class="tick" style="font-size:16px;fill:#8a6233">+4,7</text>
-  <text x="126" y="908" text-anchor="end" class="tick" style="font-size:16px">+5,2</text>
+  <!-- Pórtico dos jardins existente (Z +6,75..+7,55 → y 619..635; pilares X ±1,11..±2,00 → x 360..377.8 e 422.2..440; alas até ±6,13 → x 277..523) -->
+  <rect x="277" y="621" width="100.8" height="12" fill="#b4b9a8" stroke="#466051" stroke-width="1.4"/>
+  <rect x="422.2" y="621" width="100.8" height="12" fill="#b4b9a8" stroke="#466051" stroke-width="1.4"/>
+  <rect x="377.8" y="621" width="44.4" height="12" fill="none" stroke="#466051" stroke-width="1.3" stroke-dasharray="3 2"/>
 
-  <!-- ===== ARENA DO DUELO CONTRA O NPC INIMIGO: centro (0,00; −7,00) → (400, 416), R = 2,00 m (80 u) ===== -->
-  <circle cx="400" cy="416" r="80" fill="#c84b38" fill-opacity="0.12" stroke="#a63a2b" stroke-width="2.4" stroke-dasharray="8 5"/>
-  <text x="400" y="376" text-anchor="middle" class="npc-lbl">ARENA DUELO</text>
-  <text x="400" y="392" text-anchor="middle" class="obj-sub" style="fill:#8f2d20">NPC (0,00; −7,00)</text>
-  <!-- Raio R = 2,00 m -->
-  <line x1="412" y1="416" x2="475" y2="416" stroke="#a63a2b" stroke-width="1.8" marker-end="url(#arr-npc)"/>
-  <text x="444" y="435" text-anchor="middle" class="npc-lbl" style="font-size:12.5px">R = 2,00 m</text>
-  <!-- Marcador do NPC inimigo em (400, 416) -->
-  <circle cx="400" cy="416" r="11.5" fill="#f2d5cd" stroke="#a63a2b" stroke-width="2.4"/>
-  <circle cx="400" cy="416" r="4.2" fill="#a63a2b"/>
-  <text x="400" y="464" text-anchor="middle" class="obj-sub" style="fill:#8f2d20">Z −9,0..−5,0</text>
+  <!-- === 3. ÁREA DA PROVA (area-prova.glb): 7,00 × 11,50 m (X −3,50..+3,50 → x 330..470; Z +8,70..+20,20 → y 658..888) === -->
+  <rect x="330" y="658" width="140" height="230" fill="#dde8e3"/>
+  <rect x="330" y="658" width="140" height="230" fill="url(#grade-prova)"/>
+  <path d="M378 658H330V888H470V658H422" fill="none" stroke="#1d595e" stroke-width="4"/>
 
-  <!-- ===== ZONA DE COMBOS (6 objetos lançáveis nas alas |X| >= 2,35 m) ===== -->
-  <!-- Ala esquerda: x 256..320, y 492..626 -->
-  <rect x="256" y="492" width="64" height="134" rx="8" fill="#c98a2e" fill-opacity="0.11" stroke="#b07624" stroke-width="1.6" stroke-dasharray="5 4"/>
-  <text x="288" y="482" text-anchor="middle" class="combo-lbl">COMBOS (3)</text>
-  <!-- Ala direita: x 480..544, y 484..622 -->
-  <rect x="480" y="484" width="64" height="138" rx="8" fill="#c98a2e" fill-opacity="0.11" stroke="#b07624" stroke-width="1.6" stroke-dasharray="5 4"/>
-  <text x="512" y="474" text-anchor="middle" class="combo-lbl">COMBOS (3)</text>
+  <!-- Eixos X=0 e Z=0 -->
+  <path d="M400 276V888M270 484H530" class="axis"/>
 
-  <!-- Corredor livre central (4,00 m) e cone entre jogador e balizas (±20,6°) -->
-  <rect x="356" y="562" width="88" height="94" fill="#d9e5d3" fill-opacity="0.45"/>
-  <path d="M400 696 340 536H460Z" fill="#c0d1bd" opacity=".45"/>
-  <path d="M400 696 340 536M400 696 460 536" fill="none" stroke="#466051" stroke-width="1.6" stroke-dasharray="8 5"/>
-  <path d="M400 634A62 62 0 0 1 421.8 637.9" class="dimline"/>
-  <text x="444" y="652" class="dim" style="font-size:14px">20,6°</text>
-  <!-- Linha de mira central até o boneco (4,00 m livres) -->
-  <path d="M400 682V552" stroke="#ae7731" stroke-width="3.6"/>
+  <!-- Perímetro caminhável contínuo (3 retângulos unidos):
+       Pátio: X ±6,00 (280..520), Z −9,60..+4,70 (292..578)
+       Conector ponte: X ±0,75 (385..415), Z +4,70..+9,20 (578..668)
+       Área da prova: X ±3,00 (340..460), Z +9,20..+19,70 (668..878) -->
+  <path d="M385 578H280V292H520V578H415" class="perim"/>
+  <path d="M385 578V668H340V878H460V668H415V578" class="perim-prova"/>
 
-  <!-- Anéis de destino do tutorial no piso (Ø 1,10 m → r = 22 u):
-       Etapa 1/7 em (0,00; −1,80) → (400, 624); Etapa 6/7 (Aparato) em (+2,00; 0,00) → (480, 696) -->
-  <circle cx="400" cy="624" r="22" class="tut-ring"/>
-  <circle cx="480" cy="696" r="22" class="tut-ring"/>
+  <!-- ===== ELEMENTOS DO PÁTIO ===== -->
+  <!-- Cone ±20,6° e corredor livre de 4,00 m até o boneco (400, 484 → 400, 404) -->
+  <path d="M400 484 370 404H430Z" fill="#c0d1bd" opacity="0.50"/>
+  <path d="M400 484V412" stroke="#ae7731" stroke-width="2.8" marker-end="url(#arr-gold)"/>
+  <!-- Anéis tutorial Ø 1,10 m (r = 11 u): (0; −1,80) → (400, 448) e (+2,00; 0) → (440, 484) -->
+  <circle cx="400" cy="448" r="11" class="tut-ring"/>
+  <circle cx="440" cy="484" r="11" class="tut-ring"/>
+  <!-- Área rastreada 2×2 m (380..420, 464..504) e Protego r = 0,90 m (18 u) -->
+  <rect x="380" y="464" width="40" height="40" fill="#d2e2db" fill-opacity="0.75" stroke="#244238" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <circle cx="400" cy="484" r="18" fill="#2ea3c7" fill-opacity="0.12" stroke="#1f6f8b" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <!-- Jogador na origem (0; 0) -->
+  <circle cx="400" cy="484" r="6.5" fill="#244238"/>
+  <circle cx="400" cy="484" r="2.2" fill="#f8f6ed"/>
+  <!-- Boneco (0; −4) e balizas (±1,50; −4) -->
+  <circle cx="370" cy="404" r="8" class="ring"/>
+  <circle cx="430" cy="404" r="8" class="ring"/>
+  <circle cx="400" cy="404" r="13" class="ring"/>
+  <path d="M370 399l5 5-5 5-5-5Z" fill="#ae7731" stroke="#785229" stroke-width="1.3"/>
+  <path d="M430 399l5 5-5 5-5-5Z" fill="#ae7731" stroke="#785229" stroke-width="1.3"/>
+  <circle cx="400" cy="404" r="7" fill="#e3d2a9" stroke="#8b622d" stroke-width="1.8"/>
+  <circle cx="400" cy="404" r="2.5" fill="#a47233"/>
+  <!-- 6 objetos lançáveis nas alas (|X| >= 2,35 m) -->
+  <!-- Esq: barril (−3,10;−4,60)→(338,392), caixote (−2,60;−3,00)→(348,424), balde (−2,35;−2,10)→(353,442) -->
+  <circle cx="338" cy="392" r="4.6" fill="#764e2e" stroke="#d3ac69" stroke-width="1.5"/>
+  <rect x="343.2" y="419.2" width="9.6" height="9.6" fill="#9b6a3f" stroke="#53371e" stroke-width="1.4"/>
+  <circle cx="353" cy="442" r="3.4" fill="#4f5d63" stroke="#242e33" stroke-width="1.4"/>
+  <!-- Dir: caixote (+3,15;−4,80)→(463,388), barril (+2,70;−3,20)→(454,420), balde (+2,35;−2,20)→(447,440) -->
+  <rect x="458.2" y="383.2" width="9.6" height="9.6" fill="#9b6a3f" stroke="#53371e" stroke-width="1.4"/>
+  <circle cx="454" cy="420" r="4.6" fill="#764e2e" stroke="#d3ac69" stroke-width="1.5"/>
+  <circle cx="447" cy="440" r="3.4" fill="#4f5d63" stroke="#242e33" stroke-width="1.4"/>
 
-  <!-- Área rastreada 2 × 2 m (Estação T1) -->
-  <rect x="360" y="656" width="80" height="80" fill="#d2e2db" fill-opacity=".82" stroke="#244238" stroke-width="2.2" stroke-dasharray="7 4"/>
-  <!-- Barreira Protego em planta (r = 0,90 m → 36 u) -->
-  <circle cx="400" cy="696" r="36" fill="#2ea3c7" fill-opacity="0.10" stroke="#1f6f8b" stroke-width="2" stroke-dasharray="5 3"/>
+  <!-- ===== ELEMENTOS DA ÁREA DA PROVA ===== -->
+  <!-- Corredor livre de tiro da marca (+10) até perto (+14) e longe (+17,5) -->
+  <rect x="376" y="684" width="48" height="150" fill="#efbf71" fill-opacity="0.14"/>
+  <line x1="400" y1="696" x2="400" y2="754" stroke="#9c2f2f" stroke-width="2.4" marker-end="url(#arr-red)"/>
+  <line x1="400" y1="776" x2="400" y2="824" stroke="#9c2f2f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-red)"/>
+  <!-- Marca / pedestal de início em (0,00; 0,00; +10,00) → (400, 684), Ø 1,20 m (r = 12 u) -->
+  <circle cx="400" cy="684" r="12" fill="#efbf71" fill-opacity="0.35" stroke="#9c6a1c" stroke-width="2.2"/>
+  <circle cx="400" cy="684" r="4.5" fill="#244238"/>
+  <!-- Objeto lançável lateral (caixote ou balde) para Wingardium Leviosa em (+1,60; 0,00; +11,20) → (432, 708), 0,48×0,48 m (9,6 u) -->
+  <rect x="427.2" y="703.2" width="9.6" height="9.6" fill="#9b6a3f" stroke="#53371e" stroke-width="1.6"/>
+  <path d="M427.2 703.2 436.8 712.8" stroke="#53371e" stroke-width="1"/>
+  <!-- Espantalho inimigo PERTO em (0,00; 0,00; +14,00) → (400, 764), r bloqueio 0,65 m (13 u) -->
+  <circle cx="400" cy="764" r="13" fill="none" stroke="#9c2f2f" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <circle cx="400" cy="764" r="7.5" fill="#f2d5cd" stroke="#9c2f2f" stroke-width="2"/>
+  <circle cx="400" cy="764" r="2.8" fill="#9c2f2f"/>
+  <!-- Espantalho inimigo LONGE em (0,00; 0,00; +17,50) → (400, 834), r bloqueio 0,65 m (13 u) -->
+  <circle cx="400" cy="834" r="13" fill="none" stroke="#9c2f2f" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <circle cx="400" cy="834" r="7.5" fill="#f2d5cd" stroke="#9c2f2f" stroke-width="2"/>
+  <circle cx="400" cy="834" r="2.8" fill="#9c2f2f"/>
 
-  <!-- Vetores de Aparato (dash) de 2,00 m (80 u) a partir da origem -->
-  <line x1="384" y1="696" x2="322" y2="696" stroke="#236b70" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-dash)"/>
-  <line x1="416" y1="696" x2="476" y2="696" stroke="#236b70" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-dash)"/>
-  <line x1="400" y1="712" x2="400" y2="762" stroke="#236b70" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-dash)"/>
-  <text x="320" y="684" text-anchor="middle" class="dash-lbl" style="font-size:12.5px">−2,00 m</text>
-  <text x="480" y="667" text-anchor="middle" class="dash-lbl" style="font-size:12.5px">+2,00 m</text>
+  <!-- ===== CHAMADAS LATERAIS DA PLANTA (ESQUERDA: x ≤ 256; DIREITA: x ≥ 548) ===== -->
+  <!-- Cotas de Z à esquerda do conjunto (x = 122..264) -->
+  <g stroke="#466051" stroke-width="1.3">
+    <path d="M258 276H268M258 404H268M258 484H268M258 588H268"/>
+    <path d="M258 627H276M258 658H326M258 684H326M258 764H326M258 834H326M258 888H326"/>
+  </g>
+  <text x="252" y="281" text-anchor="end" class="tick">−10,4</text>
+  <text x="252" y="409" text-anchor="end" class="tick">−4,0</text>
+  <text x="252" y="489" text-anchor="end" class="tick">0,0</text>
+  <text x="252" y="593" text-anchor="end" class="tick" style="fill:#8f2d20">+5,2</text>
+  <text x="252" y="632" text-anchor="end" class="tick">+7,15</text>
+  <text x="252" y="663" text-anchor="end" class="tick" style="fill:#1d595e">+8,7</text>
+  <text x="252" y="689" text-anchor="end" class="tick" style="fill:#8a6233">+10,0</text>
+  <text x="252" y="769" text-anchor="end" class="tick" style="fill:#8f2d20">+14,0</text>
+  <text x="252" y="839" text-anchor="end" class="tick" style="fill:#8f2d20">+17,5</text>
+  <text x="252" y="893" text-anchor="end" class="tick" style="fill:#1d595e">+20,2</text>
 
-  <!-- Jogador na origem + indicador de grimório na mão oposta -->
-  <circle cx="400" cy="696" r="12" fill="#244238"/>
-  <circle cx="400" cy="696" r="4" fill="#f8f6ed"/>
-  <rect x="380" y="678" width="13" height="9" rx="1.5" fill="#f4ead3" stroke="#6c4d2d" stroke-width="1.5"/>
-  <line x1="386.5" y1="678" x2="386.5" y2="687" stroke="#6c4d2d" stroke-width="1.1"/>
+  <!-- Rótulos limpos à esquerda (x = 64..196) -->
+  <text x="64" y="338" class="lbl-sm">Pátio existente</text>
+  <text x="64" y="354" class="lbl-sub">13,00 × 15,60 m</text>
+  <text x="64" y="369" class="lbl-sub">walk: 12,0 × 14,3 m</text>
 
-  <!-- Estação T1: rótulo limpo à esquerda (acima de y = 780) -->
-  <circle cx="360" cy="656" r="11.5" fill="#244238"/>
-  <text x="360" y="660" text-anchor="middle" class="badge-txt">T1</text>
-  <path d="M358 728 338 740" class="leader"/>
-  <text x="332" y="736" text-anchor="end" class="strong" style="font-size:14.5px">T1 · Partida (2 × 2 m)</text>
-  <text x="332" y="753" text-anchor="end" class="minor" style="font-size:12.5px">menu, grimório e Protego</text>
-  <text x="332" y="769" text-anchor="end" class="obj-sub" style="fill:#1f6f8b">barreira r = 0,90 m</text>
+  <text x="64" y="424" class="lbl-sm">6 objetos (alas)</text>
+  <text x="64" y="440" class="lbl-sub">|X| ≥ 2,35 m</text>
+  <text x="64" y="455" class="lbl-sub">Z −4,80..−2,10</text>
 
-  <!-- Jogador: rótulo limpo à direita (acima de y = 780) -->
-  <path d="M442 728 462 740" class="leader"/>
-  <text x="468" y="736" class="strong" style="font-size:14.5px">Jogador</text>
-  <text x="468" y="753" class="minor" style="font-size:12.5px">varinha e grimório</text>
-  <text x="468" y="769" class="obj-sub">(0,00; 0,00; 0,00)</text>
+  <text x="64" y="514" class="lbl-sm">Tutorial (T1–T3)</text>
+  <text x="64" y="530" class="lbl-sub">origem + 2 anéis</text>
+  <text x="64" y="545" class="lbl-sub">Protego r 0,90 m</text>
 
-  <!-- Estação T2: Locomoção, corrida e Aparato (ponto de recuo Z = +2,00 m → y 776) -->
-  <circle cx="400" cy="776" r="11.5" fill="#236b70"/>
-  <text x="400" y="780" text-anchor="middle" class="badge-txt">T2</text>
-  <text x="400" y="814" text-anchor="middle" class="strong" style="font-size:14.5px;fill:#1d595e">T2 · Locomoção, corrida e Aparato</text>
-  <text x="400" y="832" text-anchor="middle" class="obj-sub" style="fill:#1d595e">dash 2,00 m em 0,15 s (padrão +Z) · anéis Ø 1,10 m · 1,0 / 1,5 m/s</text>
+  <text x="64" y="608" class="lbl-alvo">Abertura mureta</text>
+  <text x="64" y="624" class="lbl-sub">vão 2,20 m (X ±1,10)</text>
 
-  <!-- Estação T3: Conjuração, voz e Protego no corredor livre de 4,00 m -->
-  <rect x="350" y="564" width="100" height="17" rx="3" fill="#f8f6ed" fill-opacity="0.94"/>
-  <text x="400" y="577" text-anchor="middle" class="dim" style="font-size:12px">LIVRE · 4,00 m</text>
-  <circle cx="370" cy="596" r="11" fill="#8a6233"/>
-  <text x="370" y="600" text-anchor="middle" class="badge-txt">T3</text>
+  <text x="64" y="660" class="lbl-sm">Pórtico existente</text>
+  <text x="64" y="676" class="lbl-sub">arco 2,22 × 2,82 m</text>
 
-  <!-- Anéis de bloqueio no piso: balizas r = 0,40 m (16 u), boneco r = 0,65 m (26 u) -->
-  <circle cx="340" cy="536" r="16" class="ring"/>
-  <circle cx="460" cy="536" r="16" class="ring"/>
-  <circle cx="400" cy="536" r="26" class="ring"/>
+  <text x="64" y="706" class="lbl-prova">Área da prova</text>
+  <text x="64" y="722" class="lbl-sub">7,00 × 11,50 m</text>
+  <text x="64" y="736" class="lbl-sub">walk: 6,0 × 10,5 m</text>
+  <text x="64" y="750" class="lbl-sub">X ±3,0 · Z 9,2..19,7</text>
 
-  <!-- Balizas em (±1,50; Y 1,20; −4,00) -->
-  <path d="M340 526l10 10-10 10-10-10Z" fill="#ae7731" stroke="#785229" stroke-width="1.8"/>
-  <path d="M460 526l10 10-10 10-10-10Z" fill="#ae7731" stroke="#785229" stroke-width="1.8"/>
-  <text x="334" y="566" text-anchor="middle" class="obj-sub" style="fill:#8a6233">−1,50</text>
-  <text x="466" y="566" text-anchor="middle" class="obj-sub" style="fill:#8a6233">+1,50</text>
+  <text x="64" y="810" class="lbl-sm" style="fill:#5f7a5c">Árvores do vale</text>
+  <text x="64" y="826" class="lbl-sub">0 colisões na laje</text>
 
-  <!-- Boneco em (0,00; 0,00; −4,00) -->
-  <circle cx="400" cy="536" r="12.5" fill="#e3d2a9" stroke="#8b622d" stroke-width="2.2"/>
-  <circle cx="400" cy="536" r="4.5" fill="#a47233"/>
-  <rect x="357" y="497" width="86" height="16" rx="3" fill="#f8f6ed" fill-opacity="0.94"/>
-  <text x="400" y="509" text-anchor="middle" class="strong" style="font-size:12px">Boneco · r 0,65</text>
+  <!-- Chamadas limpas à direita (x = 552..838) -->
+  <!-- Boneco + corredor 4 m -->
+  <path d="M415 404H546" class="leader"/>
+  <text x="552" y="400" class="lbl-sm">Boneco de treino (0; −4)</text>
+  <text x="552" y="416" class="lbl-sub">corredor livre 4,00 m · balizas ±1,50</text>
 
-  <!-- ===== 6 OBJETOS LANÇÁVEIS (escala 40 u/m) ===== -->
-  <!-- Ala esquerda (rótulos alinhados à direita em x = 248, folga limpa até x = 160) -->
-  <!-- Barril (−3,10; −4,60) → (276, 512), r = 0,23 m → 9,2 u -->
-  <circle cx="276" cy="512" r="9.2" fill="#764e2e" stroke="#d3ac69" stroke-width="2.2"/>
-  <circle cx="276" cy="512" r="3" fill="#a37246"/>
-  <path d="M266 512H252" class="leader"/>
-  <text x="248" y="508" text-anchor="end" class="obj-lbl">Barril</text>
-  <text x="248" y="522" text-anchor="end" class="obj-sub">(−3,10; −4,60)</text>
+  <!-- Jogador origem -->
+  <path d="M452 484H546" class="leader"/>
+  <text x="552" y="480" class="lbl-sm">Jogador · origem (0; 0; 0)</text>
+  <text x="552" y="496" class="lbl-sub">dash 2,00 m (0,15 s) · anéis tutorial</text>
 
-  <!-- Caixote (−2,60; −3,00) → (296, 576), 0,48×0,48 m → 19,2×19,2 u -->
-  <rect x="286.4" y="566.4" width="19.2" height="19.2" fill="#9b6a3f" stroke="#53371e" stroke-width="2"/>
-  <path d="M286.4 566.4 305.6 585.6" stroke="#53371e" stroke-width="1.2"/>
-  <path d="M285 576H252" class="leader"/>
-  <text x="248" y="572" text-anchor="end" class="obj-lbl">Caixote</text>
-  <text x="248" y="586" text-anchor="end" class="obj-sub">(−2,60; −3,00)</text>
+  <!-- Mini ponte -->
+  <path d="M424 606 546 574" class="leader"/>
+  <text x="552" y="570" class="lbl-prova">Mini ponte plana (Y = 0,00 m)</text>
+  <text x="552" y="586" class="lbl-sub">2,20 × 3,50 m · Z +5,20..+8,70</text>
+  <text x="552" y="601" class="lbl-sub">caminhável: X ±0,75 · sem vão/rio</text>
 
-  <!-- Balde (−2,35; −2,10) → (306, 612), r = 0,16 m → 6,4 u -->
-  <circle cx="306" cy="612" r="6.4" fill="#4f5d63" stroke="#242e33" stroke-width="2"/>
-  <path d="M298 614 252 626" class="leader"/>
-  <text x="248" y="622" text-anchor="end" class="obj-lbl">Balde</text>
-  <text x="248" y="636" text-anchor="end" class="obj-sub">(−2,35; −2,10)</text>
+  <!-- Marca / pedestal início -->
+  <path d="M414 684 546 668" class="leader"/>
+  <text x="552" y="664" class="lbl-sm" style="fill:#8a6233">Marca / pedestal de início</text>
+  <text x="552" y="679" class="lbl-sub">(0,00; 0,00; +10,00) · Ø 1,20 m</text>
 
-  <!-- Ala direita (rótulos alinhados à esquerda em x = 552, folga limpa até x = 640) -->
-  <!-- Caixote (+3,15; −4,80) → (526, 504), 19,2×19,2 u -->
-  <rect x="516.4" y="494.4" width="19.2" height="19.2" fill="#9b6a3f" stroke="#53371e" stroke-width="2"/>
-  <path d="M516.4 494.4 535.6 513.6" stroke="#53371e" stroke-width="1.2"/>
-  <path d="M537 504H549" class="leader"/>
-  <text x="553" y="500" class="obj-lbl">Caixote</text>
-  <text x="553" y="514" class="obj-sub">(+3,15; −4,80)</text>
+  <!-- Caixote/balde lateral para Wingardium Leviosa -->
+  <path d="M438 708H546" class="leader"/>
+  <text x="552" y="710" class="lbl-sm" style="fill:#764e2e">Caixote / balde (Wingardium)</text>
+  <text x="552" y="725" class="lbl-sub">(+1,60; 0,00; +11,20) · 2,00 m da marca</text>
 
-  <!-- Barril (+2,70; −3,20) → (508, 568), r = 9,2 u -->
-  <circle cx="508" cy="568" r="9.2" fill="#764e2e" stroke="#d3ac69" stroke-width="2.2"/>
-  <circle cx="508" cy="568" r="3" fill="#a37246"/>
-  <path d="M518 568H549" class="leader"/>
-  <text x="553" y="564" class="obj-lbl">Barril</text>
-  <text x="553" y="578" class="obj-sub">(+2,70; −3,20)</text>
+  <!-- Espantalho PERTO -->
+  <path d="M415 764H546" class="leader"/>
+  <text x="552" y="764" class="lbl-alvo">Espantalho · PERTO (4,00 m)</text>
+  <text x="552" y="779" class="lbl-sub">(0,00; 0,00; +14,00) · parado, sem revide</text>
 
-  <!-- Balde (+2,35; −2,20) → (494, 608), r = 6,4 u -->
-  <circle cx="494" cy="608" r="6.4" fill="#4f5d63" stroke="#242e33" stroke-width="2"/>
-  <path d="M502 610 549 624" class="leader"/>
-  <text x="553" y="620" class="obj-lbl">Balde</text>
-  <text x="553" y="634" class="obj-sub">(+2,35; −2,20)</text>
+  <!-- Espantalho LONGE -->
+  <path d="M415 834H546" class="leader"/>
+  <text x="552" y="832" class="lbl-alvo">Espantalho · LONGE (7,50 m)</text>
+  <text x="552" y="847" class="lbl-sub">(0,00; 0,00; +17,50) · Accio ≤ 8 m</text>
 
-  <!-- Cotas externas da planta -->
-  <path d="M666 280H706M666 904H706M696 280V904" class="dimline"/>
-  <text x="724" y="592" transform="rotate(-90 724 592)" text-anchor="middle" class="dim">15,60 m</text>
-  <path d="M140 910V940M660 910V940M140 930H660" class="dimline"/>
-  <rect x="348" y="914" width="104" height="30" fill="#f8f6ed"/>
-  <text x="400" y="936" text-anchor="middle" class="dim">13,00 m</text>
-  <text x="140" y="962" text-anchor="middle" class="tick" style="font-size:15px">−6,5</text>
-  <text x="184" y="962" text-anchor="middle" class="tick" style="font-size:15px;fill:#8a6233">−6,0</text>
-  <text x="248" y="962" text-anchor="middle" class="tick" style="font-size:15px;fill:#1d595e">−3,8</text>
-  <text x="400" y="962" text-anchor="middle" class="tick" style="font-size:15px">X 0,0</text>
-  <text x="552" y="962" text-anchor="middle" class="tick" style="font-size:15px;fill:#1d595e">+3,8</text>
-  <text x="616" y="962" text-anchor="middle" class="tick" style="font-size:15px;fill:#8a6233">+6,0</text>
-  <text x="660" y="962" text-anchor="middle" class="tick" style="font-size:15px">+6,5</text>
+  <!-- Cota lateral das distâncias 4,00 m e 7,50 m dentro da margem da prova -->
+  <path d="M480 684H506M480 764H506M480 834H506M498 684V834" class="dimline"/>
+  <text x="506" y="746" class="dim" style="font-size:13.5px">4,00</text>
+  <text x="506" y="798" class="dim" style="font-size:13.5px">+3,50</text>
+  <text x="506" y="813" class="lbl-sub" style="fill:#8a6233">(7,50)</text>
 
-  <!-- Indicação da frente (−Z) -->
-  <g transform="translate(788 330)">
-    <path d="M0-38 14 4 0-6-14 4Z" fill="#244238"/>
-    <path d="M0-6V40" stroke="#244238" stroke-width="3"/>
-    <text x="0" y="72" text-anchor="middle" class="strong" style="font-size:19px">Frente</text>
-    <text x="0" y="96" text-anchor="middle" class="tick">−Z</text>
+  <!-- Cota largura inferior (7,00 m da área da prova) e escala gráfica -->
+  <path d="M330 896V924M470 896V924M330 914H470" class="dimline"/>
+  <rect x="366" y="902" width="68" height="22" fill="#f8f6ed"/>
+  <text x="400" y="918" text-anchor="middle" class="dim" style="font-size:15.5px">7,00 m</text>
+  <text x="330" y="942" text-anchor="middle" class="tick">−3,5</text>
+  <text x="400" y="942" text-anchor="middle" class="tick">X 0,0</text>
+  <text x="470" y="942" text-anchor="middle" class="tick">+3,5</text>
+
+  <!-- Indicação da frente (−Z) e direção da prova (+Z) — posicionada acima das chamadas -->
+  <g transform="translate(790 256)">
+    <path d="M0-26 9 3 0-4-9 3Z" fill="#244238"/>
+    <path d="M0-4V20" stroke="#244238" stroke-width="2.4"/>
+    <text x="0" y="38" text-anchor="middle" class="strong" style="font-size:15px">Frente (−Z)</text>
+    <text x="0" y="54" text-anchor="middle" class="lbl-sub">pátio / treino</text>
+    <path d="M0 64V88" stroke="#1d595e" stroke-width="2.4"/>
+    <path d="M0 95 9 76 0 83-9 76Z" fill="#1d595e"/>
+    <text x="0" y="114" text-anchor="middle" class="lbl-prova" style="font-size:14.5px">Prova (+Z)</text>
   </g>
 
   <!-- Legenda compacta da planta -->
-  <g transform="translate(64 994)">
-    <rect x="0" y="-12" width="12" height="12" fill="#9b6a3f" stroke="#53371e" stroke-width="1.5"/>
-    <text x="17" y="0" class="foot" style="font-size:15px">Caixote</text>
-    <circle cx="92" cy="-5" r="6" fill="#764e2e" stroke="#d3ac69" stroke-width="1.8"/>
-    <text x="103" y="0" class="foot" style="font-size:15px">Barril</text>
-    <circle cx="160" cy="-5" r="5" fill="#4f5d63" stroke="#242e33" stroke-width="1.5"/>
-    <text x="170" y="0" class="foot" style="font-size:15px">Balde</text>
-    <rect x="224" y="-11" width="16" height="11" fill="#2e8388" fill-opacity="0.20" stroke="#236b70" stroke-width="1.4" stroke-dasharray="3 2"/>
-    <text x="245" y="0" class="foot" style="font-size:15px">Dash</text>
-    <circle cx="300" cy="-5" r="6.5" fill="#efbf71" fill-opacity="0.25" stroke="#c48b28" stroke-width="2"/>
-    <text x="312" y="0" class="foot" style="font-size:15px">Anel tut.</text>
-    <circle cx="394" cy="-5" r="6.5" fill="#c84b38" fill-opacity="0.18" stroke="#a63a2b" stroke-width="1.6" stroke-dasharray="3 2"/>
-    <text x="406" y="0" class="foot" style="font-size:15px">NPC</text>
-    <circle cx="460" cy="-5" r="6.5" fill="#2ea3c7" fill-opacity="0.16" stroke="#1f6f8b" stroke-width="1.6" stroke-dasharray="3 2"/>
-    <text x="472" y="0" class="foot" style="font-size:15px">Protego</text>
-    <!-- Escala gráfica da planta: 2 m = 80 u -->
-    <g transform="translate(556 -10)">
-      <path d="M0 0h40v9H0Z" fill="#244238"/><path d="M40 0h40v9H40Z" fill="#f8f6ed" stroke="#244238" stroke-width="1.8"/>
-      <text x="88" y="10" class="foot" style="font-size:15px">0 · 1 · 2 m</text>
+  <g transform="translate(64 988)">
+    <rect x="0" y="-11" width="16" height="11" fill="#e6ead8" stroke="#466051" stroke-width="1.5"/>
+    <text x="22" y="0" class="foot" style="font-size:14.5px">Pátio</text>
+    <rect x="78" y="-11" width="16" height="11" fill="#dde8e3" stroke="#1d595e" stroke-width="1.5"/>
+    <text x="100" y="0" class="foot" style="font-size:14.5px">area-prova.glb</text>
+    <circle cx="222" cy="-5" r="6" fill="#efbf71" fill-opacity="0.35" stroke="#9c6a1c" stroke-width="1.8"/>
+    <text x="234" y="0" class="foot" style="font-size:14.5px">Marca início</text>
+    <circle cx="342" cy="-5" r="6" fill="#f2d5cd" stroke="#9c2f2f" stroke-width="1.8"/>
+    <text x="354" y="0" class="foot" style="font-size:14.5px">Espantalho (4 m / 7,5 m)</text>
+    <!-- Escala gráfica da planta: 5 m = 100 u -->
+    <g transform="translate(534 -10)">
+      <path d="M0 0h40v9H0Z" fill="#244238"/><path d="M40 0h60v9H40Z" fill="#f8f6ed" stroke="#244238" stroke-width="1.6"/>
+      <text x="108" y="10" class="foot" style="font-size:14.5px">0 · 2 · 5 m</text>
     </g>
   </g>
 
-  <!-- ============ CORTE Y–Z (80 u/m; Z 0 em x 1010; piso em y 560) ============ -->
-  <text x="892" y="190" class="eyebrow">CORTE LONGITUDINAL · Y–Z</text>
-  <text x="890" y="230" class="section">Corredor livre, Protego, boneco e duelo com NPC</text>
+  <!-- ============ CORTE LONGITUDINAL Y–Z (30 u/m isotrópico; Z=0 em x=1230; Y=0 em y=540) ============ -->
+  <text x="892" y="186" class="eyebrow">CORTE LONGITUDINAL · Y–Z (30 u/m isotrópico)</text>
+  <text x="890" y="224" class="section">Nível contínuo Y = 0,00 m: pátio, pórtico, ponte e área da prova</text>
 
-  <!-- Piso + faixa do perímetro de locomoção até Z = −9,60 (x = 1778) -->
-  <path d="M900 560H1860v16H900Z" fill="url(#hachura)"/>
-  <path d="M900 560H1860" stroke="#244238" stroke-width="3"/>
-  <!-- Faixa em latão do piso caminhável (Z até −9,60 → x 1778) -->
-  <path d="M900 558.5H1778" stroke="#c8963e" stroke-width="4.5"/>
-  <!-- Anel de bloqueio do boneco projetado no piso (Z −4 ± 0,65 → x 1278..1382) -->
-  <path d="M1278 556V565M1382 556V565" stroke="#8a6233" stroke-width="2.2"/>
-  <path d="M1778 551V569" stroke="#b98836" stroke-width="2.5"/>
+  <!-- Gramado do vale (Y = −0,14 m → y = 544,2) sob ponte e área da prova -->
+  <path d="M900 545H1860v16H900Z" fill="url(#hachura)"/>
+  <line x1="1386" y1="544.2" x2="1860" y2="544.2" stroke="#5f7a5c" stroke-width="2" stroke-dasharray="6 3"/>
 
-  <!-- Envelope de deslocamento longitudinal do NPC: Z −5,00..−9,00 (x 1410..1730) -->
-  <rect x="1410" y="356" width="320" height="204" fill="#c84b38" fill-opacity="0.08" stroke="#a63a2b" stroke-width="1.8" stroke-dasharray="7 5"/>
-  <text x="1570" y="302" text-anchor="middle" class="npc-lbl" style="font-size:16.5px">ARENA DO DUELO · NPC INIMIGO</text>
-  <text x="1570" y="323" text-anchor="middle" class="minor" style="font-size:14.5px;fill:#8f2d20">raio R = 2,00 m (Z −5,00..−9,00) · escala nominal 1,75 m</text>
-  <!-- Seta dupla de mobilidade horizontal do NPC no topo do envelope (livre dos pés) -->
-  <line x1="1420" y1="374" x2="1720" y2="374" stroke="#a63a2b" stroke-width="1.8" stroke-dasharray="5 3" marker-start="url(#arr-npc)" marker-end="url(#arr-npc)"/>
-  <rect x="1512" y="364" width="116" height="19" fill="#f8f6ed" fill-opacity="0.94"/>
-  <text x="1570" y="378" text-anchor="middle" class="npc-lbl" style="font-size:12.5px">±2,00 m (4,00 m)</text>
+  <!-- Laje contínua em Y = 0,00 m (espessura 0,16 m → y 540..544,8):
+       Pátio: Z −10,4..+5,2 (x 918..1386); Mini ponte + área da prova: Z +5,2..+20,2 (x 1386..1836) -->
+  <rect x="918" y="540" width="468" height="5" fill="#d9dec8" stroke="#244238" stroke-width="1.8"/>
+  <rect x="1386" y="540" width="450" height="5" fill="#cde0d9" stroke="#1d595e" stroke-width="1.8"/>
+  <!-- Destaque nível contínuo Y = 0,00 m (acima do corte, sem cruzar silhuetas) -->
+  <rect x="1396" y="294" width="440" height="24" rx="4" fill="#edf4f1" stroke="#1d595e" stroke-width="1.3"/>
+  <text x="1616" y="311" text-anchor="middle" class="lbl-prova" style="font-size:12.5px">MESMO NÍVEL Y = 0,00 m · SEM VÃO, SEM ALTURA E SEM RIO</text>
 
-  <!-- Projeção discreta dos objetos das alas laterais (fora do eixo central, |X| >= 2,35 m) -->
-  <rect x="1169" y="534.4" width="26" height="25.6" rx="2" fill="#4f5d63" fill-opacity="0.22" stroke="#4f5d63" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <rect x="1231" y="521.6" width="38.4" height="38.4" fill="#9b6a3f" fill-opacity="0.22" stroke="#764e2e" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <rect x="1360" y="505.6" width="36.8" height="54.4" rx="4" fill="#764e2e" fill-opacity="0.22" stroke="#764e2e" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="1236" y="512" text-anchor="middle" class="minor" style="font-size:14px">alas (0,32–0,68 m)</text>
+  <!-- Muro norte do pátio em Z = −10,40 (x = 918), h = 1,20 m (36 u → y 504..540) -->
+  <rect x="910" y="504" width="8" height="36" fill="url(#hachura)" stroke="#466051" stroke-width="2"/>
+  <text x="914" y="492" text-anchor="middle" class="lbl-sub">muro 1,20 m</text>
 
-  <!-- Passo de Aparato (dash) 2,00 m no piso: Z 0,00..−2,00 (x 1010..1170) -->
-  <line x1="1014" y1="548" x2="1164" y2="548" stroke="#236b70" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arr-dash)"/>
-  <text x="1090" y="542" text-anchor="middle" class="dash-lbl" style="font-size:13px">Aparato 2,00 m</text>
+  <!-- Boneco de treino em Z = −4,00 (x = 1110): h = 1,75 m (y 487,5), barra Y = 2,02 m (y 479,4) -->
+  <path d="M1101 539H1119M1110 540V496M1098 500H1122" stroke="#765539" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="1104" y="496" width="12" height="19" rx="2" fill="#b48c53" stroke="#7b5c35" stroke-width="1.4"/>
+  <circle cx="1110" cy="491" r="4.8" fill="#d3b47b" stroke="#7b5c35" stroke-width="1.4"/>
+  <rect x="1098" y="477" width="24" height="4.5" rx="1" fill="#1a302f" stroke="#d3ac69" stroke-width="1.1"/>
+  <rect x="1099.5" y="478.2" width="16" height="2.2" fill="#34c97b"/>
+  <text x="1110" y="454" text-anchor="middle" class="lbl-sm">Boneco treino</text>
+  <text x="1110" y="469" text-anchor="middle" class="lbl-sub">1,75 m · 250 HP</text>
 
-  <!-- Barreira Protego ao redor do jogador: r = 0,90 m (72 u), centrada em (1010, 476) → Y 0,15..1,95 m -->
-  <circle cx="1010" cy="476" r="72" fill="#2ea3c7" fill-opacity="0.11" stroke="#1f6f8b" stroke-width="2.2" stroke-dasharray="6 4"/>
-  <text x="1010" y="338" text-anchor="middle" class="strong" style="font-size:18px">Jogador (T1/T2)</text>
-  <text x="1010" y="360" text-anchor="middle" class="protego-lbl">Protego · r = 0,90 m</text>
-  <path d="M1010 366V402" stroke="#1f6f8b" stroke-width="1.4"/>
+  <!-- Jogador em Z = 0,00 (x = 1230): olhos 1,60 m (y 492), Protego r = 0,90 m (27 u, centrado y = 508) -->
+  <circle cx="1230" cy="508" r="27" fill="#2ea3c7" fill-opacity="0.11" stroke="#1f6f8b" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <rect x="1225" y="500" width="10" height="40" rx="4.5" fill="#466051"/>
+  <circle cx="1230" cy="493" r="5.6" fill="#466051"/>
+  <circle cx="1228" cy="492" r="1.4" fill="#f8f6ed"/>
+  <!-- Linha de mira 4,00 m do jogador ao boneco -->
+  <path d="M1214 504H1124" stroke="#ae7731" stroke-width="2.4" marker-end="url(#arr-gold)"/>
+  <text x="1170" y="518" text-anchor="middle" class="dim" style="font-size:13px">4,00 m livre</text>
+  <text x="1230" y="454" text-anchor="middle" class="lbl-sm">Jogador (origem)</text>
+  <text x="1230" y="469" text-anchor="middle" class="lbl-sub" style="fill:#1f6f8b">Protego r 0,90 m</text>
 
-  <!-- Jogador: olhos a 1,60 m (y 432) -->
-  <rect x="998" y="454" width="24" height="106" rx="11" fill="#466051"/>
-  <circle cx="1010" cy="436" r="15" fill="#466051"/>
-  <circle cx="1016" cy="432" r="3.5" fill="#f8f6ed"/>
-  <path d="M1014 466 1042 460" stroke="#466051" stroke-width="7" stroke-linecap="round"/>
-  <!-- Varinha: empunhadura em x 1042, ponta 0,35 m à frente em x 1070 -->
-  <path d="M1036 460H1070" stroke="#785229" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="1042" cy="460" r="4.5" fill="#244238"/>
-  <circle cx="1070" cy="460" r="4.5" fill="#ae7731"/>
-  <!-- Grimório na mão secundária -->
-  <rect x="1032" y="472" width="18" height="10" rx="2" fill="#f4ead3" stroke="#6c4d2d" stroke-width="1.8"/>
+  <!-- Mureta sul do pátio em Z = +5,20 (x = 1386, tracejada = abertura de 2,20 m, h = 1,20 m → y 504..540) -->
+  <rect x="1378" y="504" width="16" height="36" fill="#c84b38" fill-opacity="0.14" stroke="#c84b38" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <path d="M1386 502 1344 418" class="leader"/>
+  <text x="1334" y="396" text-anchor="middle" class="lbl-alvo">Abertura mureta</text>
+  <text x="1334" y="411" text-anchor="middle" class="lbl-sub">Z +4,93..+5,48 · h 1,20</text>
 
-  <!-- Cota vertical olhos 1,60 m (à esquerda do arco Protego x = 938) -->
-  <path d="M934 560H916M934 432H916M924 560V432" class="dimline"/>
-  <text x="912" y="494" text-anchor="end" class="dim" style="font-size:17px">1,60 m</text>
-  <text x="912" y="514" text-anchor="end" class="foot" style="font-size:15px">olhos</text>
+  <!-- Pórtico dos jardins existente em Z = +6,75..+7,55 (x = 1432,5..1456,5):
+       Arco livre até Y = 2,82 m (y = 455,4), topo do arco em Y = 3,79 m (y = 426,3) -->
+  <rect x="1432.5" y="426.3" width="24" height="29.1" fill="url(#hachura)" stroke="#466051" stroke-width="2"/>
+  <line x1="1432.5" y1="455.4" x2="1432.5" y2="540" stroke="#466051" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="1456.5" y1="455.4" x2="1456.5" y2="540" stroke="#466051" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <!-- Cota vertical altura livre 2,82 m sob o pórtico (acima da silhueta da marca) -->
+  <path d="M1460 540H1474M1460 455.4H1474M1468 540V455.4" class="dimline"/>
+  <text x="1476" y="476" class="dim" style="font-size:12.5px">2,82 m</text>
+  <text x="1526" y="352" text-anchor="middle" class="lbl-sm">Pórtico existente (arco livre 2,22 × 2,82 m)</text>
+  <text x="1526" y="367" text-anchor="middle" class="lbl-sub">Z +6,75..+7,55 · topo 3,79 m</text>
+  <path d="M1480 374 1446 424" class="leader"/>
 
-  <!-- Cota 0,35 m da varinha (sem sobreposição com a trajetória do NPC) -->
-  <path d="M1042 448V424M1070 448V424M1042 432H1070" class="dimline"/>
-  <text x="1072" y="400" text-anchor="middle" class="dim" style="font-size:14.5px">varinha 0,35 m</text>
+  <!-- Marca de início em Z = +10,00 (x = 1530) + silhueta de posição do jogador na prova -->
+  <rect x="1512" y="537" width="36" height="3.2" rx="1" fill="#efbf71" stroke="#9c6a1c" stroke-width="1.2"/>
+  <rect x="1526" y="500" width="8" height="37" rx="4" fill="#236b70" fill-opacity="0.35" stroke="#1d595e" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <circle cx="1530" cy="493" r="5" fill="#236b70" fill-opacity="0.35" stroke="#1d595e" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <text x="1530" y="446" text-anchor="middle" class="lbl-sm" style="fill:#8a6233">Marca início</text>
+  <text x="1530" y="461" text-anchor="middle" class="lbl-sub">Z +10,00</text>
+  <path d="M1530 466V486" class="leader"/>
 
-  <!-- Linha de mira: da ponta da varinha ao torso do boneco (4,00 m livres) -->
-  <path d="M1070 460 1316 463.8" stroke="#ae7731" stroke-width="3.6"/>
-  <path d="M1316 463.8l-14-6v12Z" fill="#ae7731"/>
-  <text x="1194" y="484" text-anchor="middle" class="note" style="font-size:15.5px">corredor livre · 4,00 m (T3)</text>
+  <!-- Projeção discreta do caixote lateral em Z = +11,20 (x = 1566), h = 0,48 m (14,4 u → y 525,6..540) -->
+  <rect x="1559" y="525.6" width="14.4" height="14.4" fill="#9b6a3f" fill-opacity="0.28" stroke="#764e2e" stroke-width="1.3" stroke-dasharray="3 2"/>
 
-  <!-- Trajetória de projétil do NPC em duelo (acima da linha de mira, até a barreira Protego) -->
-  <path d="M1522 444C1380 426 1220 426 1086 448" fill="none" stroke="#a63a2b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr-npc)"/>
-  <rect x="1142" y="405" width="150" height="19" rx="3" fill="#f8f6ed" fill-opacity="0.94"/>
-  <text x="1217" y="419" text-anchor="middle" class="npc-lbl" style="font-size:12.5px">ataque NPC → Protego</text>
+  <!-- Linhas de tiro livres da marca (+10) para PERTO (+14 → x 1650) e LONGE (+17,5 → x 1755) -->
+  <path d="M1540 504H1638" stroke="#9c2f2f" stroke-width="2.2" marker-end="url(#arr-red)"/>
+  <path d="M1540 498C1615 486 1685 486 1743 502" fill="none" stroke="#9c2f2f" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-red)"/>
+  <text x="1590" y="518" text-anchor="middle" class="lbl-alvo" style="font-size:12.5px">4,00 m</text>
+  <rect x="1668" y="476" width="80" height="17" rx="2" fill="#f8f6ed" fill-opacity="0.92"/>
+  <text x="1708" y="489" text-anchor="middle" class="lbl-alvo" style="font-size:12.5px">7,50 m livre</text>
 
-  <!-- Boneco de treino em Z = −4,00 (x = 1330): 1,75 m (y 420), torso 1,20 m (y 464) -->
-  <path d="M1308 558H1352" stroke="#765539" stroke-width="5"/>
-  <path d="M1330 560V444" stroke="#765539" stroke-width="5"/>
-  <path d="M1300 452H1360" stroke="#765539" stroke-width="5" stroke-linecap="round"/>
-  <rect x="1314" y="444" width="32" height="46" rx="4" fill="#b48c53" stroke="#7b5c35" stroke-width="2"/>
-  <circle cx="1330" cy="432" r="12" fill="#d3b47b" stroke="#7b5c35" stroke-width="2"/>
-  <circle cx="1330" cy="464" r="6" fill="#81512b"/>
-  <!-- Barra de vida do boneco em Y = 2,02 m (y 398,4) -->
-  <rect x="1298" y="393.8" width="64" height="9.2" rx="1.5" fill="#1a302f" stroke="#d3ac69" stroke-width="1.6"/>
-  <rect x="1300.5" y="396.2" width="44" height="4.5" fill="#34c97b"/>
-  <rect x="1344.5" y="396.2" width="12" height="4.5" fill="#fff1ac" fill-opacity="0.85"/>
-  <text x="1330" y="352" text-anchor="middle" class="strong" style="font-size:16.5px">Boneco · 250 HP</text>
-  <text x="1330" y="372" text-anchor="middle" class="minor" style="font-size:14px">recolhe no duelo</text>
+  <!-- Espantalho inimigo PERTO em Z = +14,00 (x = 1650): h = 1,75 m (y 487,5) -->
+  <path d="M1641 539H1659M1650 540V496M1638 500H1662" stroke="#7c2d23" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="1644" y="496" width="12" height="19" rx="2" fill="#c96d5d" stroke="#7c2d23" stroke-width="1.4"/>
+  <circle cx="1650" cy="491" r="4.8" fill="#e6b0a3" stroke="#7c2d23" stroke-width="1.4"/>
+  <text x="1706" y="424" text-anchor="middle" class="lbl-sub" style="fill:#8f2d20">espantalho parado · alterna só entre rodadas</text>
+  <text x="1650" y="446" text-anchor="middle" class="lbl-alvo">PERTO (4 m)</text>
+  <text x="1650" y="461" text-anchor="middle" class="lbl-sub">Z +14,00</text>
 
-  <!-- NPC inimigo em Z = −7,00 (x = 1570): 1,75 m (y 420), torso 1,20 m (y 464) -->
-  <path d="M1548 558H1592" stroke="#7c2d23" stroke-width="5"/>
-  <path d="M1570 560V444" stroke="#7c2d23" stroke-width="5"/>
-  <path d="M1540 452H1600" stroke="#7c2d23" stroke-width="5" stroke-linecap="round"/>
-  <rect x="1554" y="444" width="32" height="46" rx="4" fill="#c96d5d" stroke="#7c2d23" stroke-width="2"/>
-  <circle cx="1570" cy="432" r="12" fill="#e6b0a3" stroke="#7c2d23" stroke-width="2"/>
-  <circle cx="1570" cy="464" r="6" fill="#7c2d23"/>
-  <!-- Varinha do NPC apontando ao jogador -->
-  <path d="M1542 452 1522 444" stroke="#7c2d23" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="1522" cy="444" r="3.8" fill="#e63946"/>
-  <!-- Barra de vida do NPC em Y = 2,02 m (y 398,4) -->
-  <rect x="1538" y="393.8" width="64" height="9.2" rx="1.5" fill="#2b1717" stroke="#d3ac69" stroke-width="1.6"/>
-  <rect x="1540.5" y="396.2" width="48" height="4.5" fill="#d64545"/>
+  <!-- Espantalho inimigo LONGE em Z = +17,50 (x = 1755): h = 1,75 m (y 487,5) -->
+  <path d="M1746 539H1764M1755 540V496M1743 500H1767" stroke="#7c2d23" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="1749" y="496" width="12" height="19" rx="2" fill="#c96d5d" fill-opacity="0.72" stroke="#7c2d23" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <circle cx="1755" cy="491" r="4.8" fill="#e6b0a3" stroke="#7c2d23" stroke-width="1.4"/>
+  <text x="1768" y="446" text-anchor="middle" class="lbl-alvo">LONGE (7,5 m)</text>
+  <text x="1768" y="461" text-anchor="middle" class="lbl-sub">Z +17,50</text>
 
-  <!-- Cotas verticais do NPC/boneco (1,75 m e barra 2,02 m, integralmente dentro do vão livre) -->
-  <path d="M1606 560H1636M1606 420H1636M1626 560V420" class="dimline"/>
-  <text x="1634" y="492" class="dim" style="font-size:16.5px">1,75 m</text>
-  <path d="M1606 398.4H1716M1708 560V398.4" class="dimline"/>
-  <text x="1700" y="416" text-anchor="end" class="dim" style="font-size:16px">2,02 m</text>
-  <text x="1700" y="434" text-anchor="end" class="foot" style="font-size:13.5px">barra</text>
+  <!-- Borda sul da área da prova (mureta baixa h = 0,50 m → 15 u em Z = +20,20..+20,40 → x 1836..1842) -->
+  <rect x="1836" y="525" width="6" height="15" fill="#7c968b" stroke="#1d595e" stroke-width="1.6"/>
+  <text x="1854" y="519" text-anchor="end" class="lbl-sub">0,50 m</text>
 
-  <!-- Muro frontal: face interna em Z = −10,40 (x 1842), altura 1,20 m (y 464) -->
-  <rect x="1842" y="464" width="16" height="96" fill="url(#hachura)" stroke="#466051" stroke-width="3"/>
-  <text x="1858" y="424" text-anchor="end" class="strong" style="font-size:18px">Muro frontal</text>
-  <path d="M1836 464H1804M1814 560V464" class="dimline"/>
-  <text x="1800" y="514" text-anchor="end" class="dim" style="font-size:17px">1,20 m</text>
-  <text x="1800" y="532" text-anchor="end" class="foot" style="font-size:13.5px">= torso</text>
-
-  <!-- Cotas horizontais do corte -->
-  <path d="M1010 582V616M1330 582V616M1570 582V616M1778 582V616M1842 582V616M1010 604H1842" class="dimline"/>
-  <rect x="1128" y="590" width="84" height="26" fill="#f8f6ed"/>
-  <text x="1170" y="610" text-anchor="middle" class="dim" style="font-size:17.5px">4,00 m</text>
-  <rect x="1410" y="590" width="80" height="26" fill="#f8f6ed"/>
-  <text x="1450" y="610" text-anchor="middle" class="dim" style="font-size:17.5px">3,00 m</text>
-  <rect x="1634" y="590" width="80" height="26" fill="#f8f6ed"/>
-  <text x="1674" y="610" text-anchor="middle" class="dim" style="font-size:17.5px">2,60 m</text>
-  <text x="1810" y="597" text-anchor="middle" class="dim" style="font-size:14.5px">0,80</text>
+  <!-- Cotas horizontais do corte (em segmentos claros) -->
+  <path d="M918 566V594M1110 566V594M1230 566V594M1386 566V594M1491 566V594M1530 566V594M1650 566V594M1755 566V594M1836 566V594M918 584H1836" class="dimline"/>
+  <rect x="986" y="573" width="56" height="20" fill="#f8f6ed"/>
+  <text x="1014" y="588" text-anchor="middle" class="dim" style="font-size:14px">6,40</text>
+  <rect x="1144" y="573" width="52" height="20" fill="#f8f6ed"/>
+  <text x="1170" y="588" text-anchor="middle" class="dim" style="font-size:14px">4,00</text>
+  <rect x="1282" y="573" width="52" height="20" fill="#f8f6ed"/>
+  <text x="1308" y="588" text-anchor="middle" class="dim" style="font-size:14px">5,20</text>
+  <rect x="1414" y="573" width="48" height="20" fill="#f8f6ed"/>
+  <text x="1438" y="588" text-anchor="middle" class="dim" style="font-size:14px;fill:#1d595e">3,50</text>
+  <rect x="1564" y="573" width="52" height="20" fill="#f8f6ed"/>
+  <text x="1590" y="588" text-anchor="middle" class="dim" style="font-size:14px;fill:#8f2d20">4,00</text>
+  <rect x="1678" y="573" width="48" height="20" fill="#f8f6ed"/>
+  <text x="1702" y="588" text-anchor="middle" class="dim" style="font-size:14px;fill:#8f2d20">3,50</text>
+  <rect x="1774" y="573" width="44" height="20" fill="#f8f6ed"/>
+  <text x="1796" y="588" text-anchor="middle" class="dim" style="font-size:13.5px;fill:#1d595e">2,70</text>
 
   <!-- Ticks de Z do corte -->
-  <text x="1010" y="644" text-anchor="middle" class="tick" style="font-size:16px">Z 0,0</text>
-  <text x="1330" y="644" text-anchor="middle" class="tick" style="font-size:16px">−4,0</text>
-  <text x="1410" y="644" text-anchor="middle" class="tick" style="font-size:15px;fill:#8f2d20">−5,0</text>
-  <text x="1570" y="644" text-anchor="middle" class="tick" style="font-size:16px;fill:#8f2d20">−7,0</text>
-  <text x="1726" y="644" text-anchor="middle" class="tick" style="font-size:15px;fill:#8f2d20">−9,0</text>
-  <text x="1778" y="644" text-anchor="middle" class="tick" style="font-size:15.5px;fill:#8a6233">−9,6</text>
-  <text x="1858" y="644" text-anchor="end" class="tick" style="font-size:15.5px">−10,4</text>
+  <text x="918" y="618" text-anchor="middle" class="tick">−10,4</text>
+  <text x="1110" y="618" text-anchor="middle" class="tick">−4,0</text>
+  <text x="1230" y="618" text-anchor="middle" class="tick">0,0</text>
+  <text x="1386" y="618" text-anchor="middle" class="tick" style="fill:#8f2d20">+5,2</text>
+  <text x="1491" y="618" text-anchor="middle" class="tick" style="fill:#1d595e">+8,7</text>
+  <text x="1536" y="618" text-anchor="middle" class="tick" style="fill:#8a6233">+10</text>
+  <text x="1650" y="618" text-anchor="middle" class="tick" style="fill:#8f2d20">+14,0</text>
+  <text x="1755" y="618" text-anchor="middle" class="tick" style="font-size:14.5px;fill:#8f2d20">+17,5</text>
+  <text x="1854" y="618" text-anchor="end" class="tick" style="font-size:14.5px;fill:#1d595e">+20,2</text>
 
-  <!-- Escala gráfica do corte: 2 m = 160 u -->
-  <g transform="translate(1410 662)">
-    <path d="M0 0h80v9H0Z" fill="#244238"/><path d="M80 0h80v9H80Z" fill="#f8f6ed" stroke="#244238" stroke-width="1.8"/>
-    <text x="172" y="10" class="foot" style="font-size:16.5px">0 · 1 · 2 m</text>
+  <!-- Escala gráfica do corte: 5 m = 150 u -->
+  <g transform="translate(1410 636)">
+    <path d="M0 0h60v9H0Z" fill="#244238"/><path d="M60 0h90v9H60Z" fill="#f8f6ed" stroke="#244238" stroke-width="1.6"/>
+    <text x="160" y="10" class="foot" style="font-size:15.5px">0 · 2 · 5 m</text>
   </g>
 
-  <!-- ============ REFERÊNCIAS DE CALIBRAÇÃO ============ -->
-  <path d="M890 694H1860" stroke="#a8b2a3" stroke-width="2"/>
-  <text x="892" y="726" class="eyebrow">REFERÊNCIAS DE CALIBRAÇÃO · X / Y / Z EM METROS</text>
+  <!-- ============ REFERÊNCIAS DE CALIBRAÇÃO E MODELAGEM ============ -->
+  <path d="M890 672H1860" stroke="#a8b2a3" stroke-width="2"/>
+  <text x="892" y="704" class="eyebrow">REFERÊNCIAS DE CALIBRAÇÃO · X / Y / Z EM METROS</text>
 
-  <text x="892" y="762" class="cal-lbl">Jogador e defesa</text>
-  <text x="1096" y="762" class="cal-val">( 0,00 ; 0,00 ;  0,00)</text>
-  <text x="1352" y="762" class="cal-note">olhos 1,60 · varinha +0,35 · Protego r 0,90 · 1,0 / 1,5 m/s</text>
+  <text x="892" y="738" class="cal-lbl">Pátio e origem</text>
+  <text x="1104" y="738" class="cal-val">X ±6,50 · Z −10,4..+5,2</text>
+  <text x="1364" y="738" class="cal-note">walk X ±6,00 · Z −9,60..+4,70 · Protego r 0,90 · dash 2,00 m</text>
 
-  <text x="892" y="798" class="cal-lbl">Tutorial (T1–T3)</text>
-  <text x="1096" y="798" class="cal-val">anéis (0;−1,8) (+2,0;0)</text>
-  <text x="1352" y="798" class="cal-note">T1 origem · T2 dash 2,00 m / 0,15 s (padrão +Z) · T3 livre 4,00 m</text>
+  <text x="892" y="772" class="cal-lbl">Boneco e 6 objetos</text>
+  <text x="1104" y="772" class="cal-val">( 0,00 ; 0,00 ; −4,00)</text>
+  <text x="1364" y="772" class="cal-note">corredor 4,00 m · balizas (±1,50) · alas |X| ≥ 2,35 (Z −4,8..−2,1)</text>
 
-  <text x="892" y="834" class="cal-lbl">Boneco e balizas</text>
-  <text x="1096" y="834" class="cal-val">( 0,00 ; 0,00 ; −4,00)</text>
-  <text x="1352" y="834" class="cal-note">h 1,75 · torso 1,20 · barra 250 HP (Y 2,02) · r 0,65 / ±1,50 (r 0,40)</text>
+  <text x="892" y="806" class="cal-lbl">Emenda sul (+Z)</text>
+  <text x="1104" y="806" class="cal-val">mureta Z +4,93..+5,48</text>
+  <text x="1364" y="806" class="cal-note">abrir vão 2,20 m (X ±1,10) · Pórtico já livre (2,22 × 2,82 m)</text>
 
-  <text x="892" y="870" class="cal-lbl">Combos · ala esq.</text>
-  <text x="1096" y="870" class="cal-val">X ≤ −2,35 · 3 objetos</text>
-  <text x="1352" y="870" class="cal-note">caixote (−2,60;−3,00) · barril (−3,10;−4,60) · balde (−2,35;−2,10)</text>
+  <text x="892" y="840" class="cal-lbl">Mini ponte plana</text>
+  <text x="1104" y="840" class="cal-val">X ±1,10 · Z +5,20..+8,70</text>
+  <text x="1364" y="840" class="cal-note">2,20 × 3,50 m em Y = 0,00 · walk X ±0,75 · sem vão nem rio</text>
 
-  <text x="892" y="906" class="cal-lbl">Combos · ala dir.</text>
-  <text x="1096" y="906" class="cal-val">X ≥ +2,35 · 3 objetos</text>
-  <text x="1352" y="906" class="cal-note">caixote (+3,15;−4,80) · barril (+2,70;−3,20) · balde (+2,35;−2,20)</text>
+  <text x="892" y="874" class="cal-lbl">Área da prova</text>
+  <text x="1104" y="874" class="cal-val">X ±3,50 · Z +8,70..+20,2</text>
+  <text x="1364" y="874" class="cal-note">7,00 × 11,50 m em Y = 0,00 · walk X ±3,00 · Z +9,20..+19,70</text>
 
-  <text x="892" y="942" class="cal-lbl">Arena e NPC duelo</text>
-  <text x="1096" y="942" class="cal-val">( 0,00 ; 0,00 ; −7,00)</text>
-  <text x="1352" y="942" class="cal-note">raio R = 2,00 (Z −9..−5) · dist. 7 m (4–10 m ativa; ≤12,5 recuo)</text>
+  <text x="892" y="908" class="cal-lbl">Marca e objeto</text>
+  <text x="1094" y="908" class="cal-val">(0;0;+10) · (+1,6;0;+11,2)</text>
+  <text x="1364" y="908" class="cal-note">marca Ø 1,20 (olha +Z) · caixote/balde lateral p/ Wingardium</text>
 
-  <text x="892" y="978" class="cal-lbl">Perímetro e dash</text>
-  <text x="1096" y="978" class="cal-val">X ±6,00 · Z −9,60..+4,70</text>
-  <text x="1352" y="978" class="cal-note">corredores: sul 12,00×6,20 · laterais 2,20 (|X| ≥ 3,80) · centro 2,20</text>
+  <text x="892" y="942" class="cal-lbl">Espantalho prova</text>
+  <text x="1090" y="942" class="cal-val" style="font-size:14px">Z +14,0 (4 m) / +17,5 (7,5 m)</text>
+  <text x="1364" y="942" class="cal-note">boneco-inimigo.glb parado (sem revide) · muda só entre rodadas</text>
+
+  <text x="892" y="976" class="cal-lbl">Modelagem GLB</text>
+  <text x="1104" y="976" class="cal-val">area-prova.glb · pivô (0;0;0)</text>
+  <text x="1364" y="976" class="cal-note">800–2.500 tris (teto 3.500) · ≤ 250 KB · laje Y −0,16..0,00</text>
 
   <!-- Rodapé -->
   <path d="M60 1016H1860" stroke="#244238" stroke-width="2"/>
-  <text x="64" y="1050" class="foot">Medidas em metros · uma unidade de cena do A-Frame 1.8.0 corresponde a um metro · sem ampliação da malha do pátio (13,00 × 15,60 m)</text>
-  <text x="1856" y="1050" text-anchor="end" class="foot">Limites coerentes com locomocao-jogador.js · entorno simplificado</text>
+  <text x="64" y="1050" class="foot">Medidas em metros · A-Frame 1.8.0 (1 u = 1 m) · piso contínuo em Y = 0,00 m sobre gramado do vale (Y = −0,14 m)</text>
+  <text x="1856" y="1050" text-anchor="end" class="foot">Inspeção geométrica validada em patio-de-treino.glb · 0 colisões com vegetação</text>
 </svg>
