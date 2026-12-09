@@ -4,8 +4,10 @@
  *
  * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 4,14 a 9,16 m,
  * y de 1,6 a 3,61 m, face em z ≈ −11,09 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
- * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, nenhum
- * conjunto aparece e vale o painel original; com uma casa escolhida, só o conjunto dela aparece.
+ * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, o estado
+ * permanece `null` (nenhuma casa selecionada no painel), mas o conjunto padrão da Sonserina
+ * permanece visível para cobrir as iniciais embutidas na tribuna; com uma casa escolhida, só o
+ * conjunto dela aparece.
  *
  * A escolha fica em `localStorage['hpb.casa']` e é anunciada na cena com
  * `casa-escolhida` {casa: 'grifinoria' | 'sonserina' | 'corvinal' | 'lufa-lufa' | null}.
@@ -14,6 +16,7 @@
  */
 (() => {
   const CHAVE = 'hpb.casa';
+  const CASA_PADRAO = 'sonserina';
   const PASTA_BRASOES = 'assets/textures/brasoes/';
   const ESTANDARTE_TEX = {w: 512, h: 1024};
   const CASAS = [
@@ -193,7 +196,8 @@
     },
 
     aplicar(anunciar) {
-      for (const [id, grupo] of this.grupos) grupo.visible = id === this.casa;
+      const visivel = this.casa ?? CASA_PADRAO;
+      for (const [id, grupo] of this.grupos) grupo.visible = id === visivel;
       if (anunciar) this.el.emit('casa-escolhida', {casa: this.casa}, false);
       this.painel()?.invalidar();
     },
@@ -236,11 +240,11 @@
             }
           }});
       });
-      ui.texto(this.casa ? 'Toque de novo na casa escolhida para voltar ao estandarte original da tribuna.'
-        : 'Sem casa escolhida, a tribuna mantém o estandarte original.', c.x, y + alt + 24,
+      ui.texto(this.casa ? 'Toque de novo na casa escolhida para desfazer a seleção e voltar ao brasão padrão.'
+        : 'Nenhuma casa escolhida. A tribuna exibe o brasão padrão da Sonserina.', c.x, y + alt + 24,
       {tamanho: 22, cor: cores.suave, largura: c.w});
     }
   });
 
-  Object.assign(AFRAME.components['estandarte-casa'], {CASAS});
+  Object.assign(AFRAME.components['estandarte-casa'], {CASAS, CASA_PADRAO});
 })();
