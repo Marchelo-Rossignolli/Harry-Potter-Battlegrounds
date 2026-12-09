@@ -274,7 +274,8 @@ const reconhecimentoSimulado = `
     assert.equal(s.medidor, false);
     console.log('capturas atrasadas descartadas: ok');
 
-    // 8. Aba Casa: sem escolha, nenhum estandarte; a escolha mostra só o da casa e fica salva.
+    // 8. Aba Casa: sem escolha, a tribuna exibe o brasão padrão da Sonserina (estado null);
+    // cada uma das quatro casas troca os estandartes e persiste; desfazer e recarregar voltam ao padrão.
     const estandartes = () => ev(() => {
       const c = document.querySelector('a-scene').components['estandarte-casa'];
       return {casa: c.casa, visiveis: [...c.grupos].filter(([, g]) => g.visible).map(([id]) => id),
@@ -282,14 +283,14 @@ const reconhecimentoSimulado = `
     });
     await ev(() => localStorage.removeItem('hpb.casa'));
     await abrirCena();
-    assert.deepEqual(await estandartes(), {casa: null, visiveis: [], salvo: null});
+    assert.deepEqual(await estandartes(), {casa: null, visiveis: ['sonserina'], salvo: null});
     await ev(() => { const p = document.querySelector('#vr-menu').components['menu-painel']; p.abrir('abas'); p.selecionarAba('casa'); });
     await ev(() => { window.casas = []; document.querySelector('a-scene').addEventListener('casa-escolhida', e => window.casas.push(e.detail.casa)); });
-    await clicar('casa-corvinal');
-    assert.deepEqual(await estandartes(), {casa: 'corvinal', visiveis: ['corvinal'], salvo: 'corvinal'});
-    await clicar('casa-grifinoria');
-    assert.deepEqual(await estandartes(), {casa: 'grifinoria', visiveis: ['grifinoria'], salvo: 'grifinoria'});
-    assert.deepEqual(await ev(() => window.casas), ['corvinal', 'grifinoria']);
+    for (const casa of ['corvinal', 'lufa-lufa', 'sonserina', 'grifinoria']) {
+      await clicar(`casa-${casa}`);
+      assert.deepEqual(await estandartes(), {casa, visiveis: [casa], salvo: casa});
+    }
+    assert.deepEqual(await ev(() => window.casas), ['corvinal', 'lufa-lufa', 'sonserina', 'grifinoria']);
     await pagina.waitForFunction(() => document.querySelector('a-scene').components['estandarte-casa'].imagens.size === 4,
       null, {timeout: 10000});
     await gravar('aba-casa');
@@ -305,7 +306,9 @@ const reconhecimentoSimulado = `
     assert.deepEqual(await estandartes(), {casa: 'grifinoria', visiveis: ['grifinoria'], salvo: 'grifinoria'});
     await ev(() => { const p = document.querySelector('#vr-menu').components['menu-painel']; p.abrir('abas'); p.selecionarAba('casa'); });
     await clicar('casa-grifinoria');
-    assert.deepEqual(await estandartes(), {casa: null, visiveis: [], salvo: null});
+    assert.deepEqual(await estandartes(), {casa: null, visiveis: ['sonserina'], salvo: null});
+    await abrirCena();
+    assert.deepEqual(await estandartes(), {casa: null, visiveis: ['sonserina'], salvo: null});
     console.log('casa: ok');
 
     // Seletor com seis microfones: páginas de 3 com ◀ ▶; todas as entradas são alcançáveis
