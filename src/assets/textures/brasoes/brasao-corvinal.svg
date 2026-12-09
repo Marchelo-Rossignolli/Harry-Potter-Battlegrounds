@@ -1,0 +1,32 @@
+<svg width="512" height="512" viewBox="0 0 54 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="escudo-interior-corvinal">
+      <path d="M41.3452 27.9696L42.1604 12.8517C39.6218 12.6921 32.9311 11.8542 27.1399 7.49481C21.7561 12.011 14.7079 12.7544 12.0707 12.8701L12.7171 28.1656C13.10 34.10 16.20 37.55 20.26 40.40C23.00 42.95 25.55 45.35 27.12 46.5915C28.3067 45.6368 31.0859 43.3228 33.8638 40.4379C37.2023 36.9709 39.4673 33.8038 40.5728 31.0963C41.05 29.92 41.29 28.88 41.3452 27.9696Z"/>
+    </clipPath>
+  </defs>
+  <!-- Escudo externo (contorno idêntico ao brasão de referência) -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M46.5793 7.35357C46.4414 7.34914 35.9342 7.33984 27.7181 0.647646L26.9235 0L26.1699 0.695488C18.7943 7.50994 7.5416 7.35357 7.42694 7.35401L6.17188 7.32522L7.06331 28.5296C7.54026 38.9726 25.15 52.8553 25.8995 53.4414L26.6138 54L27.3384 53.4542C28.1058 52.8761 46.1425 39.1777 46.7042 28.3095L47.829 7.34515L46.5793 7.35357Z" fill="#142B5E"/>
+  <!-- Moldura interna (idêntica ao brasão de referência) -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M43.1809 10.9538H43.1852L44.2247 10.9473L43.3014 28.0702C42.8404 36.9403 28.3377 48.1228 27.7207 48.5946L27.1222 49.0519L26.5228 48.5952C25.8954 48.1173 11.152 36.7835 10.7599 28.2498L10.0283 10.9305L11.0727 10.9541C11.0747 10.954 11.0813 10.954 11.0923 10.954C11.5739 10.9542 20.5261 10.9571 26.436 5.52425L27.0628 4.94824L27.7243 5.48458C34.4045 10.8986 42.9468 10.9538 43.1809 10.9538ZM41.3452 27.9696L42.1604 12.8517C39.6218 12.6921 32.9311 11.8542 27.1399 7.49481C21.7561 12.011 14.7079 12.7544 12.0707 12.8701L12.7171 28.1656C13.10 34.10 16.20 37.55 20.26 40.40C23.00 42.95 25.55 45.35 27.12 46.5915C28.3067 45.6368 31.0859 43.3228 33.8638 40.4379C37.2023 36.9709 39.4673 33.8038 40.5728 31.0963C41.05 29.92 41.29 28.88 41.3452 27.9696Z" fill="#CD9153"/>
+  <!-- Corvo heráldico de asas erguidas em traço geométrico monolinear -->
+  <g clip-path="url(#escudo-interior-corvinal)" stroke="#CD9153" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="butt" fill="none">
+    <!-- Bico longo e curvo na ponta, cabeça esguia e nuca conectada ao dorso da asa -->
+    <path d="M13.2 21.0 C14.6 18.6 17.0 17.4 19.6 17.2 L21.8 14.8 L26.4 14.4 C28.2 14.8 29.2 16.4 28.6 18.6 L26.6 22.0"/>
+    <!-- Linha de corte do bico e mandíbula inferior -->
+    <path d="M13.2 21.0 L18.4 20.4 L21.4 20.2"/>
+    <path d="M15.4 20.8 L18.4 22.2 L20.6 22.0"/>
+    <!-- Peito elegante em arco contínuo descendo até a cauda em ponta -->
+    <path d="M19.8 22.2 C16.8 25.4 15.8 29.8 17.6 34.2 C19.2 38.0 23.0 41.2 27.8 43.8 L30.2 44.8"/>
+    <!-- Asa erguida com contorno contínuo e 4 rêmiges escalonadas elegantes -->
+    <path d="M27.4 20.6 C30.6 17.0 34.8 14.6 39.8 13.8 L36.6 18.0 L39.4 18.8 L35.4 22.6 L38.0 23.6 L33.6 27.4 L36.0 28.4 L30.6 32.8 L24.6 34.0"/>
+    <!-- Linhas internas das penas primárias acompanhando o movimento da asa -->
+    <path d="M25.6 24.4 L36.4 18.2"/>
+    <path d="M24.6 27.6 L35.2 22.7"/>
+    <path d="M24.2 30.8 L33.4 27.5"/>
+    <!-- Cauda afiada em duas penas apontando para a ponta inferior direita -->
+    <path d="M24.6 34.0 C26.6 37.2 29.4 39.6 33.6 41.0"/>
+    <path d="M22.2 36.8 C24.4 39.2 27.4 41.0 31.4 42.2"/>
+    <!-- Olho geométrico feroz do corvo (mesmo estilo da serpente) -->
+    <path d="M25.2 16.4 L24.2 18.7 L21.2 17.9 Z" fill="#CD9153" stroke="none"/>
+  </g>
+</svg>
