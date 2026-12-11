@@ -167,6 +167,9 @@
       this.points = [];
       // Laço aberto: {feitico, cor, historico: [{t, x, y, z}]}.
       this.laco = null;
+      // Restrições do tutorial: varinha ainda não coletada e feitiços liberados (null: todos).
+      this.semVarinha = false;
+      this.permitidos = null;
       this.geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
       this.trails = [false, true].map(halo => {
         const material = new THREE.MeshBasicMaterial({
@@ -190,6 +193,19 @@
       this.points.length = 0;
       this.trails.forEach(mesh => { mesh.count = 0; mesh.visible = false; });
     },
+
+    definirSemVarinha(semVarinha) {
+      this.semVarinha = Boolean(semVarinha);
+      if (this.semVarinha) this.suspender();
+    },
+
+    // `feiticos`: lista dos que podem ser preparados e disparados; null libera todos.
+    definirPermitidos(feiticos = null) {
+      this.permitidos = feiticos && new Set(feiticos);
+      if (this.armed && !this.permitido(this.armed.feitico)) this.suspender();
+    },
+
+    permitido(feitico) { return !this.permitidos || this.permitidos.has(feitico); },
 
     suspender() {
       const canceled = this.drawing || this.armed;
@@ -352,7 +368,11 @@
       }
       const result = !this.overflow && this.distance >= TAP_METERS && recognize(this.points, this.right);
       this.clearStroke();
-      if (result) {
+      if (result && !this.permitido(result.feitico)) {
+        // Feitiço conhecido, porém ainda bloqueado: encerra como falha e informa qual foi.
+        this.el.emit('feitico-falhou', {motivo: 'Feitiço ainda não aprendido.', bloqueado: true}, false);
+        this.el.emit('feitico-bloqueado', {feitico: result.feitico, nome: result.nome}, false);
+      } else if (result) {
         this.armed = result;
         this.el.emit('feitico-reconhecido', {...result}, false);
       } else {
@@ -363,7 +383,7 @@
 
     // Modo de mesa: o mouse projeta o traço num plano diante do jogador.
     tracarMesa(point, pressed, time) {
-      if (!this.tip || this.laco) return;
+      if (!this.tip || this.laco || this.semVarinha) return;
       const pressedNow = pressed && !this.drawing;
       if (!pressed && !this.drawing) return;
       this.position.copy(point);
@@ -381,7 +401,7 @@
     // `segurando`: Espaço continua apertado e a soltura vem por `soltarMesa`; sem ele
     // (botão ou clique), o laço se fecha sozinho após LACO_MESA_MS.
     dispararMesa(segurando = false) {
-      if (!this.armed || this.drawing || this.laco || !this.tip) return false;
+      if (this.semVarinha || !this.armed || this.drawing || this.laco || !this.tip) return false;
       const laco = this.armed.modo === 'laco';
       this.fire();
       if (laco && !segurando) {
@@ -398,7 +418,7 @@
 
     atualizarControle(source, time) {
       const buttons = source?.gamepad?.buttons;
-      if (!buttons?.[0] || !this.tip) {
+      if (!buttons?.[0] || !this.tip || this.semVarinha) {
         this.suspender();
         return;
       }

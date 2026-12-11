@@ -4,6 +4,11 @@
 // conjuração: o reconhecedor continua aceitando qualquer feitiço conhecido.
 // Quest: na mão do livro, o gatilho avança e o grip volta.
 // Mesa: Q volta, E avança e G mostra ou oculta o livro.
+//
+// Durante o tutorial, uma lição ocupa a primeira página e o livro fica maior:
+//   definirLicao(licao | null)     licao = {passo, titulo, dica, estado, tipo, rodape, pontos, cor}
+//   irParaLicao()                  volta à página da lição
+//   definirAprendidos(lista|null)  as demais páginas exibem "Ainda não aprendido"; null libera todas
 (() => {
   // Todas as páginas são desenhadas a partir dos pontos do traçado (Y para cima, na
   // ordem do gesto), os mesmos da tabela de gestos do reconhecedor.
@@ -80,6 +85,12 @@
   const ALTURA = 0.194;
   const ABERTURA = THREE.MathUtils.degToRad(9);
   const TEXTURA = {largura: 2048, altura: 1365};
+  const EIXO_Y = new THREE.Vector3(0, 1, 0);
+  const LICAO = -1;
+  const VOLTA_LICAO = 6; // s folheando antes de o livro voltar à lição
+  const ESCALA_LICAO = {vr: 1.25, mesa: 1.6};
+  const POSICAO_LICAO_MESA = {x: 0.31, y: 1.4, z: -0.52};
+
   // Índices do mapeamento xr-standard: 0 é o gatilho e 1 é o grip.
   const BOTAO_AVANCAR = 0;
   const BOTAO_VOLTAR = 1;
@@ -122,18 +133,7 @@
     const ctx = canvas.getContext('2d');
     const meia = TEXTURA.largura / 2;
 
-    ctx.fillStyle = '#efe2c2';
-    ctx.fillRect(0, 0, TEXTURA.largura, TEXTURA.altura);
-    const lombada = ctx.createLinearGradient(meia - 140, 0, meia + 140, 0);
-    lombada.addColorStop(0, 'rgba(92, 64, 32, 0)');
-    lombada.addColorStop(0.5, 'rgba(92, 64, 32, 0.38)');
-    lombada.addColorStop(1, 'rgba(92, 64, 32, 0)');
-    ctx.fillStyle = lombada;
-    ctx.fillRect(meia - 140, 0, 280, TEXTURA.altura);
-    ctx.strokeStyle = '#9b7a4a';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(60, 60, meia - 120, TEXTURA.altura - 120);
-    ctx.strokeRect(meia + 60, 60, meia - 120, TEXTURA.altura - 120);
+    fundoDaPagina(ctx);
 
     if (tracado) {
       const lado = 720;
@@ -175,6 +175,82 @@
     return canvas;
   }
 
+  function fundoDaPagina(ctx, borda = '#9b7a4a', espessura = 6) {
+    const meia = TEXTURA.largura / 2;
+    ctx.fillStyle = '#efe2c2';
+    ctx.fillRect(0, 0, TEXTURA.largura, TEXTURA.altura);
+    const lombada = ctx.createLinearGradient(meia - 140, 0, meia + 140, 0);
+    lombada.addColorStop(0, 'rgba(92, 64, 32, 0)');
+    lombada.addColorStop(0.5, 'rgba(92, 64, 32, 0.38)');
+    lombada.addColorStop(1, 'rgba(92, 64, 32, 0)');
+    ctx.fillStyle = lombada;
+    ctx.fillRect(meia - 140, 0, 280, TEXTURA.altura);
+    ctx.strokeStyle = borda;
+    ctx.lineWidth = espessura;
+    ctx.strokeRect(60, 60, meia - 120, TEXTURA.altura - 120);
+    ctx.strokeRect(meia + 60, 60, meia - 120, TEXTURA.altura - 120);
+  }
+
+  // Bloco de texto centralizado em (x, y), com o corpo reduzido até caber em largura × altura.
+  function blocoDeTexto(ctx, texto, {x, y, largura, altura, corpo, cor, estilo = 'bold'}) {
+    let linhas;
+    for (; corpo > 40; corpo -= 6) {
+      ctx.font = `${estilo} ${corpo}px Georgia, serif`;
+      linhas = quebrarLinhas(ctx, texto, largura);
+      if (linhas.length * corpo * 1.2 <= altura && linhas.every(l => ctx.measureText(l).width <= largura)) break;
+    }
+    ctx.fillStyle = cor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const passo = corpo * 1.2;
+    linhas.forEach((linha, i) => ctx.fillText(linha, x, y + (i - (linhas.length - 1) / 2) * passo));
+  }
+
+  // Página bloqueada: só o aviso, sem o traçado nem o efeito.
+  function desenharBloqueada(pagina) {
+    const canvas = document.createElement('canvas');
+    canvas.width = TEXTURA.largura;
+    canvas.height = TEXTURA.altura;
+    const ctx = canvas.getContext('2d');
+    const meia = TEXTURA.largura / 2;
+    fundoDaPagina(ctx);
+    const y = TEXTURA.altura / 2;
+    blocoDeTexto(ctx, '?', {x: meia / 2, y, largura: 700, altura: 700, corpo: 480, cor: '#b89c6a'});
+    blocoDeTexto(ctx, pagina.nome, {x: meia * 1.5, y: 300, largura: 760, altura: 260, corpo: 120, cor: '#8a7350'});
+    blocoDeTexto(ctx, 'Ainda não aprendido', {x: meia * 1.5, y: y + 80, largura: 760, altura: 440, corpo: 140,
+      cor: '#2b1d10'});
+    return canvas;
+  }
+
+  // Lição do tutorial: passo e traçado (ou título) à esquerda; instrução e retorno à direita.
+  function desenharLicao(canvas, licao) {
+    const ctx = canvas.getContext('2d');
+    const escala = canvas.width / TEXTURA.largura;
+    ctx.setTransform(escala, 0, 0, escala, 0, 0);
+    const meia = TEXTURA.largura / 2;
+    const ok = licao.tipo === 'ok';
+    fundoDaPagina(ctx, ok ? '#1f9d55' : '#9b7a4a', ok ? 26 : 6);
+    const esquerda = meia / 2;
+    const direita = meia * 1.5;
+    blocoDeTexto(ctx, licao.passo, {x: esquerda, y: 160, largura: 800, altura: 120, corpo: 84, cor: '#6b5434'});
+    if (licao.pontos) {
+      ctx.drawImage(desenharTracado(licao.pontos, licao.cor), esquerda - 360, 250, 720, 720);
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 1120, largura: 800, altura: 280, corpo: 120, cor: '#2b1d10'});
+    } else {
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 700, largura: 800, altura: 800, corpo: 190, cor: '#2b1d10'});
+    }
+    blocoDeTexto(ctx, licao.dica, {x: direita, y: licao.estado ? 430 : 600, largura: 800, altura: 640, corpo: 124,
+      cor: '#2b1d10'});
+    if (licao.estado) {
+      blocoDeTexto(ctx, licao.estado, {x: direita, y: 950, largura: 800, altura: 340, corpo: 104,
+        cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+    }
+    if (licao.rodape) {
+      blocoDeTexto(ctx, licao.rodape, {x: direita, y: 1220, largura: 800, altura: 130, corpo: 54, cor: '#6b5434',
+        estilo: 'italic'});
+    }
+  }
+
   AFRAME.registerComponent('grimorio', {
     schema: {
       // Arte final opcional das páginas; {feitico} é substituído pelo identificador do
@@ -192,6 +268,10 @@
       this.vrMenu = this.el.sceneEl.querySelector('#vr-menu');
       this.head = this.el.sceneEl.querySelector('#head');
       this.indice = 0;
+      this.licao = null;
+      this.licaoSuja = false;
+      this.aprendidos = null;
+      this.foraDaLicao = 0;
       this.mostrar = true;
       this.ladoMesa = null;
       this.botoes = {voltar: false, avancar: false};
@@ -257,6 +337,7 @@
       for (const textura of this.texturas.values()) {
         for (const item of Object.values(textura)) item.dispose();
       }
+      for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
       this.el.removeObject3D('grimorio-provisorio');
     },
 
@@ -295,8 +376,8 @@
     fonte(indice) {
       if (!this.fontes.has(indice)) {
         const pagina = PAGINAS[indice];
-        const desenhar = () => desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor));
-        const promessa = this.data.paginas
+        const desenhar = () => this.bloqueada(indice) ? desenharBloqueada(pagina) : desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor));
+        const promessa = this.data.paginas && !this.bloqueada(indice)
           ? carregarImagem(this.data.paginas.replace('{feitico}', pagina.feitico)).catch(desenhar)
           : Promise.resolve().then(desenhar);
         this.fontes.set(indice, promessa);
@@ -306,39 +387,110 @@
 
     texturasDe(indice, imagem) {
       if (!this.texturas.has(indice)) {
-        const criar = (flipY, offsetX, repeatX) => {
-          const textura = imagem instanceof HTMLCanvasElement ?
-            new THREE.CanvasTexture(imagem) : new THREE.Texture(imagem);
-          textura.colorSpace = THREE.SRGBColorSpace;
-          textura.flipY = flipY;
-          textura.offset.x = offsetX;
-          textura.repeat.x = repeatX;
-          textura.anisotropy = 4;
-          textura.needsUpdate = true;
-          return textura;
-        };
-        this.texturas.set(indice, this.paginasModelo ?
-          {inteira: criar(false, 0, 1)} :
-          {esquerda: criar(true, 0, 0.5), direita: criar(true, 0.5, 0.5)});
+        this.texturas.set(indice, this.criarTexturas(imagem));
       }
       return this.texturas.get(indice);
     },
 
+    criarTexturas(imagem) {
+      const criar = (flipY, offsetX, repeatX) => {
+        const textura = imagem instanceof HTMLCanvasElement ?
+          new THREE.CanvasTexture(imagem) : new THREE.Texture(imagem);
+        textura.colorSpace = THREE.SRGBColorSpace;
+        textura.flipY = flipY;
+        textura.offset.x = offsetX;
+        textura.repeat.x = repeatX;
+        textura.anisotropy = 4;
+        textura.needsUpdate = true;
+        return textura;
+      };
+      return this.paginasModelo ?
+        {inteira: criar(false, 0, 1)} :
+        {esquerda: criar(true, 0, 0.5), direita: criar(true, 0.5, 0.5)};
+    },
+
+    // ---------------------------------------------------------------- tutorial
+
+    bloqueada(indice) {
+      return Boolean(this.aprendidos) && !this.aprendidos.has(PAGINAS[indice]?.feitico);
+    },
+
+    definirLicao(licao) {
+      const mudou = Boolean(licao) !== Boolean(this.licao);
+      this.licao = licao;
+      this.licaoSuja = Boolean(licao);
+      if (!mudou) return;
+      this.ladoMesa = null;
+      this.indice = licao ? LICAO : Math.max(this.indice, 0);
+      this.aplicarPagina();
+    },
+
+    irParaLicao() {
+      if (!this.licao || this.indice === LICAO) return;
+      this.indice = LICAO;
+      this.aplicarPagina();
+    },
+
+    definirAprendidos(lista) {
+      const antes = PAGINAS.map((_, i) => this.bloqueada(i));
+      this.aprendidos = lista && new Set(lista);
+      PAGINAS.forEach((_, i) => {
+        if (antes[i] === this.bloqueada(i)) return;
+        this.fontes.delete(i);
+        for (const item of Object.values(this.texturas.get(i) ?? {})) item.dispose();
+        this.texturas.delete(i);
+      });
+      this.aplicarPagina();
+    },
+
+    redesenharLicao() {
+      if (!this.licaoSuja || !this.licao || this.indice !== LICAO) return;
+      this.licaoSuja = false;
+      if (!this.canvasLicao) {
+        this.canvasLicao = document.createElement('canvas');
+        this.canvasLicao.width = 1536;
+        this.canvasLicao.height = 1024;
+      }
+      desenharLicao(this.canvasLicao, this.licao);
+      for (const item of Object.values(this.texturaLicao ?? {})) item.needsUpdate = true;
+    },
+
+    aplicarLicao() {
+      this.licaoSuja = true;
+      this.redesenharLicao();
+      // O modelo pode chegar depois da primeira lição; o mapeamento da textura muda com ele.
+      if (!this.texturaLicao?.[this.paginasModelo ? 'inteira' : 'esquerda']) {
+        for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
+        this.texturaLicao = this.criarTexturas(this.canvasLicao);
+      }
+      this.aplicarTexturas(this.texturaLicao);
+    },
+
+    aplicarTexturas(texturas) {
+      if (this.paginasModelo) {
+        for (const pagina of this.paginasModelo) {
+          pagina.material.map = texturas.inteira;
+          pagina.material.needsUpdate = true;
+        }
+      } else if (this.folhas) {
+        this.folhas[0].material.map = texturas.esquerda;
+        this.folhas[1].material.map = texturas.direita;
+        for (const folha of this.folhas) folha.material.needsUpdate = true;
+      }
+    },
+
     aplicarPagina() {
       const indice = this.indice;
-      this.fonte(indice).then(imagem => {
-        if (indice !== this.indice || (!this.paginasModelo && !this.folhas)) return;
-        const texturas = this.texturasDe(indice, imagem);
-        if (this.paginasModelo) {
-          for (const pagina of this.paginasModelo) {
-            pagina.material.map = texturas.inteira;
-            pagina.material.needsUpdate = true;
-          }
-        } else if (this.folhas) {
-          this.folhas[0].material.map = texturas.esquerda;
-          this.folhas[1].material.map = texturas.direita;
-          for (const folha of this.folhas) folha.material.needsUpdate = true;
-        }
+      if (indice === LICAO) {
+        this.aplicarLicao();
+        return;
+      }
+      const promessa = this.fonte(indice);
+      promessa.then(imagem => {
+        // Descarta a página folheada ou redesenhada (bloqueio alterado) nesse intervalo.
+        if (indice !== this.indice || promessa !== this.fontes.get(indice)) return;
+        if (!this.paginasModelo && !this.folhas) return;
+        this.aplicarTexturas(this.texturasDe(indice, imagem));
       });
       // Pré-carrega as páginas vizinhas para que a troca seja imediata.
       this.fonte((indice + 1) % PAGINAS.length);
@@ -353,9 +505,13 @@
     },
 
     folhear(passo) {
-      this.indice = (this.indice + passo + PAGINAS.length) % PAGINAS.length;
+      // Com lição em andamento, ela entra no ciclo como a página anterior à primeira.
+      const base = this.licao ? LICAO : 0;
+      const total = PAGINAS.length - base;
+      this.indice = (this.indice - base + passo + total) % total + base;
+      this.foraDaLicao = 0;
       this.aplicarPagina();
-      this.el.sceneEl.emit('grimorio-pagina', {indice: this.indice, feitico: PAGINAS[this.indice].feitico}, false);
+      this.el.sceneEl.emit('grimorio-pagina', {indice: this.indice, feitico: PAGINAS[this.indice]?.feitico ?? null}, false);
     },
 
     alternar() {
@@ -379,9 +535,15 @@
     // Na mesa, o livro fica do lado oposto à varinha e voltado para os olhos.
     posicionarMesa(lado) {
       const livro = this.el.object3D;
-      const {posicaoMesa} = this.data;
-      livro.position.set(-lado * posicaoMesa.x, posicaoMesa.y, posicaoMesa.z);
+      const pose = this.licao ? POSICAO_LICAO_MESA : this.data.posicaoMesa;
+      livro.position.set(-lado * pose.x, pose.y, pose.z);
       this.olho.copy(this.head?.object3D.position ?? {x: 0, y: 1.6, z: 0});
+      // Na lição, o livro acompanha o olhar para a instrução não sair da tela.
+      if (this.licao && this.head) {
+        livro.position.applyAxisAngle(EIXO_Y, this.head.object3D.rotation.y);
+        livro.position.x += this.olho.x;
+        livro.position.z += this.olho.z;
+      }
       this.direcao.subVectors(this.olho, livro.position);
       livro.rotation.order = 'YXZ';
       livro.rotation.set(-Math.atan2(this.direcao.y, Math.hypot(this.direcao.x, this.direcao.z)),
@@ -389,13 +551,20 @@
       this.ladoMesa = lado;
     },
 
-    tick() {
+    tick(time, delta) {
       const scene = this.el.sceneEl;
+      if (this.licao && this.indice !== LICAO) {
+        this.foraDaLicao += Math.min(delta || 0, 100) / 1000;
+        if (this.foraDaLicao >= VOLTA_LICAO) this.irParaLicao();
+      }
+      this.redesenharLicao();
       const livro = this.el.object3D;
       const xr = scene.renderer?.xr;
-      if (!xr?.isPresenting) {
+      const emVR = Boolean(xr?.isPresenting);
+      livro.scale.setScalar(this.licao ? (emVR ? ESCALA_LICAO.vr : ESCALA_LICAO.mesa) : 1);
+      if (!emVR) {
         const lado = this.ladoVarinha();
-        if (lado !== this.ladoMesa) this.posicionarMesa(lado);
+        if (lado !== this.ladoMesa || this.licao) this.posicionarMesa(lado);
         livro.visible = this.mostrar && !this.vrMenu?.object3D.visible;
         return;
       }

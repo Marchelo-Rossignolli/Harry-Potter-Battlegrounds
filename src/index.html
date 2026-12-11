@@ -34,6 +34,7 @@
   <script src="js/components/som-interface.js"></script>
   <script src="js/components/escudo-protego.js"></script>
   <script src="js/components/lancador-treino.js"></script>
+  <script src="js/components/varinha-pedestal.js"></script>
   <script src="js/components/tutorial-pratico.js"></script>
 </head>
 <body>
@@ -104,6 +105,7 @@
     </a-entity>
     <!-- Treino do Protego: o cristal dispara enquanto o jogador está na estação marcada no piso. -->
     <a-entity id="lancador-treino" position="4.5 1.5 -4.5" lancador-treino="estacao: 4 0 0.5"></a-entity>
+    <a-entity id="pedestal-varinha" position="1.2 0 -1.8" varinha-pedestal></a-entity>
     <a-entity id="player-rig" locomocao-jogador>
       <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
         <!-- Estado da escuta de voz, discreto no canto inferior do campo de visão. -->

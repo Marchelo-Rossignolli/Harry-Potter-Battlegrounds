@@ -79,6 +79,7 @@ const reconhecimentoSimulado = `
     const contexto = await navegador.newContext({viewport: {width: 1280, height: 720}});
     await contexto.grantPermissions(['microphone'], {origin: url});
     const pagina = await contexto.newPage();
+    await pagina.addInitScript(require('./ambiente.cjs').pularTutorial);
     pagina.setDefaultTimeout(30000);
     pagina.on('pageerror', e => erros.push(String(e)));
     pagina.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.text()); });
