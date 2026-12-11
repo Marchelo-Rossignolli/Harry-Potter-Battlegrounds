@@ -21,13 +21,17 @@
   const nome = feitico => AFRAME.components.grimorio?.PAGINAS?.find(p => p.feitico === feitico)?.nome ??
     NOMES[feitico] ?? feitico;
 
-  // `vr` e `pc` são as instruções de cada plataforma; `ok` é a confirmação curta.
+  // Instrução com o botão configurado para a ação: "Aperte o botão A: salto rápido".
+  const comBotao = (verbo, acao, resto) => () =>
+    `${verbo} ${AFRAME.components['entrada-controles'].mapa.frase(acao)}${resto}`;
+
+  // `vr` e `pc` são as instruções de cada plataforma (texto ou função); `ok` é a confirmação curta.
   // `feitico` marca os passos em que só aquele feitiço prepara e dispara.
   const ETAPAS = [
     {id: 'andar', titulo: 'Ande', vr: 'Analógico esquerdo', pc: 'Teclas WASD', ok: 'Muito bem!'},
     {id: 'girar', titulo: 'Gire', vr: 'Analógico direito, para o lado', pc: 'Arraste o mouse', ok: 'Muito bem!'},
-    {id: 'correr', titulo: 'Corra', vr: 'Ande e clique o analógico esquerdo', pc: 'Segure Shift e ande', ok: 'Muito bem!'},
-    {id: 'aparato', titulo: 'Aparato', vr: 'Botão Y: salto rápido', pc: 'Tecla R: salto rápido', ok: 'Muito bem!'},
+    {id: 'correr', titulo: 'Corra', vr: comBotao('Ande e aperte', 'correr', ''), pc: 'Segure Shift e ande', ok: 'Muito bem!'},
+    {id: 'aparato', titulo: 'Aparato', vr: comBotao('Aperte', 'aparato', ': salto rápido'), pc: 'Tecla R: salto rápido', ok: 'Muito bem!'},
     {id: 'grimorio', titulo: 'Vire a página', vr: 'Gatilho da mão do livro', pc: 'Tecla E', ok: 'Muito bem!'},
     {id: 'varinha', titulo: 'Pegue a varinha', vr: 'Vá até o pedestal brilhante', pc: 'Vá até o pedestal brilhante',
       ok: 'A varinha é sua!'},
@@ -40,7 +44,7 @@
     {id: 'wingardium-leviosa', feitico: 'wingardium-leviosa',
       vr: 'Desenhe. Mire num caixote, segure o gatilho, erga e solte',
       pc: 'Desenhe. Mire num caixote, segure Espaço e solte', ok: 'Wingardium aprendido!'},
-    {id: 'protego', titulo: 'Protego', vr: 'Segure X: escudo', pc: 'Segure F: escudo', ok: 'Escudo erguido!'}
+    {id: 'protego', titulo: 'Protego', vr: comBotao('Segure', 'protego', ': escudo'), pc: 'Segure F: escudo', ok: 'Escudo erguido!'}
   ];
   const pagina = feitico => AFRAME.components.grimorio?.PAGINAS?.find(p => p.feitico === feitico);
 
@@ -117,6 +121,7 @@
           e.detail?.motivo === 'sem-puxada' ? 'Faltou puxar a varinha' : 'Mire num alvo mais perto', 'erro'),
         'laco-arremesso': e => { if (this.etapa('wingardium-leviosa') && e.detail?.objeto) this.concluir(); },
         'laco-puxada': () => { if (this.etapa('accio')) this.concluir(); },
+        'controles-alterados': () => { this.sujo = true; },
         'enter-vr': () => { this.sujo = true; },
         'exit-vr': () => { this.sujo = true; }
       };
@@ -329,7 +334,7 @@
       livro.definirLicao({
         passo: `${this.indice + 1} de ${ETAPAS.length}`,
         titulo: folha?.nome ?? etapa.titulo,
-        dica: this.emVR() ? etapa.vr : etapa.pc,
+        dica: !this.emVR() ? etapa.pc : typeof etapa.vr === 'function' ? etapa.vr() : etapa.vr,
         estado: this.estado?.texto,
         tipo: this.estado?.tipo,
         rodape: folha ? `Dizer “${folha.nome}” reforça o feitiço (opcional)` : null,

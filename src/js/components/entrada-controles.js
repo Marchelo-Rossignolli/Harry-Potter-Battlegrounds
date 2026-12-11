@@ -3,15 +3,27 @@
 //
 // Lê os gamepads dos dois controles físicos (perfil xr-standard) a cada quadro e emite,
 // sempre na a-scene, eventos de borda (um por aperto, sem repetição enquanto o botão é segurado):
-//   controle-menu    {origem}            ☰ do controle esquerdo, ou clique no analógico direito
-//   controle-dash    {direcao, origem}   Y do controle esquerdo (Aparato), no aperto; `direcao` = {x, z} no
-//                                        referencial do olhar (x > 0 direita, z > 0 frente), unitário;
-//                                        sem analógico, {x: 0, z: -1} (para trás)
-//   protego-inicio   {origem}            X do controle esquerdo apertado
-//   protego-fim      {origem}            X solto (também ao sair do VR ou perder o controle)
-//   corrida          {ativa?, origem}    clique no analógico esquerdo (sem `ativa`: alterna)
+//   controle-menu    {origem}            botão do menu, ou clique no analógico direito
+//   controle-dash    {direcao, origem}   Aparato, no aperto; `direcao` = {x, z} no referencial do
+//                                        olhar (x > 0 direita, z > 0 frente), unitário, dada pelo
+//                                        analógico esquerdo; sem analógico, {x: 0, z: -1} (para trás)
+//   protego-inicio   {origem}            botão do Protego apertado
+//   protego-fim      {origem}            botão solto (também ao sair do VR ou perder o controle)
+//   corrida          {ativa?, origem}    botão de correr (sem `ativa`: alterna)
 // `origem` é 'controle' ou 'teclado'. Quem reage aos eventos (menu, locomoção, escudo, sons)
-// não lê botões: a troca de mapeamento fica concentrada aqui.
+// não lê botões: o mapa dos controles fica concentrado aqui.
+//
+// Mapa (ação → botão `lado:índice`), igual para destros e canhotos e salvo em
+// localStorage['hpb.controles']. Padrão: Aparato no A, Protego no X, menu no ☰ e correr no clique
+// do analógico esquerdo. Ficam fixos o gatilho e o Grip (varinha, grimório e painel, conforme a
+// mão da varinha) e o clique no analógico direito, que sempre abre o painel.
+// API: AFRAME.components['entrada-controles'].mapa — botao(acao), nome(acao), frase(acao),
+//   atribuir(acao, botao), restaurar(). No componente: capturar(acao), cancelarCaptura().
+// Eventos na cena:
+//   controles-alterados  {}                              mapa trocado ou restaurado
+//   controles-captura    {estado, acao, botao, trocada}  estado: 'inicio' | 'fixo' | 'feita' |
+//                                                        'cancelada'; `trocada` = ação que cedeu o botão
+// Durante a captura, nenhum evento de ação é emitido.
 //
 // Teclado (modo de mesa), como espelho dos controles:
 //   M menu · R Aparato na direção do WASD (sem WASD, para trás) · F segurado Protego ·
@@ -20,7 +32,70 @@
 // Índices do xr-standard nos controles Touch: 0 gatilho, 1 grip, 3 clique do analógico,
 // 4 X/A, 5 Y/B; o ☰ do controle esquerdo, medido no Quest 3, chega como índice 12.
 (() => {
-  const BOTOES = {cliqueAnalogico: 3, x: 4, y: 5};
+  const CHAVE = 'hpb.controles';
+  const TEMPO_CAPTURA = 10; // s sem botão até a captura ser cancelada
+  const PADRAO = {aparato: 'right:4', protego: 'left:4', menu: 'left:12', correr: 'left:3'};
+  const ACOES = Object.keys(PADRAO);
+  const MENU_FIXO = 'right:3';
+  // Botões configuráveis: nome curto (tabelas) e nome em frase (instruções).
+  const BOTOES = {
+    'right:4': ['A (direito)', 'o botão A'],
+    'right:5': ['B (direito)', 'o botão B'],
+    'left:4': ['X (esquerdo)', 'o botão X'],
+    'left:5': ['Y (esquerdo)', 'o botão Y'],
+    'left:12': ['☰ (esquerdo)', 'o botão ☰'],
+    'left:3': ['Clique do analógico', 'o clique do analógico esquerdo']
+  };
+
+  const mapa = {
+    ACOES, PADRAO, BOTOES,
+    atual: {...PADRAO},
+    salvo: true, // false quando o navegador não permitiu gravar
+
+    botao(acao) { return this.atual[acao]; },
+    nome(acao) { return BOTOES[this.atual[acao]][0]; },
+    frase(acao) { return BOTOES[this.atual[acao]][1]; },
+
+    valido(candidato) {
+      const botoes = ACOES.map(acao => candidato?.[acao]);
+      return botoes.every(botao => Object.hasOwn(BOTOES, botao)) && new Set(botoes).size === ACOES.length;
+    },
+
+    carregar() {
+      this.atual = {...PADRAO};
+      try {
+        const lido = JSON.parse(localStorage.getItem(CHAVE));
+        if (this.valido(lido)) for (const acao of ACOES) this.atual[acao] = lido[acao];
+      } catch (erro) { /* sem armazenamento ou conteúdo corrompido: vale o padrão */ }
+    },
+
+    gravar() {
+      try {
+        localStorage.setItem(CHAVE, JSON.stringify(this.atual));
+        this.salvo = true;
+      } catch (erro) {
+        this.salvo = false;
+      }
+      document.querySelector('a-scene')?.emit('controles-alterados', {}, false);
+    },
+
+    // Se o botão já pertence a outra ação, as duas trocam de botão; devolve essa ação.
+    atribuir(acao, botao) {
+      if (!ACOES.includes(acao) || !Object.hasOwn(BOTOES, botao)) return null;
+      const outra = ACOES.find(a => a !== acao && this.atual[a] === botao) ?? null;
+      if (outra) this.atual[outra] = this.atual[acao];
+      this.atual[acao] = botao;
+      this.gravar();
+      return outra;
+    },
+
+    restaurar() {
+      this.atual = {...PADRAO};
+      this.gravar();
+    }
+  };
+  mapa.carregar();
+
   const TECLAS_DIRECAO = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
 
   function controleFisico(input) {
@@ -39,13 +114,13 @@
 
   AFRAME.registerComponent('entrada-controles', {
     schema: {
-      botaoMenu: {default: 12},       // índice do ☰ no gamepad esquerdo (Quest 3)
       zonaMorta: {default: 0.3}
     },
 
     init() {
       // Estado anterior de cada botão por lado, para detectar bordas.
       this.anterior = {left: [], right: []};
+      this.captura = null; // {acao, resta} enquanto espera o novo botão de uma ação
       this.protegoControle = false;
       this.teclas = new Set();
       this.protegoTeclado = false;
@@ -83,60 +158,96 @@
       this.protegoControle = this.protegoTeclado = this.corridaTeclado = false;
       this.teclas.clear();
       this.anterior = {left: [], right: []};
+      this.cancelarCaptura();
+    },
+
+    // ---------------------------------------------------------------- configuração
+
+    // O próximo botão apertado passa a acionar `acao`.
+    capturar(acao) {
+      if (!ACOES.includes(acao) || !this.el.sceneEl.renderer?.xr?.isPresenting) return;
+      if (this.protegoControle) this.emitir('protego-fim', {origem: 'controle'});
+      this.protegoControle = false;
+      this.captura = {acao, resta: TEMPO_CAPTURA};
+      this.emitir('controles-captura', {estado: 'inicio', acao});
+    },
+
+    cancelarCaptura() {
+      if (!this.captura) return;
+      const {acao} = this.captura;
+      this.captura = null;
+      this.emitir('controles-captura', {estado: 'cancelada', acao});
+    },
+
+    // Gatilho e Grip operam o painel durante a captura; os capacitivos do Quest não têm `pressed`.
+    lerCaptura(apertados, delta) {
+      for (const lado of ['right', 'left']) {
+        for (let i = 2; i < apertados[lado].length; i++) {
+          if (!apertados[lado][i] || this.anterior[lado][i]) continue;
+          const botao = `${lado}:${i}`;
+          const {acao} = this.captura;
+          if (botao === MENU_FIXO) {
+            this.emitir('controles-captura', {estado: 'fixo', acao});
+          } else if (Object.hasOwn(BOTOES, botao)) {
+            this.captura = null;
+            const trocada = mapa.atribuir(acao, botao);
+            this.emitir('controles-captura', {estado: 'feita', acao, botao, trocada});
+            return;
+          }
+        }
+      }
+      this.captura.resta -= Math.min(delta || 0, 100) / 1000;
+      if (this.captura.resta <= 0) this.cancelarCaptura();
     },
 
     // ---------------------------------------------------------------- controles
 
-    tick() {
+    tick(time, delta) {
       const xr = this.el.sceneEl.renderer?.xr;
       if (!xr?.isPresenting) return;
       const fontes = Array.from(xr.getSession()?.inputSources ?? []).filter(controleFisico);
-      const esquerdo = fontes.find(input => input.handedness === 'left');
-      const direito = fontes.find(input => input.handedness === 'right');
+      const eixos = {};
+      const apertados = {left: [], right: []};
+      for (const {handedness, gamepad} of fontes) {
+        apertados[handedness] = Array.from(gamepad.buttons, b => Boolean(b?.pressed));
+        eixos[handedness] = gamepad.axes;
+      }
+      if (this.captura) this.lerCaptura(apertados, delta);
+      else this.lerAcoes(apertados, eixos);
+      this.anterior = apertados;
+    },
 
-      // Clique no analógico direito: alternativa ao ☰, caso o navegador não o entregue ao WebXR.
-      if (direito) {
-        const cliqueDireito = Boolean(direito.gamepad.buttons[BOTOES.cliqueAnalogico]?.pressed);
-        if (cliqueDireito && !this.anterior.right[BOTOES.cliqueAnalogico]) {
-          this.emitir('controle-menu', {origem: 'controle', alternativa: 'clique-analogico-direito'});
-        }
-        this.anterior.right = Array.from(direito.gamepad.buttons, b => Boolean(b?.pressed));
-      } else {
-        this.anterior.right = [];
+    lerAcoes(apertados, eixos) {
+      const estado = (quadro, botao) => {
+        const [lado, indice] = botao.split(':');
+        return Boolean(quadro[lado][indice]);
+      };
+      const apertado = botao => estado(apertados, botao);
+      const borda = botao => apertado(botao) && !estado(this.anterior, botao);
+
+      if (borda(mapa.botao('menu'))) this.emitir('controle-menu', {origem: 'controle'});
+      // Alternativa fixa, caso o navegador não entregue o ☰ ao WebXR.
+      if (borda(MENU_FIXO)) {
+        this.emitir('controle-menu', {origem: 'controle', alternativa: 'clique-analogico-direito'});
       }
 
-      if (!esquerdo) {
-        // Controle esquerdo perdido: nada pode continuar segurado.
-        if (this.protegoControle) this.emitir('protego-fim', {origem: 'controle'});
-        this.protegoControle = false;
-        this.anterior.left = [];
-        return;
-      }
-      const botoes = esquerdo.gamepad.buttons;
-      const antes = this.anterior.left;
-      const apertado = i => Boolean(botoes[i]?.pressed);
-      const borda = i => apertado(i) && !antes[i];
-
-      if (borda(this.data.botaoMenu)) this.emitir('controle-menu', {origem: 'controle'});
-
-      // Y: só o Aparato, emitido no aperto para o desvio responder de imediato.
-      if (borda(BOTOES.y)) {
+      // Aparato: emitido no aperto para o desvio responder de imediato.
+      if (borda(mapa.botao('aparato'))) {
         this.emitir('controle-dash', {
-          direcao: direcaoDoAnalogico(esquerdo.gamepad.axes, this.data.zonaMorta), origem: 'controle'
+          direcao: direcaoDoAnalogico(eixos.left, this.data.zonaMorta), origem: 'controle'
         });
       }
 
-      if (borda(BOTOES.x) && !this.protegoControle) {
+      // Controle perdido conta como botão solto: o Protego não fica preso.
+      if (borda(mapa.botao('protego')) && !this.protegoControle) {
         this.protegoControle = true;
         this.emitir('protego-inicio', {origem: 'controle'});
-      } else if (!apertado(BOTOES.x) && this.protegoControle) {
+      } else if (!apertado(mapa.botao('protego')) && this.protegoControle) {
         this.protegoControle = false;
         this.emitir('protego-fim', {origem: 'controle'});
       }
 
-      if (borda(BOTOES.cliqueAnalogico)) this.emitir('corrida', {origem: 'controle'});
-
-      this.anterior.left = Array.from(botoes, b => Boolean(b?.pressed));
+      if (borda(mapa.botao('correr'))) this.emitir('corrida', {origem: 'controle'});
     },
 
     // ---------------------------------------------------------------- teclado
@@ -196,5 +307,5 @@
     }
   });
 
-  Object.assign(AFRAME.components['entrada-controles'], {BOTOES, direcaoDoAnalogico});
+  Object.assign(AFRAME.components['entrada-controles'], {mapa, direcaoDoAnalogico});
 })();
