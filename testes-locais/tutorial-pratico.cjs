@@ -124,13 +124,14 @@ comNavegador(async (browser, url) => {
   await pagina.keyboard.press('KeyR');
   await esperarEtapa('grimorio');
 
-  // Páginas bloqueadas: só o aviso.
+  // Virar a página (nos dois sentidos) mostra já a lição seguinte, sem passar por feitiço bloqueado.
   await pagina.keyboard.press('KeyE');
-  await pagina.waitForTimeout(500);
-  await foto('mesa-bloqueada');
-  assert.deepEqual(await ev(() => [qa.livro().indice, qa.livro().bloqueada(0)]), [0, true]);
-  await esperarEtapa('varinha');
-  assert.equal(await ev(() => qa.livro().indice), -1, 'o novo passo traz o livro à lição');
+  assert.deepEqual(await ev(() => [qa.etapa(), qa.livro().indice, qa.livro().licao.titulo]),
+    ['varinha', -1, 'Pegue a varinha']);
+  for (const tecla of ['KeyE', 'KeyQ', 'KeyQ']) {
+    await pagina.keyboard.press(tecla);
+    assert.equal(await ev(() => qa.livro().indice), -1, 'sem feitiço aprendido, o livro fica na lição');
+  }
 
   // ---------------------------------------------------------------- pedestal
   await ev(() => qa.posicionar(0, 0));
@@ -227,6 +228,22 @@ comNavegador(async (browser, url) => {
     await vr.waitForFunction(() => qa.scene.is('vr-mode') && qa.painel().visivel());
     const passos = await vr.evaluate(async (mao) => {
       const sessao = qa.scene.renderer.xr.getSession();
+      // Painel inicial: segue o olhar que se afasta e o evento de recentralização.
+      const quadros = async (n) => { while (n-- > 0) await new Promise((r) => sessao.requestAnimationFrame(r)); };
+      const olhar = async (graus) => {
+        const a = THREE.MathUtils.degToRad(graus);
+        device.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2));
+        await quadros(5);
+        // Painel e cabeça no referencial do jogador; 0° é para a frente, positivo à esquerda.
+        const { x, z } = qa.painel().el.object3D.position;
+        const d = Math.atan2(-(x - device.position.x), -(z - device.position.z)) - a;
+        return Math.abs(Math.round(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(d), Math.cos(d)))));
+      };
+      const painelSegue = [await olhar(0), await olhar(20), await olhar(100), await olhar(-120)];
+      await olhar(0);
+      qa.painel().el.object3D.position.x += 0.4;
+      qa.scene.renderer.xr.getReferenceSpace().dispatchEvent(new Event('reset'));
+      painelSegue.push(await olhar(0));
       const livroMao = mao === 'right' ? 'left' : 'right';
       const frames = async (n = 2) => { while (n-- > 0) await new Promise((r) => sessao.requestAnimationFrame(r)); };
       const botao = async (id, v, lado = mao) => { device.controllers[lado].updateButtonValue(id, v); await frames(3); };
@@ -238,9 +255,9 @@ comNavegador(async (browser, url) => {
       const esq = device.controllers.left;
       const dir = device.controllers.right;
       const ctl = device.controllers[mao];
-      const r = {};
+      const r = { painelSegue };
       await apertar('trigger', mao);
-      await apertar('menu', 'left');
+      // Sem apertar ☰: com a mão escolhida, o painel fecha e a lição aparece.
       r.painelFechado = !qa.painel().visivel();
       device.controllers[livroMao].position.set(livroMao === 'left' ? -0.2 : 0.2, 1.25, -0.4);
       ctl.position.set(0, 1.2, -0.25);
@@ -297,7 +314,7 @@ comNavegador(async (browser, url) => {
       return r;
     }, mao);
     assert.deepEqual(passos, {
-      painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Analógico esquerdo',
+      painelSegue: [0, 20, 0, 0, 0], painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Analógico esquerdo',
       girar: 'girar', correr: 'correr', aparato: 'aparato', grimorio: 'grimorio', varinha: 'varinha',
       levioso: 'levioso', naMao: true, recusado: null, preparado: 'levioso', expelliarmus: 'expelliarmus',
     });

@@ -292,6 +292,9 @@
 
   // ------------------------------------------------------------------ componente
 
+  const DESVIO_OLHAR = THREE.MathUtils.degToRad(35);
+  const ACOMODACAO = 1500; // ms
+
   AFRAME.registerComponent('menu-painel', {
     init() {
       this.canvas = document.createElement('canvas');
@@ -322,6 +325,10 @@
         right: this.criarPonteiro()
       };
       this.arrasto = null;
+      this.acompanhando = false; // painel inicial do VR: segue o olhar até ser arrastado ou fechado
+      this.tempoAberto = 0;      // ms desde a abertura do painel inicial
+      this.espacoXR = null;
+      this.onResetXR = () => { this.reposicionar = true; };
       this.mouse = null;
       this.raycaster = new THREE.Raycaster();
       this.tmp = {
@@ -414,6 +421,7 @@
       if (!this.el.object3D.visible) return;
       this.el.object3D.visible = false;
       this.arrasto = null;
+      this.acompanhando = false;
       for (const mao of Object.values(this.maos)) {
         mao.grupo.visible = false;
         mao.hit = mao.pixel = null;
@@ -443,6 +451,7 @@
       this.selecionarAba('introducao');
       // Evita que o gatilho ainda pressionado conte como clique.
       for (const mao of Object.values(this.maos)) mao.gatilho = mao.grip = true;
+      this.el.sceneEl.emit('mao-escolhida', {}, false);
     },
 
     selecionarAba(id) {
@@ -535,6 +544,40 @@
       this.definirPoseMundo(ponto, cabeca);
     },
 
+    acompanharOlhar() {
+      this.acompanhando = true;
+      this.tempoAberto = 0;
+    },
+
+    // Painel inicial do VR: volta para diante do jogador quando o olhar se afasta, 1,5 s após abrir
+    // (a orientação pode se acomodar no início da sessão). A recentralização vale para qualquer painel.
+    manterDiante(xr, delta) {
+      const espaco = xr.getReferenceSpace();
+      if (espaco !== this.espacoXR) {
+        this.espacoXR?.removeEventListener?.('reset', this.onResetXR);
+        espaco?.addEventListener?.('reset', this.onResetXR);
+        this.espacoXR = espaco;
+      }
+      if (!this.el.object3D.visible) this.reposicionar = false;
+      if (!this.el.object3D.visible || this.arrasto) return;
+      let mover = this.reposicionar;
+      if (this.acompanhando) {
+        const antes = this.tempoAberto;
+        this.tempoAberto += Math.min(delta || 0, 100);
+        if (antes < ACOMODACAO && this.tempoAberto >= ACOMODACAO) mover = true;
+        if (!mover && this.poseCabecaXR()) {
+          const {cabeca, direcao, ponto} = this.tmp;
+          this.el.object3D.getWorldPosition(ponto).sub(cabeca);
+          const desvio = Math.atan2(ponto.x, ponto.z) - Math.atan2(direcao.x, direcao.z);
+          mover = Math.abs(Math.atan2(Math.sin(desvio), Math.cos(desvio))) > DESVIO_OLHAR ||
+            Math.hypot(ponto.x, ponto.z) > DISTANCIA_ABERTURA + 0.6;
+        }
+      }
+      if (!mover) return;
+      this.reposicionar = false;
+      this.posicionarDiante();
+    },
+
     // Coloca o centro do painel em `centro` (mundo), com a face voltada para `olhar`.
     definirPoseMundo(centro, olhar) {
       const {olhar: aux, quatPai} = this.tmp;
@@ -605,9 +648,10 @@
       }
     },
 
-    tick(time) {
+    tick(time, delta) {
       const scene = this.el.sceneEl;
       const xr = scene.renderer?.xr;
+      if (xr?.isPresenting) this.manterDiante(xr, delta);
       if (this.el.object3D.visible && xr?.isPresenting) this.lerControles(xr);
       if (!this.el.object3D.visible) return;
       const aba = abasRegistradas.get(this.abaAtiva);
@@ -655,6 +699,7 @@
           // O clique pode fechar o painel (✕): nenhum ponteiro volta a aparecer.
           if (!this.el.object3D.visible) return;
           if (grip && !mao.grip && hit && !this.arrasto) {
+            this.acompanhando = false;
             this.arrasto = {lado, distancia: hit.distance, local: this.mesh.worldToLocal(hit.point.clone())};
           }
         }

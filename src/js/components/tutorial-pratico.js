@@ -76,7 +76,17 @@
           if (!this.etapa('aparato')) return;
           if (e.detail?.motivo === 'recarga') this.retorno('Aguarde a recarga', 'erro');
         },
-        'grimorio-pagina': () => { if (this.etapa('grimorio')) this.concluir(); },
+        'grimorio-pagina': () => {
+          if (!this.etapa('grimorio')) return;
+          // A própria virada leva à lição seguinte, sem espera.
+          this.concluir();
+          this.avancar();
+        },
+        // No VR, a escolha da mão inicia o tutorial; o painel sai da frente do grimório.
+        'mao-escolhida': () => {
+          if (!this.ativo && !this.encerrado && this.data.autoIniciar) this.iniciar();
+          if (this.ativo) this.el.sceneEl.querySelector('#vr-menu')?.components['menu-painel']?.fechar();
+        },
         'varinha-coletada': () => { if (this.etapa('varinha')) this.concluir(); },
         'tracado-iniciado': () => this.estadoVarinha('Desenhando…'),
         'feitico-reconhecido': e => this.onReconhecido(e.detail?.modo),
@@ -148,6 +158,7 @@
     pular() {
       if (!this.ativo) return;
       this.ativo = false;
+      this.encerrado = true;
       this.concluindo = 0;
       this.fim = 0;
       this.liberarTudo();
@@ -207,8 +218,7 @@
       this.concluindo = ESPERA_AVANCO;
       this.estado = {texto: `✓ ${texto ?? etapa.ok}`, tipo: 'ok'};
       this.sujo = true;
-      // Ao virar a página, o jogador ainda vê a página virada até o próximo passo.
-      if (etapa.id !== 'grimorio') this.livro()?.irParaLicao();
+      this.livro()?.irParaLicao();
       this.el.sceneEl.emit('tutorial-etapa', {indice: this.indice, total: ETAPAS.length, id: etapa.id, concluida: true});
     },
 
@@ -218,6 +228,7 @@
         return;
       }
       this.ativo = false;
+      this.encerrado = true;
       this.concluindo = 0;
       this.fim = TEMPO_FIM;
       this.estado = null;

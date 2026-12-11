@@ -506,9 +506,11 @@
 
     folhear(passo) {
       // Com lição em andamento, ela entra no ciclo como a página anterior à primeira.
+      // As páginas bloqueadas são puladas: sem nenhuma liberada, o livro permanece na lição.
       const base = this.licao ? LICAO : 0;
       const total = PAGINAS.length - base;
-      this.indice = (this.indice - base + passo + total) % total + base;
+      do this.indice = (this.indice - base + passo + total) % total + base;
+      while (this.licao && this.indice !== LICAO && this.bloqueada(this.indice));
       this.foraDaLicao = 0;
       this.aplicarPagina();
       this.el.sceneEl.emit('grimorio-pagina', {indice: this.indice, feitico: PAGINAS[this.indice]?.feitico ?? null}, false);
