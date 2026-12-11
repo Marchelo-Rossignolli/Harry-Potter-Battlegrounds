@@ -7,8 +7,8 @@
 // - gatilho: aciona abas e botões;
 // - grip: pega a janela e a arrasta, mantendo a distância do raio e a face voltada
 //   para a cabeça; ao soltar, a janela fica onde está.
-// O painel abre e fecha com o evento `controle-menu` de entrada-controles.js: ☰ do controle
-// esquerdo, clique no analógico direito ou, no computador, M. No computador, o clique esquerdo aciona os botões.
+// O painel abre e fecha com o evento `controle-menu` de entrada-controles.js: botão do menu
+// (☰, se não for trocado), clique no analógico direito ou, no computador, M. No computador, o clique esquerdo aciona os botões.
 //
 // Modos:
 // - 'mao': primeiro uso de cada sessão imersiva; o gatilho de um controle escolhe a
@@ -110,6 +110,49 @@
     return {simples, completa};
   }
 
+  const mapaControles = () => AFRAME.components['entrada-controles'].mapa;
+  const NOMES_ACOES = {
+    aparato: ['Aparato', 'desvio rápido'],
+    protego: ['Protego', 'segure para erguer o escudo'],
+    correr: ['Correr', 'liga e desliga a corrida'],
+    menu: ['Abrir o menu', 'abre e fecha este painel']
+  };
+
+  // Tela da aba Controles em que cada ação recebe um novo botão (só no VR).
+  function desenharConfiguracao(ui, c) {
+    const painel = ui.painel;
+    const mapa = mapaControles();
+    const entrada = painel.entradaControles();
+    const emCaptura = entrada?.captura?.acao;
+    const imersivo = Boolean(painel.el.sceneEl.renderer?.xr?.isPresenting);
+    ui.texto('Configurar botões', c.x, c.y + 6, {tamanho: 46, fonte: SERIFA, cor: CORES.destaque});
+    ui.texto(imersivo ? 'Selecione uma ação e aperte o novo botão.' : 'A troca de botões é feita no visor, com os controles.',
+      c.x, c.y + 72, {tamanho: 28, cor: CORES.suave, largura: c.w});
+    mapa.ACOES.forEach((acao, i) => {
+      const y = c.y + 128 + i * 104;
+      const [titulo, detalhe] = NOMES_ACOES[acao];
+      ui.linha(c.x, y, c.w);
+      ui.texto(titulo, c.x, y + 14, {tamanho: 32, peso: 700, cor: CORES.acento});
+      ui.texto(detalhe, c.x, y + 56, {tamanho: 25});
+      ui.botao({id: `botao-${acao}`, x: c.x + c.w - 520, y: y + 14, w: 520, h: 80,
+        rotulo: emCaptura === acao ? 'Aperte o botão desejado…' : mapa.nome(acao), tamanho: 32,
+        ativo: emCaptura === acao, desabilitado: !imersivo,
+        onClick: () => (emCaptura === acao ? entrada.cancelarCaptura() : entrada.capturar(acao))});
+    });
+    ui.linha(c.x, c.y + 544, c.w);
+    ui.texto(painel.avisoControles ?? '', c.x, c.y + 558, {tamanho: 28, peso: 700, cor: CORES.acento, largura: c.w});
+    ui.texto('O gatilho e o Grip são fixos. O clique no analógico direito sempre abre este painel.',
+      c.x, c.y + 640, {tamanho: 25, cor: CORES.suave, largura: c.w});
+    ui.botao({id: 'restaurar-controles', x: c.x, y: c.y + 704, w: 400, h: 80, rotulo: 'Restaurar padrão',
+      onClick: () => {
+        entrada?.cancelarCaptura();
+        mapa.restaurar();
+        painel.avisoControles = `Botões padrão restaurados.${painel.ressalvaControles()}`;
+      }});
+    ui.botao({id: 'voltar-controles', x: c.x + c.w - 300, y: c.y + 704, w: 300, h: 80, rotulo: 'Voltar',
+      onClick: () => painel.fecharConfiguracao()});
+  }
+
   const ABAS_NATIVAS = [
     {
       id: 'introducao', titulo: 'Introdução', ordem: 10,
@@ -135,13 +178,20 @@
           ui.texto(texto, x + 22, y + 112, {tamanho: 26, largura: larg - 44});
         });
         ui.texto('O grimório na outra mão mostra o traçado de cada feitiço. ' +
-          'Abra este painel com o botão ☰ do controle esquerdo ou clicando o analógico direito.',
+          `Abra este painel com ${mapaControles().frase('menu')} ou clicando o analógico direito.`,
         c.x, y + 330, {tamanho: 26, cor: CORES.suave, largura: c.w - 40});
       }
     },
     {
       id: 'controles', titulo: 'Controles', ordem: 20,
+      aoAbrir(painel) { painel.fecharConfiguracao(); },
+      aoFechar(painel) { painel.fecharConfiguracao(); },
       desenhar(ui, c) {
+        if (ui.painel.configurando) {
+          desenharConfiguracao(ui, c);
+          return;
+        }
+        const mapa = mapaControles();
         const controle = ui.painel.controleVarinha();
         const ladoVarinha = controle?.handSelect?.value === 'left' ? 'esquerda' : 'direita';
         const ladoLivro = ladoVarinha === 'direita' ? 'esquerda' : 'direita';
@@ -155,13 +205,14 @@
           [`Grimório · ${ladoLivro}`, [
             ['Gatilho', 'avança a página'],
             ['Grip', 'volta a página'],
-            ['Joystick direito', 'gira 30°; clique abre o painel']
+            ['Analógico direito', 'gira 30°; clique abre o painel'],
+            ['Analógico esquerdo', 'anda']
           ]],
-          ['Controle esquerdo', [
-            ['Joystick', 'anda; clique para correr'],
-            ['Y', 'Aparato: desvio rápido'],
-            ['X segurado', 'Protego'],
-            ['☰', 'abre e fecha este painel']
+          ['Botões', [
+            [mapa.nome('aparato'), 'Aparato: desvio rápido'],
+            [`${mapa.nome('protego')} segurado`, 'Protego'],
+            [mapa.nome('correr'), 'corre'],
+            [mapa.nome('menu'), 'abre e fecha este painel']
           ]]
         ];
         const larg = (c.w - 60) / 3;
@@ -176,6 +227,8 @@
             y += 92;
           }
         });
+        ui.botao({id: 'configurar-controles', x: c.x, y: c.y + 460, w: 400, h: 76,
+          rotulo: 'Configurar botões', onClick: () => ui.painel.abrirConfiguracao()});
         const yPainel = c.y + 560;
         ui.linha(c.x, yPainel, c.w);
         ui.texto('No painel: o gatilho aciona os botões e o Grip pega a janela para arrastá-la.',
@@ -314,6 +367,8 @@
 
       this.modo = 'abas';
       this.abaAtiva = 'introducao';
+      this.configurando = false;   // aba Controles: tela de troca de botões
+      this.avisoControles = null;
       this.feiticoSelecionado = 0;
       this.regioes = [];
       this.sujo = true;
@@ -343,6 +398,19 @@
         if (this.modo === 'mao') this.abrir('mao');
         else this.alternar();
       };
+      this.onControlesAlterados = () => this.invalidar();
+      this.onCapturaControles = ({detail: {estado, acao, trocada}}) => {
+        const mapa = mapaControles();
+        const titulo = NOMES_ACOES[acao][0];
+        if (estado === 'inicio') this.avisoControles = `${titulo}: aperte o botão desejado.`;
+        else if (estado === 'fixo') this.avisoControles = 'O clique no analógico direito é fixo. Aperte outro botão.';
+        else if (estado === 'cancelada') this.avisoControles = `${titulo} continua em ${mapa.nome(acao)}.`;
+        else if (trocada) {
+          this.avisoControles = `Botões trocados: ${titulo} em ${mapa.nome(acao)} e ` +
+            `${NOMES_ACOES[trocada][0]} em ${mapa.nome(trocada)}.${this.ressalvaControles()}`;
+        } else this.avisoControles = `${titulo} agora em ${mapa.nome(acao)}.${this.ressalvaControles()}`;
+        this.invalidar();
+      };
       this.onMouseDown = event => {
         if (event.button === 0) this.mouse = {x: event.clientX, y: event.clientY};
       };
@@ -368,6 +436,8 @@
 
     play() {
       this.el.sceneEl.addEventListener('controle-menu', this.onControleMenu);
+      this.el.sceneEl.addEventListener('controles-alterados', this.onControlesAlterados);
+      this.el.sceneEl.addEventListener('controles-captura', this.onCapturaControles);
       const canvas = this.el.sceneEl.canvas;
       const ligar = () => {
         const alvo = this.el.sceneEl.canvas;
@@ -382,6 +452,8 @@
 
     pause() {
       this.el.sceneEl.removeEventListener('controle-menu', this.onControleMenu);
+      this.el.sceneEl.removeEventListener('controles-alterados', this.onControlesAlterados);
+      this.el.sceneEl.removeEventListener('controles-captura', this.onCapturaControles);
       const canvas = this.el.sceneEl.canvas;
       canvas?.removeEventListener('mousedown', this.onMouseDown);
       canvas?.removeEventListener('mouseup', this.onMouseUp);
@@ -471,6 +543,26 @@
 
     controleVarinha() {
       return this.el.sceneEl.querySelector('[controle-varinha]')?.components['controle-varinha'];
+    },
+
+    entradaControles() {
+      return this.el.sceneEl.components['entrada-controles'];
+    },
+
+    abrirConfiguracao() {
+      this.configurando = true;
+      this.avisoControles = null;
+      this.invalidar();
+    },
+
+    fecharConfiguracao() {
+      this.entradaControles()?.cancelarCaptura();
+      this.configurando = false;
+      this.invalidar();
+    },
+
+    ressalvaControles() {
+      return mapaControles().salvo ? '' : ' Sem armazenamento no navegador: vale só até fechar a página.';
     },
 
     definirMao(lado) {
@@ -786,7 +878,7 @@
         largura: c.w});
       y = ui.texto('Aperte o gatilho do controle dessa mão.', c.x, y + 30, {tamanho: 40, largura: c.w});
       ui.texto('A outra mão segura o grimório com os traçados dos feitiços. ' +
-        'Depois, o botão ☰ do controle esquerdo (ou o clique no analógico direito) abre este painel.', c.x, y + 40,
+        `Depois, ${mapaControles().frase('menu')} (ou o clique no analógico direito) abre este painel.`, c.x, y + 40,
       {tamanho: 30, cor: CORES.suave, largura: c.w});
     },
 

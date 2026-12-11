@@ -19,11 +19,9 @@
  *   Protego na hora (`protego-fim`) sem iniciar recarga nem deixar Estupefaça pendente.
  *
  * Entrada:
- * - `protego-inicio` e `protego-fim` na cena (emitidos pela entrada de controles: X no controle
- *   esquerdo). Início repetido e fim sem início são ignorados.
+ * - `protego-inicio` e `protego-fim` na cena (emitidos por entrada-controles, pelo botão
+ *   configurado). Início repetido e fim sem início são ignorados.
  * - Tecla F mantida, no computador.
- * - Enquanto o componente `entrada-controles` não estiver registrado, o X do controle esquerdo
- *   (buttons[4] do xr-standard) é lido aqui mesmo, para o Protego funcionar no visor de qualquer modo.
  *
  * Projéteis: `escudo.lancar({origem, alvo | direcao, velocidade, dano, atacante, cor})` cria um
  * projétil que segue em linha reta. Ao alcançar a barreira (Protego ativo) ou o corpo do jogador
@@ -115,7 +113,6 @@
       this.anteriorPerfeito = false;
       this.estupefacaPendente = null;
       this.desvanecer = 0;
-      this.botaoX = false;
       this.agora = 0;
       this.brilho = 0;
       this.flashDano = 0;
@@ -136,7 +133,7 @@
         if (e.type === 'keydown') this.iniciar('teclado');
         else this.terminar();
       };
-      this.onSair = () => { this.botaoX = false; this.terminar(); };
+      this.onSair = () => this.terminar();
       const cena = this.el;
       cena.addEventListener('protego-inicio', this.onInicio);
       cena.addEventListener('protego-fim', this.onFim);
@@ -365,25 +362,9 @@
       return projetil;
     },
 
-    lerBotaoX() {
-      if (AFRAME.components['entrada-controles']) return;
-      const xr = this.el.renderer?.xr;
-      if (!xr?.isPresenting) return;
-      let pressionado = false;
-      for (const input of xr.getSession()?.inputSources ?? []) {
-        if (input.handedness !== 'left' || input.hand || input.gamepad?.mapping !== 'xr-standard') continue;
-        pressionado = Boolean(input.gamepad.buttons[4]?.pressed);
-      }
-      if (pressionado === this.botaoX) return;
-      this.botaoX = pressionado;
-      if (pressionado) this.iniciar('controle');
-      else this.terminar();
-    },
-
     tick(time, delta) {
       const dt = Math.min(delta || 0, 100) / 1000;
       this.agora = time / 1000;
-      this.lerBotaoX();
       this.centroJogador(this.centro);
       if (this.ativo && this.agora - this.tInicio >= this.data.duracaoMaxima) this.terminar('expirado');
       // Estupefaça só sai se o botão continuar segurado depois do parry.

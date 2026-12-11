@@ -41,7 +41,6 @@
       this.ponta = new THREE.Vector3();
       this.camera = new THREE.Vector3();
       this.tip = this.el.querySelector('#wand-tip');
-      this.boneco = this.el.querySelector('#training-dummy');
 
       this.argola = new THREE.Sprite(new THREE.SpriteMaterial(materialEfeito(0xffffff, 0.9)));
       this.helices = [0, Math.PI].map(fase => {
