@@ -13,7 +13,8 @@
  * - `prova-tentativa` {rodada, passo, pedido, feitico, disparo, resultado, posicao, conjuracao}, com
  *   `resultado` 'acerto' | 'feitico-errado' | 'erro-mira' | 'nao-reconhecido'. `disparo` é uma chave
  *   opaca (número ou texto): tentativas e acertos com a mesma chave contam uma única vez;
- * - `prova-rodada-concluida` {rodada}: fecha o tempo da rodada;
+ * - `prova-rodada-concluida` {rodada}: fecha o tempo da rodada; o intervalo até a próxima rodada ou até
+ *   a conclusão não entra no tempo total;
  * - `prova-concluida` {}: fecha o tempo total e mostra o resultado;
  * - `prova-cancelada` {}: esconde a tela e zera, sem resultado.
  * E, de reforco-voz.js, `feitico-conjuracao` {disparo, tipo, momento}: o tipo de cada disparo. A
@@ -129,6 +130,8 @@
       this.concluida = false;
       this.inicio = 0;
       this.fim = 0;
+      this.pausaDesde = null;   // início do intervalo entre rodadas em curso
+      this.pausado = 0;         // s de intervalos já encerrados
       this.rodadas = [];
       // Chave do disparo → {resultado, rodada}; acertos: chave → {conjuracao, rodada}.
       this.tentativas = new Map();
@@ -147,10 +150,18 @@
       this.esconder();
     },
 
+    // Encerra o intervalo entre rodadas, se houver.
+    retomar() {
+      if (this.pausaDesde === null) return;
+      this.pausado += this.agora() - this.pausaDesde;
+      this.pausaDesde = null;
+    },
+
     rodadaAtual() { return this.rodadas[this.rodadas.length - 1] || null; },
 
     iniciarRodada({rodada, posicao}) {
       if (!this.ativo) return;
+      this.retomar();
       const atual = this.rodadaAtual();
       if (atual && atual.fim === null) atual.fim = this.agora();
       this.rodadas.push({rodada: rodada ?? this.rodadas.length, posicao: posicao || null, inicio: this.agora(), fim: null});
@@ -159,7 +170,9 @@
     concluirRodada({rodada}) {
       if (!this.ativo) return;
       const r = this.rodadas.find(x => x.rodada === rodada) || this.rodadaAtual();
-      if (r && r.fim === null) r.fim = this.agora();
+      if (!r || r.fim !== null) return;
+      r.fim = this.agora();
+      this.pausaDesde = r.fim;
     },
 
     registrarTentativa(d) {
@@ -188,7 +201,7 @@
 
     concluir() {
       if (!this.ativo) return;
-      const fim = this.agora();
+      const fim = this.pausaDesde ?? this.agora();
       for (const r of this.rodadas) if (r.fim === null) r.fim = fim;
       this.fim = fim;
       this.ativo = false;
@@ -203,7 +216,7 @@
     },
 
     estado() {
-      const fimTotal = this.concluida ? this.fim : this.agora();
+      const fimTotal = this.concluida ? this.fim : this.pausaDesde ?? this.agora();
       const tentativas = [...this.tentativas.values()];
       const acertos = [...this.acertos.values()];
       const contar = (lista, rodada, f = () => true) => lista.filter(x => (rodada === undefined || x.rodada === rodada) && f(x)).length;
@@ -213,7 +226,7 @@
       return {
         ativo: this.ativo,
         concluida: this.concluida,
-        tempoTotal: this.inicio ? +(fimTotal - this.inicio).toFixed(3) : 0,
+        tempoTotal: this.inicio ? +(fimTotal - this.inicio - this.pausado).toFixed(3) : 0,
         rodadas: this.rodadas.map(r => ({
           rodada: r.rodada,
           posicao: r.posicao,

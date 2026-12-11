@@ -196,7 +196,7 @@ ambiente.comNavegador(async (navegador, base) => {
     for (let i = 0; i < 300 && p.passo < 2; i++) await quadros(1);
     c.descongelar(); c.resetDummyImmediate();
     qa.disparar('espantalho', 'confringo');
-    for (let i = 0; i < 600 && p.rodada < 2; i++) await quadros(1);
+    for (let i = 0; i < 1500 && p.rodada < 2; i++) await quadros(1);
     r.rodada = p.rodada;
     await quadros(1);
     r.trocou = limpo();
@@ -227,7 +227,7 @@ ambiente.comNavegador(async (navegador, base) => {
     const origem = qa.el('head').object3D.getWorldPosition(new THREE.Vector3());
     const direcao = el.object3D.localToWorld(new THREE.Vector3(0, 1.2, 0)).sub(origem).normalize();
     qa.scene.emit('feitico-disparado', { feitico: 'bombarda', disparo: 'qa-erguido', origem: { ...origem }, direcao: { ...direcao } }, false);
-    for (let i = 0; i < 120 && p.rodada < 2; i++) await new Promise(r => requestAnimationFrame(r));
+    for (let i = 0; i < 1500 && p.rodada < 2; i++) await new Promise(r => requestAnimationFrame(r));
     const r = { alto, rodada: p.rodada, y: el.object3D.position.y };
     p.cancelar();
     return r;

@@ -25,7 +25,10 @@
  * já tinha sido concluído por outro disparo). A tentativa leva a rodada e o passo em que o disparo foi
  * lançado; um disparo antigo nunca conclui o passo seguinte. Na conclusão da prova, os disparos ainda
  * em voo são fechados como 'excedente', antes de `prova-concluida`.
- * Entre rodadas não há pausa: o espantalho troca de lugar na hora e a placa anuncia a nova rodada.
+ * O acerto que fecha uma rodada abre uma pausa de `pausaRodada` segundos: o espantalho mostra a reação
+ * onde está, a placa confirma o acerto e só depois ele troca de lugar (ou, na última, o placar aparece).
+ * Disparos e gestos feitos na pausa não são tentativas; os lançados antes dela ainda contam. O placar
+ * desconta a pausa do tempo, pois `prova-rodada-concluida` é emitido no início dela.
  * Cancelar ou iniciar zera todo o estado da prova anterior.
  * Tutorial: se o tutorial prático estiver em andamento (entre `tutorial-inicio` e `tutorial-fim`), iniciar
  * a prova chama `components['tutorial-pratico'].pular()`, para as instruções não disputarem a atenção.
@@ -89,6 +92,7 @@
       inicioArea: {default: 9.2},          // z em que a área da prova começa
       prazoProjetil: {default: 3},         // s até um disparo sem resolução contar como erro de mira
       prazoLaco: {default: 6},             // s para o Accio puxar ou o Wingardium arremessar
+      pausaRodada: {default: 1.5},         // s com o espantalho no lugar depois do acerto que fecha a rodada
       prazoVoo: {default: 3},              // s de voo do objeto arremessado até contar como erro
       espantalho: {default: '#espantalho'}
     },
@@ -105,6 +109,7 @@
       this.conjuracoes = new Map(); // disparo → 'simples' | 'completa'
       this.naoReconhecidos = 0;
       this.retorno = null;          // {texto, ok, ate}
+      this.pausa = null;            // {ate} enquanto a reação do último acerto da rodada é mostrada
       this.tremor = 0;
       this.cabeca = new THREE.Vector3();
       this.head = document.getElementById('head');
@@ -217,6 +222,7 @@
       this.pendentes.clear();
       this.conjuracoes.clear();
       this.retorno = null;
+      this.pausa = null;
       this.tempoNaMarca = 0;
     },
 
@@ -263,7 +269,16 @@
         this.redesenhar();
         return;
       }
+      const ultima = this.rodada === this.rodadas.length;
+      this.pausa = {ate: this.agora + this.data.pausaRodada};
+      this.retorno = {ok: true, texto: `Acertou! ${ultima ? 'Prova' : 'Rodada'} concluída`, ate: Infinity};
       this.el.emit('prova-rodada-concluida', {rodada: this.rodada}, false);
+      this.redesenhar();
+    },
+
+    // Fim da pausa: próxima rodada ou, depois da última, o resultado.
+    encerrarPausa() {
+      this.pausa = null;
       if (this.rodada < this.rodadas.length) {
         this.comecarRodada(this.rodada + 1);
         this.retorno = {ok: true, texto: 'Rodada concluída! O espantalho mudou de lugar.', ate: this.agora + 1.8};
@@ -297,7 +312,7 @@
     // ainda for o atual; senão, é 'excedente'.
     julgar(disparo, feitico, resultado, ctx = this.contexto()) {
       if (this.estado !== 'prova') return;
-      const atual = ctx.rodada === this.rodada && ctx.passo === this.passo;
+      const atual = !this.pausa && ctx.rodada === this.rodada && ctx.passo === this.passo;
       if (resultado === 'acerto' && !atual) resultado = 'excedente';
       this.registrar(disparo, ctx, feitico, resultado);
       // Disparo de um passo anterior: conta, mas não mexe na placa nem no passo atual.
@@ -325,7 +340,7 @@
     // ---------- eventos de feitiço ----------
 
     onDisparado({detail}) {
-      if (!this.ativa() || !detail) return;
+      if (!this.ativa() || this.pausa || !detail) return;
       const feitico = chave(detail.feitico);
       const disparo = detail.disparo ?? `d-${performance.now()}`;
       if (feitico !== this.pedido()) {
@@ -337,7 +352,7 @@
     },
 
     onFalhou() {
-      if (!this.ativa()) return;
+      if (!this.ativa() || this.pausa) return;
       this.naoReconhecidos += 1;
       this.julgar(`nr-${this.naoReconhecidos}`, null, 'nao-reconhecido');
     },
@@ -461,6 +476,7 @@
           this.cancelar();
         } else {
           this.verificarPrazos();
+          if (this.pausa && this.agora >= this.pausa.ate) this.encerrarPausa();
         }
       }
 
@@ -549,7 +565,7 @@
         const x = W - 70 - (rodada.length - 1 - i) * 52;
         ctx.beginPath();
         ctx.arc(x, 66, 16, 0, Math.PI * 2);
-        const feito = i < this.passo - 1;
+        const feito = i < this.passo - 1 || this.pausa;
         ctx.fillStyle = feito ? '#5fd17a' : i === this.passo - 1 ? '#f2c14e' : 'rgba(255,255,255,0.25)';
         ctx.fill();
       }
@@ -565,7 +581,9 @@
         ctx.fillText(p.nome, 430, 220);
         ctx.fillStyle = '#d8c9a3';
         ctx.font = '34px Georgia, serif';
-        const dica = feitico === 'wingardium-leviosa' ? 'Levante um objeto e arremesse no espantalho.'
+        const dica = this.pausa ? (this.rodada < this.rodadas.length
+          ? 'O espantalho vai mudar de lugar.' : 'O resultado já vai aparecer.')
+          : feitico === 'wingardium-leviosa' ? 'Levante um objeto e arremesse no espantalho.'
           : feitico === 'accio' ? 'Lace o espantalho e puxe a varinha.' : 'Acerte o espantalho.';
         this.quebrar(ctx, dica, 540).forEach((l, i) => ctx.fillText(l, 430, 300 + i * 44));
       }
