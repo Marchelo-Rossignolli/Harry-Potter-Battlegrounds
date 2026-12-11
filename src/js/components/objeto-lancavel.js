@@ -5,7 +5,8 @@
 //   levitar({conjuracao}), definirAlvo(vec3), arremessar(velocidade, {conjuracao}),
 //   puxar(destino, {conjuracao}), balancar(), soltar(), receberDano(n).
 // Eventos ouvidos no próprio elemento: `feitico-acerto` (dano imediato, impulso e Levioso)
-// e `feitico-dano` (dano contínuo). Ao acertar o boneco em voo, emite `objeto-impacto` nele.
+// e `feitico-dano` (dano contínuo). Solto ou arremessado pelo Wingardium, quebra ao tocar um boneco em
+// qualquer velocidade e emite `objeto-impacto` nele; levitado, não entra no volume dos bonecos.
 // PROVISÓRIO: Glacius congela o objeto no lugar por 3 s (simples) ou 5 s (completa), com
 // `objeto-congelado` {objeto, duracao, conjuracao, disparo} e `objeto-descongelado`. A voz confirmada
 // depois do acerto (`feitico-conjuracao` na cena, com o ID do mesmo disparo) leva o gelo a 5 s contados
@@ -20,7 +21,9 @@
   const GRAVIDADE = 9.81;
   const PISO = {minX: -6.5, maxX: 6.5, minZ: -10.4, maxZ: 5.2};
   const BALIZAS = [{x: -1.5, z: -4, r: 0.12, h: 1.32}, {x: 1.5, z: -4, r: 0.12, h: 1.32}];
-  const BONECO = {r: 0.3, h: 1.75};
+  // `h` cobre o topo dos dois modelos (1,78 m). `rLaco` inclui parte dos braços: barra o objeto levitado
+  // e, com `folga`, define o contato do objeto solto pelo Wingardium, mesmo encostado.
+  const BONECO = {r: 0.3, h: 1.8, rLaco: 0.38, folga: 0.06};
   const REBOTE = {simples: 12, completa: 24};
   const RETORNO_MS = 10000;
   // Dano imediato provisório até a tabela comum do boneco existir no código (mesma forma de retorno).
@@ -64,6 +67,7 @@
       this.velocidade = new THREE.Vector3();
       this.alvo = new THREE.Vector3();
       this.emVoo = false;
+      this.armado = false;   // solto pelo Wingardium: quebra ao tocar um boneco, em qualquer velocidade
       this.parado = true;
       this.conjuracaoVoo = 'simples';
       this.leviosoAte = 0;
@@ -159,6 +163,7 @@
       this.leviosoAte = performance.now() + (conjuracao === 'completa' ? 4000 : 2000);
       this.alturaLevioso = conjuracao === 'completa' ? 1.5 : 1.0;
       this.emVoo = false;
+      this.armado = false;
       this.parado = false;
     },
 
@@ -228,6 +233,7 @@
       this.velocidade.copy(dir).multiplyScalar(forca);
       this.velocidade.y = forca * 0.3;
       this.emVoo = false;
+      this.armado = false;
       this.parado = false;
     },
 
@@ -241,6 +247,7 @@
     levitar({conjuracao} = {}) {
       if (this.quebrado) return false;
       this.estado = 'levitando';
+      this.armado = false;
       this.conjuracaoVoo = tipoConjuracao(conjuracao);
       this.leviosoAte = 0;
       this.flutuarAte = 0;
@@ -262,12 +269,14 @@
       this.conjuracaoVoo = tipoConjuracao(conjuracao);
       this.velocidade.set(velocidade.x, velocidade.y, velocidade.z);
       this.emVoo = this.velocidade.length() > 1.5;
+      this.armado = true;
       this.flutuarAte = 0;
       this.parado = false;
     },
 
     soltar() {
       if (this.quebrado) return;
+      this.armado = this.estado === 'levitando';
       this.estado = 'livre';
       this.flutuarAte = 0;
       this.emVoo = false;
@@ -278,6 +287,7 @@
     puxar(destino, {conjuracao} = {}) {
       if (this.quebrado) return false;
       this.estado = 'puxando';
+      this.armado = false;
       this.conjuracaoVoo = tipoConjuracao(conjuracao);
       this.velocidadePuxada = this.conjuracaoVoo === 'completa' ? 9 : 6;
       this.alvo.copy(destino);
@@ -300,6 +310,7 @@
       this.quebrado = true;
       this.estado = 'livre';
       this.emVoo = false;
+      this.armado = false;
       this.velocidade.set(0, 0, 0);
       this.descongelar();
       this.el.object3D.visible = false;
@@ -385,10 +396,28 @@
       const dz = (this.alvo.z - centro.z) * k;
       this.velocidade.set(dx / dt, dy / dt, dz / dt);
       const o = this.el.object3D;
-      o.position.x += dx;
-      o.position.y = Math.max(0, o.position.y + dy);
-      o.position.z += dz;
-      this.limitar(o.position);
+      // Passos de até 10 cm, para um movimento rápido da varinha não atravessar um boneco.
+      const passos = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.1));
+      const bonecos = this.bonecos();
+      for (let i = 0; i < passos; i++) {
+        const yAntes = o.position.y;
+        o.position.x += dx / passos;
+        o.position.y = Math.max(0, yAntes + dy / passos);
+        o.position.z += dz / passos;
+        this.limitar(o.position);
+        for (const boneco of bonecos) this.barrarNoBoneco(o.position, yAntes, boneco);
+      }
+    },
+
+    // Objeto levitado: vindo de cima, apoia no topo do boneco; dos lados, desliza em volta dele.
+    barrarNoBoneco(p, yAntes, boneco) {
+      boneco.object3D.getWorldPosition(this.tmp);
+      const topo = this.tmp.y + BONECO.h;
+      const alcance = BONECO.rLaco + this.colisao;
+      if (p.y >= topo || p.y + this.altura <= this.tmp.y ||
+        Math.hypot(p.x - this.tmp.x, p.z - this.tmp.z) >= alcance) return;
+      if (yAntes >= topo) p.y = topo;
+      else this.empurrarCirculo(p, this.velocidade, this.tmp.x, this.tmp.z, alcance, Infinity, 0);
     },
 
     tickPuxada(dt) {
@@ -464,6 +493,7 @@
         v.set(0, 0, 0);
         this.parado = true;
         this.emVoo = false;
+        this.armado = false;
       }
     },
 
@@ -520,10 +550,11 @@
       const base = this.tmp.y;
       const dx = p.x - this.tmp.x;
       const dz = p.z - this.tmp.z;
-      const alcance = BONECO.r + r;
+      const golpe = this.emVoo || this.armado;
+      const alcance = golpe ? BONECO.rLaco + BONECO.folga + r : BONECO.r + r;
       const dentroAltura = p.y + this.altura > base && p.y < base + BONECO.h;
       if (!dentroAltura || dx * dx + dz * dz >= alcance * alcance) return;
-      if (this.emVoo) {
+      if (golpe) {
         this.atingirBoneco(p, v, boneco);
         return;
       }
@@ -554,6 +585,7 @@
           outro.velocidade.z -= vn * nz * ganho;
           outro.parado = false;
         }
+        this.armado = false;
         if (this.emVoo) {
           this.emVoo = false;
           this.el.emit('objeto-colisao', {objeto: this.tipo, outro: outro.tipo, velocidade}, true);
@@ -582,7 +614,13 @@
     atingirBoneco(p, v, boneco = this.boneco) {
       const centro = this.centro(new THREE.Vector3());
       const velocidade = v.length();
-      const direcao = v.clone().normalize();
+      // Solto parado ou caindo de cima: o impacto empurra na horizontal, do objeto para o boneco.
+      const direcao = v.clone();
+      if (Math.hypot(v.x, v.z) < 0.5) {
+        boneco.object3D.getWorldPosition(direcao).sub(p).setY(0);
+        if (direcao.lengthSq() < 1e-4) direcao.set(0, 0, -1);
+      }
+      direcao.normalize();
       const dano = this.vidaMaxima + REBOTE[this.conjuracaoVoo];
       boneco.emit('objeto-impacto', {
         objeto: this.tipo, objetoEl: this.el, dano, conjuracao: this.conjuracaoVoo,
