@@ -93,6 +93,7 @@ AFRAME.registerComponent('controle-varinha', {
     this.aberturaPendente = false;
     if (menu.visivel()) menu.posicionarDiante();
     else menu.abrir('mao');
+    menu.acompanharOlhar();
   },
 
   resetDesktop() {
