@@ -23,6 +23,7 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
   const browser = await chromium.launch({channel: 'chrome', args: ['--enable-unsafe-swiftshader']});
   try {
     const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+    await page.addInitScript(require('./ambiente.cjs').pularTutorial);
     page.setDefaultTimeout(30000);
     const errors = []; page.on('pageerror', e => errors.push(String(e.stack || e)));
     const ausentes = [];

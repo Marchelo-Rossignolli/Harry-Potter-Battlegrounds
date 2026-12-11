@@ -2,7 +2,8 @@
 // que expira em 1 s mesmo segurada, recarga com sinal visual, parry perfeito com Estupefaça quando o
 // botão continua segurado, parry perfeito encerrado de forma síncrona pelo ouvinte do evento (sem
 // recarga e sem Estupefaça pendente), dois parries perfeitos seguidos, a trava contra apertos
-// repetidos depois de um aperto não perfeito e o atacante de treino na estação.
+// repetidos depois de um aperto não perfeito e o atacante de treino na estação (espantalho,
+// aviso, atordoamento e falta do modelo).
 // Uso, a partir da raiz do repositório: node testes-locais/protego.cjs
 const assert = require('node:assert/strict');
 const { comNavegador } = require('./ambiente.cjs');
@@ -192,6 +193,49 @@ comNavegador(async (navegador, base) => {
   });
   assert.deepEqual(limites, { 199: 'perfeito', 200: 'perfeito', 201: 'parcial' });
 
+  // 6e. Espantalho atacante: modelo carregado, no chão, voltado para a estação e longe dos objetos e
+  //     do cenário; a linha da varinha até o jogador na estação não cruza nenhuma malha, nem a dele.
+  //     Também confere o id e a classe: ele não é alvo da prova.
+  await page.waitForFunction(() => document.querySelector('#lancador-treino').components['lancador-treino'].modelo
+    && document.querySelector('#field-bounds').getObject3D('mesh'));
+  const posto = await page.evaluate(() => {
+    const el = document.querySelector('#lancador-treino');
+    const c = el.components['lancador-treino'];
+    qa.scene.object3D.updateMatrixWorld(true);
+    const caixa = new THREE.Box3().setFromObject(c.modelo);
+    const ponta = c.energia.getWorldPosition(new THREE.Vector3());
+    const e = c.data.estacao;
+    const peito = new THREE.Vector3(e.x, 1.15, e.z);
+    const rumo = peito.clone().sub(ponta);
+    const frente = el.object3D.getWorldDirection(new THREE.Vector3());
+    const ateEstacao = new THREE.Vector3(e.x, 0, e.z).sub(el.object3D.position).normalize();
+    const obstaculos = [...document.querySelectorAll('#field-bounds, #training-dummy, .objeto-lancavel, .obstaculo-feitico')];
+    const malhas = [];
+    for (const o of obstaculos) o.object3D.traverse(n => { if (n.isMesh) malhas.push(n); });
+    const proprias = [];
+    c.modelo.traverse(n => { if (n.isMesh && n !== c.energia && n !== c.halo) proprias.push(n); });
+    const tiro = new THREE.Raycaster(ponta, rumo.clone().normalize(), 0, rumo.length());
+    const toques = tiro.intersectObjects(proprias, false).map(h => h.distance);
+    // Folga em volta do corpo: raios horizontais, em várias alturas, a partir do eixo do espantalho.
+    let folga = Infinity;
+    for (const y of [0.3, 0.8, 1.3, 1.7]) for (let a = 0; a < 48; a++) {
+      const dir = new THREE.Vector3(Math.cos(a * Math.PI / 24), 0, Math.sin(a * Math.PI / 24));
+      const raio = new THREE.Raycaster(new THREE.Vector3(el.object3D.position.x, y, el.object3D.position.z), dir, 0, 3);
+      folga = Math.min(folga, raio.intersectObjects(malhas, false)[0]?.distance ?? 3);
+    }
+    return { base: caixa.min.y, topo: caixa.max.y, ponta: ponta.toArray(), alinhamento: frente.dot(ateEstacao),
+      cruzados: tiro.intersectObjects(malhas, false).length,
+      toques, proprios: toques.filter(d => d > 0.05).length, folga, classe: el.className };
+  });
+  console.log('espantalho:', JSON.stringify(posto));
+  assert.ok(Math.abs(posto.base) < 0.02, `pés em y = ${posto.base}`);
+  assert.ok(posto.ponta[1] > 1 && posto.ponta[1] < 1.4, `disparo a ${posto.ponta[1]} m`);
+  assert.ok(posto.alinhamento > 0.99, 'voltado para a estação');
+  assert.equal(posto.cruzados, 0, 'linha de tiro livre');
+  assert.equal(posto.proprios, 0, 'o disparo não cruza o próprio modelo');
+  assert.ok(posto.folga > 0.5, `folga de ${posto.folga} m`);
+  assert.equal(posto.classe, '');
+
   // 7. Atacante de treino: fora da estação não dispara; dentro dela, dispara contra o jogador.
   await pausa(3200);   // fim do atordoamento do passo 5
   await page.evaluate(() => {
@@ -200,15 +244,73 @@ comNavegador(async (navegador, base) => {
   });
   await pausa(1500);
   assert.equal((await eventos('projetil-lancado')).length, 0);
-  await page.evaluate(() => document.querySelector('#player-rig').object3D.position.set(4, 0, 0.5));
+  await page.evaluate(() => {
+    document.querySelector('#player-rig').object3D.position.set(4, 0, 0.5);
+    // Registra o aviso quadro a quadro até o primeiro disparo.
+    const c = document.querySelector('#lancador-treino').components['lancador-treino'];
+    qa.avisos = [];
+    c.atualizarVisual = new Proxy(c.atualizarVisual, { apply(f, eu, args) {
+      f.apply(eu, args);
+      qa.avisos.push({ t: eu.agora, carga: args[0], visivel: eu.energia.visible, escala: eu.energia.scale.x });
+    } });
+  });
   await page.waitForFunction(() => qa.de('projetil-lancado').some(e => e.atacante === 'lancador-treino'),
     null, { timeout: 8000 });
   await page.waitForFunction(() => qa.de('jogador-atingido').some(e => e.atacante === 'lancador-treino'),
     null, { timeout: 8000 });
+  const aviso = await page.evaluate(() => {
+    const fim = qa.avisos.findIndex((a, i) => i > 0 && a.carga < qa.avisos[i - 1].carga);
+    const carga = qa.avisos.slice(0, fim < 0 ? undefined : fim).filter(a => a.carga > 0);
+    const antes = qa.avisos.slice(0, fim < 0 ? undefined : fim).filter(a => a.carga === 0);
+    return { visivel: carga.length > 1 && carga.every(a => a.visivel), ocioso: antes.some(a => a.visivel),
+      inicial: carga[0]?.escala, final: carga.at(-1)?.escala, duracao: carga.at(-1)?.t - carga[0]?.t };
+  });
+  assert.ok(aviso.visivel && !aviso.ocioso, 'a esfera só aparece durante o aviso');
+  assert.ok(aviso.final > aviso.inicial, 'a esfera cresce durante o aviso');
+
+  // 7b. Atordoado: cinza, sem esfera e sem disparo até o fim; depois recupera as cores e a postura.
+  const estado = () => page.evaluate(() => {
+    const c = document.querySelector('#lancador-treino').components['lancador-treino'];
+    return { atordoado: c.atordoado(), energia: c.energia.visible, inclinacao: c.modelo.rotation.x,
+      original: c.materiais.every(m => m.material.color.equals(m.cor)) };
+  });
+  await page.evaluate(() => {
+    qa.fim = 0;
+    const el = document.querySelector('#lancador-treino');
+    el.addEventListener('atordoado-fim', () => { qa.fim += 1; });
+    qa.limpar();
+    el.emit('atordoado', { duracao: 3 }, false);
+  });
+  await pausa(1000);
+  const parado = await estado();
+  assert.ok(parado.atordoado && !parado.original && parado.inclinacao > 0 && !parado.energia);
+  assert.equal((await eventos('projetil-lancado')).length, 0, 'atordoado não dispara');
+  await page.waitForFunction(() => qa.fim === 1, null, { timeout: 6000 });
+  await pausa(200);
+  const refeito = await estado();
+  assert.ok(!refeito.atordoado && refeito.original && refeito.inclinacao === 0);
   await page.evaluate(() => document.querySelector('#player-rig').object3D.position.copy(qa.posicaoOriginal));
 
   assert.deepEqual(erros, []);
-  console.log('protego: ok (atingido, parcial, expirado, recarga, perfeito + Estupefaça, fim síncrono, perfeitos seguidos, trava, limite 199/200/201 ms, estação)');
+  // 8. Sem o modelo (GLB indisponível), o treino continua disparando e não gera erro.
+  await page.close();
+  const semModelo = await navegador.newPage();
+  semModelo.on('pageerror', e => erros.push(String(e)));
+  await semModelo.route('**/boneco-inimigo.glb', rota => rota.fulfill({ status: 404, body: '' }));
+  await semModelo.goto(base);
+  await semModelo.waitForFunction(() => document.querySelector('a-scene')?.renderStarted &&
+    document.querySelector('#lancador-treino')?.components['lancador-treino']);
+  await semModelo.evaluate(() => {
+    window.atingido = false;
+    document.querySelector('a-scene').addEventListener('jogador-atingido', () => { window.atingido = true; });
+    document.querySelector('#player-rig').object3D.position.set(4, 0, 0.5);
+  });
+  await semModelo.waitForFunction(() => window.atingido, null, { timeout: 20000 });
+  assert.equal(await semModelo.evaluate(() => Boolean(
+    document.querySelector('#lancador-treino').components['lancador-treino'].modelo)), false);
+  assert.deepEqual(erros, []);
+
+  console.log('protego: ok (espantalho, aviso, atordoado, sem modelo, atingido, parcial, expirado, recarga, perfeito + Estupefaça, fim síncrono, perfeitos seguidos, trava, limite 199/200/201 ms, estação)');
 }).catch(erro => {
   console.error(erro);
   process.exit(1);
