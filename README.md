@@ -48,7 +48,7 @@ O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entr
 | --- | --- |
 | Andar na direção do olhar | Analógico esquerdo. A velocidade chega a 1,0 m/s com aceleração gradual, e a vinheta acompanha o deslocamento em VR. |
 | Correr | Clique no analógico esquerdo: 1,5 m/s até o jogador parar ou clicar de novo |
-| Aparato (desvio) | **Y**: cerca de 2 m em 0,15 s na direção do analógico esquerdo; sem analógico, para trás. Recarga de 1 s; o deslocamento para em limites e obstáculos, com vinheta mais forte. |
+| Aparato (desvio) | **A** (controle direito): cerca de 2 m em 0,15 s na direção do analógico esquerdo; sem analógico, para trás. Recarga de 1 s; o deslocamento para em limites e obstáculos, com vinheta mais forte. |
 | Protego | Segurar **X** |
 | Girar | Analógico direito, em passos de 30° |
 | Desenhar | Segurar o gatilho do indicador da mão da varinha, traçar e soltar |
@@ -56,7 +56,7 @@ O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entr
 | Folhear o grimório | Na mão oposta à varinha, o gatilho avança e o **Grip** volta |
 | Abrir e fechar o menu | Botão **☰** do controle esquerdo ou, como alternativa, clique no analógico direito (**R3**) |
 
-Os analógicos e os botões X e Y mantêm suas funções ao trocar a mão da varinha. No computador, **Shift** corre, **R** executa o Aparato na direção do WASD, **F** segurado ativa o Protego e **M** abre o menu. O botão **Diagnóstico** da aba Controles, ou o parâmetro `?diagnostico` no endereço, mostra um painel com todos os botões e eixos dos controles. Ao fechar a sessão VR, a posição e a rotação do jogador voltam à origem.
+Os analógicos e os botões mantêm suas funções ao trocar a mão da varinha. Em **Controles › Configurar botões**, no visor, Aparato, Protego, correr e menu podem ser trocados entre A, B, X, Y, ☰ e o clique do analógico esquerdo; a escolha fica salva no navegador. No computador, **Shift** corre, **R** executa o Aparato na direção do WASD, **F** segurado ativa o Protego e **M** abre o menu. O botão **Diagnóstico** da aba Controles, ou o parâmetro `?diagnostico` no endereço, mostra um painel com todos os botões e eixos dos controles. Ao fechar a sessão VR, a posição e a rotação do jogador voltam à origem.
 
 ### Conjurar no campo de treino
 
