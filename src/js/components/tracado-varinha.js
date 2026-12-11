@@ -233,7 +233,9 @@
       const view = this.el.renderer?.xr.isPresenting ? this.el.renderer.xr.getCamera() : camera;
       const eye = view?.cameras?.[0] || view;
       if (eye) {
-        eye.updateWorldMatrix(true, false);
+        // No VR, a matriz do olho já vem pronta do último quadro, com o giro do rig. Recalculá-la
+        // descartaria o giro pelo analógico e espelharia o traço de quem está virado para trás.
+        if (!view.isArrayCamera) eye.updateWorldMatrix(true, false);
         this.right.setFromMatrixColumn(eye.matrixWorld, 0);
         this.right.y = 0;
         this.right.normalize();

@@ -18,7 +18,7 @@
 //   Shift segurado corrida.
 //
 // Índices do xr-standard nos controles Touch: 0 gatilho, 1 grip, 3 clique do analógico,
-// 4 X/A, 5 Y/B; o ☰ do controle esquerdo, quando o navegador o expõe, chega como índice 7.
+// 4 X/A, 5 Y/B; o ☰ do controle esquerdo, medido no Quest 3, chega como índice 12.
 (() => {
   const BOTOES = {cliqueAnalogico: 3, x: 4, y: 5};
   const TECLAS_DIRECAO = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
@@ -39,7 +39,7 @@
 
   AFRAME.registerComponent('entrada-controles', {
     schema: {
-      botaoMenu: {default: 7},        // índice do ☰ no gamepad esquerdo
+      botaoMenu: {default: 12},       // índice do ☰ no gamepad esquerdo (Quest 3)
       zonaMorta: {default: 0.3}
     },
 
