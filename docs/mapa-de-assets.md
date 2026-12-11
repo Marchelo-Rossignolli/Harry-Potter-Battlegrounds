@@ -14,8 +14,10 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | Texturas de efeito (`src/assets/textures/efeitos/`) | 8 | `.png` (256 × 256 px) | 7 ativas em componentes; 1 reserva |
 | Traçados de referência (`src/assets/textures/tracados/`) | 4 | `.png` (256 × 256 px) | 4 ativas em `src/index.html` |
 | Ícones de estado de voz (`src/assets/textures/voz/`) | 3 | `.png` (256 × 256 px) | 3 ativas em `reforco-voz.js` |
+| Brasões das casas (`src/assets/textures/brasoes/`) | 8 | 4 `.svg` (vetorial) + 4 `.png` (512 × 512 px RGBA) | 4 `.png` ativos em `estandarte-casa.js` (tribuna e aba Casa do painel); 4 `.svg` de origem |
+| Estandartes anteriores com iniciais (`src/assets/textures/casas/`) | 4 | `.png` (512 × 1024 px) | Substituídos pela composição com brasões em `estandarte-casa.js` (mantidos como histórico) |
 | Desenhos de conceito (`src/assets/conceito-feitico/`) | 8 | `.tiff` (2304 × 1440 px) | Referência de design (não carregados em execução) |
-| Recursos procedurais em código (`src/js/components/` e `src/index.html`) | 10 grupos | Three.js / Canvas 2D / A-Frame | Ativos em tempo de execução |
+| Recursos procedurais em código (`src/js/components/` e `src/index.html`) | 11 grupos | Three.js / Canvas 2D / A-Frame | Ativos em tempo de execução |
 
 > **Observação sobre áudio:** até a Entrega 03 não há diretório `src/assets/audio/` nem arquivos sonoros versionados; a interação por voz utiliza exclusivamente a *Web Speech API* (`src/js/components/comando-voz.js`) com retorno visual pelos ícones de estado em `src/assets/textures/voz/`.
 
@@ -27,8 +29,9 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 
 | Arquivo | Tipo | Onde é usado no jogo |
 | --- | --- | --- |
-| `src/assets/models/patio-de-treino.glb` | Modelo 3D (`.glb`, 3.527 KB, 13 malhas, 1 textura embutida) | `src/index.html` (`#courtyard-model` em `#field-bounds`); colisão de feitiços em `src/js/components/efeitos-feiticos.js` e limites espaciais em `locomocao-jogador.js` e `objeto-lancavel.js` |
-| `src/assets/models/boneco-de-palha.glb` | Modelo 3D (`.glb`, 137,8 KB, 1 malha, 9 materiais) | `src/index.html` (`#dummy-model` em `#training-dummy`); alvo de vida, dano e reações em `src/js/components/alvo-boneco.js` |
+| `src/assets/models/patio-de-treino.glb` | Modelo 3D (`.glb`, 3.523 KB, 13 malhas, 1 textura embutida, abertura central de 2,20 m na mureta de trás) | `src/index.html` (`#courtyard-model` em `#field-bounds`); colisão de feitiços em `src/js/components/efeitos-feiticos.js` e limites espaciais em `locomocao-jogador.js` e `objeto-lancavel.js` |
+| `src/assets/models/area-prova.glb` | Modelo 3D (`.glb`, 153,9 KB, 6 malhas, 3 materiais, 1.242 triângulos, 1 textura embutida; nós `area-prova`, `ponte`, `piso-area`, `mureta-area`, `marca-inicio`, `marca-perto` e `marca-longe`) | Ainda não carregado na cena; mini ponte, área da prova e marcas do espantalho, atrás da abertura da mureta do pátio, com origem em (0, 0, 0) e coordenadas finais |
+| `src/assets/models/boneco-de-palha.glb` | Modelo 3D (`.glb`, 143,2 KB, 1 malha, 9 materiais, 3.838 triângulos) | `src/index.html` (`#dummy-model` em `#training-dummy`); alvo de vida, dano e reações em `src/js/components/alvo-boneco.js` |
 | `src/assets/models/boneco-inimigo.glb` | Modelo 3D (`.glb`, 108,6 KB, 2 malhas, 8 materiais, 3.018 triângulos; nós `corpo-inimigo`, `braco-varinha` e `ponta-varinha-inimigo`) | Ainda não carregado na cena; reservado ao oponente do duelo, com o braço da varinha articulado no ombro |
 | `src/assets/models/varinha.glb` | Modelo 3D (`.glb`, 85,4 KB, 1 malha, 5 materiais) | `src/index.html` (`#wand-model` em `#grip`, filho de `#wand-hand`); empunhadura e mira em `src/js/components/controle-varinha.js` |
 | `src/assets/models/grimorio.glb` | Modelo 3D (`.glb`, 44,0 KB, 6 malhas, 5 materiais) | `src/index.html` (`#grimorio-model` em `#grimorio-livro`); livro aberto na mão secundária com troca de páginas em `src/js/components/grimorio.js` |
@@ -66,7 +69,24 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | `src/assets/textures/voz/voz-confirmado.png` | Ícone HUD 2D (`.png`, 256 × 256 px, 36,6 KB) | `src/js/components/reforco-voz.js` (aplicado ao `#voz-icone` quando a pronúncia do feitiço é confirmada) |
 | `src/assets/textures/voz/voz-indisponivel.png` | Ícone HUD 2D (`.png`, 256 × 256 px, 15,2 KB) | `src/js/components/reforco-voz.js` (aplicado ao `#voz-icone` quando microfone ou *Web Speech API* está indisponível) |
 
-### 1.5. Desenhos de conceito dos feitiços (`src/assets/conceito-feitico/`)
+### 1.5. Brasões das casas (`src/assets/textures/brasoes/`)
+
+Os quatro brasões heráldicos utilizam o mesmo contorno de escudo, a mesma moldura interna e o mesmo traço geométrico monolinear do emblema vetorial adotado na capa das apresentações do projeto (`docs/Pitchs/hpb-pitch-semana-3.html`, classe `.cover-crest`). Cada casa possui uma matriz vetorial `.svg` (`viewBox="0 0 54 54"`) e sua respectiva textura rasterizada `.png` (`512 × 512 px`, RGBA transparente).
+
+| Arquivo | Tipo | Onde é usado no jogo |
+| --- | --- | --- |
+| `src/assets/textures/brasoes/brasao-grifinoria.png` | Textura 2D (`.png`, 512 × 512 px, 44,6 KB) | `src/js/components/estandarte-casa.js` (leão em vermelho e dourado aplicado nas flâmulas da tribuna e na aba Casa de `menu-painel.js`) |
+| `src/assets/textures/brasoes/brasao-grifinoria.svg` | Vetor de origem (`.svg`, 3,5 KB) | Matriz vetorial do brasão da Grifinória (não carregado diretamente em execução) |
+| `src/assets/textures/brasoes/brasao-sonserina.png` | Textura 2D (`.png`, 512 × 512 px, 39,1 KB) | `src/js/components/estandarte-casa.js` (serpente em verde e prata aplicada nas flâmulas da tribuna e na aba Casa de `menu-painel.js`) |
+| `src/assets/textures/brasoes/brasao-sonserina.svg` | Vetor de origem (`.svg`, 3,6 KB) | Matriz vetorial do brasão da Sonserina (não carregado diretamente em execução) |
+| `src/assets/textures/brasoes/brasao-corvinal.png` | Textura 2D (`.png`, 512 × 512 px, 43,4 KB) | `src/js/components/estandarte-casa.js` (corvo em azul e bronze aplicado nas flâmulas da tribuna e na aba Casa de `menu-painel.js`) |
+| `src/assets/textures/brasoes/brasao-corvinal.svg` | Vetor de origem (`.svg`, 3,4 KB) | Matriz vetorial do brasão da Corvinal (não carregado diretamente em execução) |
+| `src/assets/textures/brasoes/brasao-lufa-lufa.png` | Textura 2D (`.png`, 512 × 512 px, 41,1 KB) | `src/js/components/estandarte-casa.js` (texugo em amarelo e preto aplicado nas flâmulas da tribuna e na aba Casa de `menu-painel.js`) |
+| `src/assets/textures/brasoes/brasao-lufa-lufa.svg` | Vetor de origem (`.svg`, 3,5 KB) | Matriz vetorial do brasão da Lufa-Lufa (não carregado diretamente em execução) |
+
+> **Nota sobre `src/assets/textures/casas/`:** os quatro arquivos anteriores com iniciais (`estandarte-grifinoria.png`, `estandarte-sonserina.png`, `estandarte-corvinal.png` e `estandarte-lufa-lufa.png`, 512 × 1024 px) deixaram de ser carregados em cena após a substituição pelos brasões completos compostos em `src/js/components/estandarte-casa.js`.
+
+### 1.6. Desenhos de conceito dos feitiços (`src/assets/conceito-feitico/`)
 
 | Arquivo | Tipo | Onde é usado no jogo |
 | --- | --- | --- |
@@ -97,6 +117,7 @@ Os itens abaixo não dependem de arquivos estáticos próprios (ou complementam 
 | Lascas de quebra e primitiva de fallback dos objetos lançáveis | Procedural (`BoxGeometry` e `CylinderGeometry` geradas na destruição ou ausência do `.glb`) | `src/js/components/objeto-lancavel.js` (caixote, barril e balde) |
 | Anel de reforço por voz | Procedural (`RingGeometry` expansível na ponta da varinha; desativado por padrão via `anel: false`) | `src/js/components/reforco-voz.js` e `src/index.html` |
 | Balizas de mira, iluminação, névoa e menus planos da cena | Procedural / declarativo A-Frame (`#marker-post`, `#marker-orb`, luz hemisférica/direcional, `#vr-menu` e `#controller-required`) | `src/index.html` |
+| Flâmulas dos estandartes das casas (512 × 1024 px) | Procedural (`CanvasTexture` 2D com corpo em ponta, moldura dupla e brasão carregado de `src/assets/textures/brasoes/`) | `src/js/components/estandarte-casa.js` (quatro conjuntos de flâmulas na tribuna e prévia na aba Casa de `menu-painel.js`) |
 
 ---
 

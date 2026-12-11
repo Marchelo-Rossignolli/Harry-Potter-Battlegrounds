@@ -37,7 +37,7 @@ comNavegador(async (browser, url) => {
   const abas = await pagina.evaluate(() =>
     document.querySelector('#vr-menu').components['menu-painel'].abas().map((a) => a.id),
   );
-  assert.deepEqual(abas, ['introducao', 'controles', 'como-funciona', 'feiticos', 'microfone', 'casa']);
+  assert.deepEqual(abas, ['introducao', 'tutorial', 'controles', 'como-funciona', 'feiticos', 'microfone', 'casa']);
 
   // Clique do mouse no centro de uma aba, projetado da textura para a tela.
   const clicarRegiao = async (id) => {
@@ -98,7 +98,7 @@ comNavegador(async (browser, url) => {
 
   await clicarRegiao('fechar');
   assert.equal(await visivel(), false);
-  console.log('Mesa: M abre, seis abas por clique, oito feitiços e fechar.');
+  console.log('Mesa: M abre, sete abas por clique, oito feitiços e fechar.');
 
   // ---------------------------------------------------------------- Quest 3
   await pagina.locator('.a-enter-vr-button').click();

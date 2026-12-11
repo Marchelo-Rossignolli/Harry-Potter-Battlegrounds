@@ -1,8 +1,8 @@
 # Roteiro de validação no Meta Quest 3 · Entrega 04
 
-O ensaio técnico de **09/12/2026 pela manhã** verifica controles, defesa e reconhecimento de voz no visor. O playtest cruzado avalia se uma pessoa externa à equipe consegue completar uma rodada do tutorial até o resultado.
+O ensaio técnico previsto para a manhã de **09/12/2026** ficou sem registro no visor. Executar as verificações pendentes em **10/12/2026**, antes do playtest cruzado. O playtest cruzado de 10/12 avalia o percurso do tutorial até o resultado da prova de combos contra o espantalho.
 
-## Ensaio técnico de 09/12 pela manhã
+## Ensaio técnico no visor · antes do playtest de 10/12
 
 Abrir pelo Meta Quest Browser a versão integrada servida por HTTPS. Registrar horário, revisão da versão servida, versão do navegador, mão da varinha e ajustes de conforto. Entrar em VR com os dois controles ativos. Marcar cada caso como **passou**, **divergiu** ou **bloqueado** e anotar o comportamento observado.
 
@@ -23,8 +23,8 @@ Com o diagnóstico de botões disponível, acionar um controle por vez e registr
 Usar o projétil de treino para comparar três situações na mesma posição.
 
 1. Deixar um projétil chegar com X solto. Registrar o contato e a resposta da cena.
-2. Segurar X com antecedência até o impacto. Confirmar que a barreira intercepta o projétil, o atacante segue ativo e a barreira some ao soltar.
-3. Pressionar X pouco antes do impacto e manter até o bloqueio. Repetir se necessário. Confirmar o retorno visual do bloqueio perfeito, o disparo de Estupefaça na direção do atacante, o atordoamento e a retomada do comportamento. Anotar o tempo observado de atordoamento.
+2. Segurar X com antecedência até o impacto. Confirmar a redução de metade do dano e o atacante ainda ativo. Manter X para testar a expiração da barreira em 1 s e verificar a recarga também após soltura antecipada. Durante a recarga de 1 s, tentar reativar e registrar a resposta.
+3. Pressionar X até 200 ms antes do impacto e manter por pelo menos 120 ms depois do bloqueio. Repetir se necessário. Confirmar o retorno visual do bloqueio perfeito, o disparo de Estupefaça na direção do atacante, o atordoamento e a retomada do comportamento. Anotar o tempo observado de atordoamento e verificar se o próximo Protego pode ser acionado sem recarga após um bloqueio perfeito.
 
 ### 3. Voz com o microfone físico
 
@@ -38,39 +38,46 @@ Usar o projétil de treino para comparar três situações na mesma posição.
 | Protego e Estupefaça | | |
 | Microfone e conjuração por voz | | |
 
-## Playtest cruzado no Quest
+## Playtest cruzado no Quest · quinta-feira, 10/12/2026
 
-Priorizar **tutorial → prova de combos → tela de resultado**. Avaliar o duelo depois de validar esse percurso. Se a versão exigir o duelo para chegar ao resultado, registrar a dependência e verificar a tela no percurso disponível.
+**Participantes externos:** Gabriela e Matheus Fernandes. Usar Gabriela na rodada inicial e Matheus Fernandes na repetição após o ajuste. Se a disponibilidade inverter a ordem, registrar quem fez cada rodada. Servir a versão integrada da `develop` por HTTPS e anotar revisão, horário, navegador, mão da varinha e configuração de conforto.
 
-1. Convidar uma pessoa externa à equipe, sem experiência prévia com a rodada. O facilitador apresenta o objetivo de chegar à tela de resultado e cronometra desde o início do tutorial até a tela final. Em caso de abandono ou interrupção, registrar a etapa, o tempo e o motivo.
-2. O observador anota o momento e o contexto de cada trava, erro, pedido de ajuda, intervenção ou desistência. Durante a prova, registrar a direção pretendida e a observada para cada disparo avaliável, as tentativas deliberadas perto e longe e a maior sequência de disparos sem recarregar. Fixar e anotar as referências de distância para as duas rodadas.
-3. Ao final, o facilitador pergunta como a pessoa soube que o feitiço estava carregando e que foi disparado, como fez para lançar perto e longe, onde teve dúvida e o que entendeu da tela de resultado. Coletar **conforto de 1 a 5** (1 = muito desconfortável, 5 = muito confortável) e anotar o motivo.
-4. Aplicar o ajuste decorrente da primeira rodada e repeti-la com outra pessoa externa, usando as mesmas instruções, referências de distância e critérios. Registrar a mudança entre versões e comparar conclusão, tempo, disparos, pontos de dificuldade e conforto.
+O facilitador pede que a pessoa conclua a prova e cronometra desde a entrada no tutorial até o resultado. O tempo externo é registrado separadamente do tempo do jogo. O observador anota a etapa e o momento de cada trava, erro, pedido de ajuda, intervenção ou desistência. Quando houver intervenção, registrar a ajuda dada.
 
-### Critérios de aceitação dos professores
+### Percurso observado
 
-| Critério | Evidência a registrar |
+1. **Tutorial no pátio.** Verificar início automático e avanço após a ação pedida. Observar marcha, giro, corrida (L3), dash (Y), menu (☰ ou R3), grimório, traçado e disparo no boneco de treino, confirmação vocal, Protego (X), Accio e Wingardium Leviosa sobre objetos. Em sessão separada, conferir pular e refazer pelo menu. Se a voz falhar, registrar a etapa da falha e verificar a continuação. Ao concluir, observar se a pessoa reconhece que pode jogar livremente.
+2. **Ponte e início.** Observar se a pessoa encontra a mini ponte atrás do ponto inicial (+Z), atravessa no nível do pátio e inicia a prova pela marca ou pelo pedestal. O espantalho mantém a posição durante a rodada, exceto pelas reações ao feitiço. As distâncias de referência mudam entre rodadas.
+3. **Combos de 2, 3 e 4 feitiços.** Conferir nome e gesto da placa com o grimório. Accio conta quando puxa o espantalho. Wingardium Leviosa conta quando o objeto erguido e arremessado atinge o espantalho. Levioso, Bombarda, Expelliarmus, Crucio, Confringo e Diffindo contam pelo acerto direto. O passo avança uma vez quando o feitiço pedido atinge o alvo pelo mecanismo previsto. Feitiço errado, erro de mira e gesto irreconhecível contam uma tentativa falha e mantêm o passo. Observar o feedback imediato de sucesso ou falha, incluindo o feitiço reconhecido. Conferir se silêncio ou nome incorreto mantêm a conjuração simples e se a confirmação válida classifica o acerto correspondente como completo.
+4. **Resultado e reinício.** Comparar tempo, acertos/tentativas, precisão e acertos simples/completos com as anotações. Usar **Jogar de novo** para verificar o reinício da sequência, do relógio e dos contadores. Repetir a prova com reinício cinco vezes sem recarregar a página como verificação complementar aos cinco lançamentos consecutivos.
+
+### Checklist de aceite dos professores
+
+| Critério | Evidência |
 | --- | --- |
-| Alguém de fora faz uma rodada inteira. | A mesma pessoa vai do tutorial ao resultado. Registrar etapas concluídas e eventual ajuda. |
-| A maioria dos tiros segue a direção pretendida. | Mais da metade dos disparos avaliados segue a direção declarada antes do lançamento. Registrar acertos de direção e total avaliado. |
-| A pessoa consegue lançar perto e longe de propósito. | Ao menos um lançamento deliberado em cada distância. Registrar intenção e resultado de cada tentativa. |
-| A pessoa identifica carregamento e disparo. | A pessoa indica quando cada estado ocorre e descreve o sinal percebido. |
-| A pessoa faz cinco lançamentos seguidos sem recarregar. | Registrar cinco disparos consecutivos confirmados, sem recarga entre eles. |
+| Uma pessoa externa percorre a experiência até o resultado. | Registrar tutorial, jogo livre, ponte, início da prova, combos e resultado. Anotar ajudas e a última etapa se houver interrupção. |
+| A maioria dos lançamentos segue a direção pretendida. | Anotar a direção indicada antes do disparo e a observada. Registrar a fração de disparos na direção pretendida, com resultado acima de 50%. |
+| A pessoa lança perto e longe deliberadamente. | Testar o espantalho a cerca de 4 m e 7,5 m da marca. Medir as distâncias e anotar a intenção e o resultado. Usar o mesmo feitiço simples para comparar as duas distâncias. Conferir também que a puxada de Accio simples conta na posição longe. |
+| A pessoa percebe carregamento e disparo. | Pedir que indique quando o feitiço está sendo preparado e quando sai da varinha. Anotar os sinais que identificou. |
+| A pessoa faz cinco lançamentos seguidos sem recarregar a página. | Registrar cinco disparos distintos e consecutivos na mesma sessão. É possível usar **Jogar de novo** entre rodadas. |
 
-### Ficha de comparação
+### Encerramento e comparação
 
-| Registro | Rodada inicial | Repetição após o ajuste |
+O facilitador pergunta onde a pessoa esperava encontrar a prova, como lançou perto e longe, quais sinais indicaram a preparação e o disparo e como interpretou o resultado. Coletar **conforto de 1 a 5**, com 1 para muito desconfortável e 5 para muito confortável, e anotar o motivo. Aplicar um ajuste motivado pela primeira rodada e repetir com a outra pessoa, usando as mesmas instruções e referências de distância. Registrar o que o playtest revelou, o que mudou e o efeito no reteste.
+
+| Registro | Gabriela | Matheus Fernandes |
 | --- | --- | --- |
-| Participante (código), data e revisão | | |
-| Rodada concluída, última etapa e tempo | | |
-| Travas, erros, ajudas ou desistência (tempo e etapa) | | |
-| Disparos na direção pretendida / avaliados | | |
-| Tentativas e resultado perto e longe | | |
-| Sinais percebidos de carregamento e disparo | | |
-| Maior sequência sem recarregar | | |
-| Leitura da tela de resultado | | |
-| Conforto (1–5) e motivo | | |
+| Ordem, horário, revisão e navegador | | |
+| Última etapa, conclusão e tempo externo | | |
+| Travas, erros, intervenções ou desistência | | |
+| Direção pretendida / disparos avaliáveis | | |
+| Perto e longe: metros, intenção e resultado | | |
+| Sinais de carregamento e disparo percebidos | | |
+| Maior sequência de lançamentos sem recarregar a página | | |
+| Tempo da prova, acertos/tentativas e simples/completos | | |
+| Leitura do resultado e uso de **Jogar de novo** | | |
+| Conforto (1 a 5) e motivo | | |
 
-**Mudança entre rodadas** ________________________________________________
+**Ajuste entre rodadas** ________________________________________________
 
-**Efeito observado após o ajuste** _______________________________________
+**Efeito observado no reteste** _________________________________________

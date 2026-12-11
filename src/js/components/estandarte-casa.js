@@ -4,23 +4,113 @@
  *
  * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 4,14 a 9,16 m,
  * y de 1,6 a 3,61 m, face em z ≈ −11,09 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
- * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, nenhum
- * conjunto aparece e vale o painel original; com uma casa escolhida, só o conjunto dela aparece.
+ * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, o estado
+ * permanece `null` (nenhuma casa selecionada no painel), mas o conjunto padrão da Sonserina
+ * permanece visível para cobrir as iniciais embutidas na tribuna; com uma casa escolhida, só o
+ * conjunto dela aparece.
  *
  * A escolha fica em `localStorage['hpb.casa']` e é anunciada na cena com
  * `casa-escolhida` {casa: 'grifinoria' | 'sonserina' | 'corvinal' | 'lufa-lufa' | null}.
- * As texturas são `assets/textures/casas/estandarte-<casa>.png` (512 × 1024, fundo transparente).
+ * Cada flâmula (512 × 1024, fundo transparente) é composta em canvas com o brasão completo da casa
+ * carregado de `assets/textures/brasoes/brasao-<casa>.png`.
  */
 (() => {
   const CHAVE = 'hpb.casa';
-  const PASTA = 'assets/textures/casas/';
+  const CASA_PADRAO = 'sonserina';
+  const PASTA_BRASOES = 'assets/textures/brasoes/';
+  const ESTANDARTE_TEX = {w: 512, h: 1024};
   const CASAS = [
-    {id: 'grifinoria', nome: 'Grifinória', cor: '#7f0909', lema: 'Coragem e ousadia'},
-    {id: 'sonserina', nome: 'Sonserina', cor: '#1a472a', lema: 'Ambição e astúcia'},
-    {id: 'corvinal', nome: 'Corvinal', cor: '#0e1a40', lema: 'Sabedoria e criatividade'},
-    {id: 'lufa-lufa', nome: 'Lufa-Lufa', cor: '#a07800', lema: 'Lealdade e dedicação'}
+    {
+      id: 'grifinoria', nome: 'Grifinória', cor: '#7f0909', lema: 'Coragem e ousadia',
+      tecido: '#741317', tecidoCentro: '#8b191e', borda: '#f2c14e', sombra: 'rgba(20, 4, 5, 0.45)'
+    },
+    {
+      id: 'sonserina', nome: 'Sonserina', cor: '#1a472a', lema: 'Ambição e astúcia',
+      tecido: '#0c4f41', tecidoCentro: '#126453', borda: '#d3e9f5', sombra: 'rgba(3, 18, 15, 0.45)'
+    },
+    {
+      id: 'corvinal', nome: 'Corvinal', cor: '#0e1a40', lema: 'Sabedoria e criatividade',
+      tecido: '#10234d', tecidoCentro: '#193570', borda: '#cd9153', sombra: 'rgba(4, 10, 24, 0.48)'
+    },
+    {
+      id: 'lufa-lufa', nome: 'Lufa-Lufa', cor: '#a07800', lema: 'Lealdade e dedicação',
+      tecido: '#d9a41d', tecidoCentro: '#ebb82d', borda: '#1c1a17', sombra: 'rgba(28, 22, 6, 0.34)'
+    }
   ];
   const ids = new Set(CASAS.map(c => c.id));
+
+  function tracarFlamula(ctx, margem, pontaY) {
+    const w = ESTANDARTE_TEX.w;
+    const baseY = pontaY - 168;
+    ctx.beginPath();
+    ctx.moveTo(margem, margem);
+    ctx.lineTo(w - margem, margem);
+    ctx.lineTo(w - margem, baseY);
+    ctx.lineTo(w / 2, pontaY);
+    ctx.lineTo(margem, baseY);
+    ctx.closePath();
+  }
+
+  function desenharEstandarte(canvas, casa, brasao) {
+    const ctx = canvas.getContext('2d');
+    const {w, h} = ESTANDARTE_TEX;
+    ctx.clearRect(0, 0, w, h);
+
+    // Corpo da flâmula com degradê vertical suave de tecido.
+    tracarFlamula(ctx, 12, h - 16);
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, casa.tecido);
+    grad.addColorStop(0.5, casa.tecidoCentro);
+    grad.addColorStop(1, casa.tecido);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Moldura dupla heráldica acompanhando o recorte em ponta.
+    ctx.save();
+    tracarFlamula(ctx, 34, h - 46);
+    ctx.strokeStyle = casa.borda;
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+
+    tracarFlamula(ctx, 52, h - 70);
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Ornamentos discretos superior (três tachas) e inferior (losango).
+    ctx.save();
+    ctx.fillStyle = casa.borda;
+    const yTopo = 148;
+    for (const [dx, raio] of [[-42, 9], [0, 12], [42, 9]]) {
+      ctx.beginPath();
+      ctx.arc(w / 2 + dx, yTopo, raio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const yBase = 842;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, yBase - 20);
+    ctx.lineTo(w / 2 + 13, yBase);
+    ctx.lineTo(w / 2, yBase + 20);
+    ctx.lineTo(w / 2 - 13, yBase);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Brasão completo da casa centralizado sobre a flâmula.
+    if (brasao) {
+      const lado = 416;
+      const bx = (w - lado) / 2;
+      const by = 264;
+      ctx.save();
+      ctx.shadowColor = casa.sombra;
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+      ctx.drawImage(brasao, bx, by, lado, lado);
+      ctx.restore();
+    }
+  }
 
   AFRAME.registerComponent('estandarte-casa', {
     schema: {
@@ -34,6 +124,7 @@
 
     init() {
       this.imagens = new Map();
+      this.brasoes = new Map();
       this.grupos = new Map();
       this.raiz = new THREE.Group();
       this.raiz.name = 'estandartes-casa';
@@ -57,18 +148,31 @@
     criarEstandartes() {
       const {centro, largura, altura, quantidade, espaco} = this.data;
       const geometria = new THREE.PlaneGeometry(largura, altura);
-      const carregador = new THREE.TextureLoader();
       for (const casa of CASAS) {
         const grupo = new THREE.Group();
         grupo.name = `estandarte-${casa.id}`;
         grupo.visible = false;
-        const textura = carregador.load(PASTA + `estandarte-${casa.id}.png`, tex => {
-          this.imagens.set(casa.id, tex.image);
-          this.painel()?.invalidar();
-        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = ESTANDARTE_TEX.w;
+        canvas.height = ESTANDARTE_TEX.h;
+        desenharEstandarte(canvas, casa, null);
+
+        const textura = new THREE.CanvasTexture(canvas);
         textura.colorSpace = THREE.SRGBColorSpace;
         const material = new THREE.MeshLambertMaterial({map: textura, transparent: true, alphaTest: 0.4,
           side: THREE.DoubleSide});
+
+        const img = new Image();
+        img.onload = () => {
+          desenharEstandarte(canvas, casa, img);
+          textura.needsUpdate = true;
+          this.brasoes.set(casa.id, img);
+          this.imagens.set(casa.id, canvas);
+          this.painel()?.invalidar();
+        };
+        img.src = PASTA_BRASOES + `brasao-${casa.id}.png`;
+
         for (let i = 0; i < quantidade; i++) {
           const flamula = new THREE.Mesh(geometria, material);
           flamula.name = 'spell-ignore-raycast';
@@ -92,7 +196,8 @@
     },
 
     aplicar(anunciar) {
-      for (const [id, grupo] of this.grupos) grupo.visible = id === this.casa;
+      const visivel = this.casa ?? CASA_PADRAO;
+      for (const [id, grupo] of this.grupos) grupo.visible = id === visivel;
       if (anunciar) this.el.emit('casa-escolhida', {casa: this.casa}, false);
       this.painel()?.invalidar();
     },
@@ -106,7 +211,7 @@
     desenhar(ui, c) {
       const {cores} = ui;
       ui.texto('Escolha sua casa', c.x, c.y, {tamanho: 40, fonte: ui.fontes.serifa, cor: cores.destaque});
-      ui.texto('O estandarte da casa escolhida aparece na tribuna do pátio. A escolha fica salva neste navegador.',
+      ui.texto('O estandarte com o brasão da casa escolhida aparece na tribuna do pátio. A escolha fica salva neste navegador.',
         c.x, c.y + 56, {tamanho: 24, cor: cores.suave, largura: c.w});
       const gap = 22;
       const larg = (c.w - 3 * gap) / 4;
@@ -135,11 +240,11 @@
             }
           }});
       });
-      ui.texto(this.casa ? 'Toque de novo na casa escolhida para voltar ao estandarte original da tribuna.'
-        : 'Sem casa escolhida, a tribuna mantém o estandarte original.', c.x, y + alt + 24,
+      ui.texto(this.casa ? 'Toque de novo na casa escolhida para desfazer a seleção e voltar ao brasão padrão.'
+        : 'Nenhuma casa escolhida. A tribuna exibe o brasão padrão da Sonserina.', c.x, y + alt + 24,
       {tamanho: 22, cor: cores.suave, largura: c.w});
     }
   });
 
-  Object.assign(AFRAME.components['estandarte-casa'], {CASAS});
+  Object.assign(AFRAME.components['estandarte-casa'], {CASAS, CASA_PADRAO});
 })();
