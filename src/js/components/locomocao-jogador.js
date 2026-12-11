@@ -419,7 +419,9 @@
     regioes() {
       const d = this.data;
       const lista = [{minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ}];
-      if (!d.pisoExtra) return lista;
+      // Com o portão da passagem fechado, só o pátio é caminhável (andando ou no Aparato).
+      const portao = this.el.sceneEl.querySelector('[portao-prova]')?.components['portao-prova'];
+      if (!d.pisoExtra || portao?.fechado) return lista;
       for (const r of PISO_EXTRA) lista.push({minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ});
       return lista;
     },

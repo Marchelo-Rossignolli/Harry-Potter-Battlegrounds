@@ -56,6 +56,9 @@ comNavegador(async (navegador, base) => {
       .map(el => el.components['objeto-lancavel']).find(o => o && !o.quebrado && o.estado === 'livre' && !o.pesado);
     // Wingardium: laça um objeto da marca e, já levitando, o arremessa no peito do espantalho.
     qa.wingardium = async (completa = false) => {
+      // O sorteio pode pedir Wingardium com os quatro objetos quebrados: eles voltam em 10 s.
+      const limite = performance.now() + 14000;
+      while (!qa.objetoLivre() && performance.now() < limite) await new Promise(r => setTimeout(r, 100));
       const objeto = qa.objetoLivre();
       const disparo = qa.disparar('wingardium-leviosa', objeto.centro(new THREE.Vector3()), completa);
       await new Promise(r => setTimeout(r, 700));
@@ -93,6 +96,48 @@ comNavegador(async (navegador, base) => {
     assert.ok(o.malha && o.classes && o.estado === 'livre', JSON.stringify(o));
     assert.ok(Math.abs(o.x) <= 3 && o.z >= 9.2 && o.z <= 12, `objeto fora da área da marca: ${JSON.stringify(o)}`);
   }
+
+  // 0b. Modelo da área carregado e travessia a pé do pátio até a área, pela ponte.
+  await page.waitForFunction(() => document.querySelector('#area-prova')?.getObject3D('mesh'));
+  // Portão: fechado no tutorial, barra o andar e o Aparato; abre ao pular ou concluir.
+  await page.evaluate(() => {
+    qa.portao = document.querySelector('[portao-prova]').components['portao-prova'];
+    qa.loco = qa.rig.components['locomocao-jogador'];
+    qa.tutorial = qa.scene.components['tutorial-pratico'];
+    qa.posicionar(0, 4);
+    qa.tutorial.iniciar();
+  });
+  const portaoEm = (fechado) => page.waitForFunction((f) => qa.portao.fechado === f &&
+    qa.portao.abertura === (f ? 0 : 1), fechado);
+  await portaoEm(true);
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/portao-fechado.png` });
+  await page.keyboard.down('w');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('w');
+  proximoA(await page.evaluate(() => qa.cabeca().z), 4.7, 0.02, 'portão fechado no andar');
+  await page.evaluate(() => { qa.posicionar(0, 4); qa.loco.recarga = 0; qa.loco.iniciarDash({ direcao: { x: 0, z: 1 } }); });
+  await page.waitForFunction(() => !qa.loco.dash);
+  proximoA(await page.evaluate(() => qa.cabeca().z), 4.7, 0.02, 'portão fechado no Aparato');
+  // Concluído abre; refeito fecha; pulado abre.
+  await page.evaluate(() => { qa.tutorial.indice = 99; qa.tutorial.avancar(); });
+  await portaoEm(false);
+  await page.evaluate(() => qa.tutorial.refazer());
+  await portaoEm(true);
+  await page.evaluate(() => qa.tutorial.pular());
+  await portaoEm(false);
+  // Refazer o tutorial do outro lado não prende o jogador; o portão fecha quando ele volta ao pátio.
+  await page.evaluate(() => { qa.posicionar(0, 8); qa.tutorial.refazer(); });
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => qa.portao.fechado), false, 'fechou com o jogador do outro lado');
+  await page.evaluate(() => qa.posicionar(0, 4));
+  await portaoEm(true);
+  await page.evaluate(() => qa.tutorial.pular());
+  await portaoEm(false);
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/portao-aberto.png` });
+  await page.waitForTimeout(800);
+  await page.keyboard.down('w');
+  await page.waitForFunction(() => qa.cabeca().z > 9.3, null, { timeout: 60000 });
+  await page.keyboard.up('w');
 
   // 1. Espera e início pela marca; rodadas de 2, 3 e 4 sem repetição, entre os 8 feitiços.
   assert.equal((await estado()).estado, 'espera');
@@ -282,7 +327,9 @@ comNavegador(async (navegador, base) => {
       const pronto = () => {
         let fim = 0;
         scene.addEventListener('tutorial-fim', () => { fim += 1; });
-        scene.emit('tutorial-inicio', {}, false);
+        // O componente real precisa estar ativo: pular() não faz nada com o tutorial encerrado.
+        if (el.components['tutorial-pratico'].iniciar) el.components['tutorial-pratico'].iniciar();
+        else scene.emit('tutorial-inicio', {}, false);
         qa.prova.iniciar();
         setTimeout(() => { const ativo = qa.prova.tutorialAtivo; qa.prova.cancelar(); resolve({ fim, ativo }); }, 200);
       };

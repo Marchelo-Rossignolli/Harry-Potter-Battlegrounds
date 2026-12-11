@@ -38,6 +38,7 @@
   <script src="js/components/prova-combos.js"></script>
   <script src="js/components/placar-prova.js"></script>
   <script src="js/components/tutorial-pratico.js"></script>
+  <script src="js/components/portao-prova.js"></script>
 </head>
 <body>
   <aside aria-label="Controles do campo de treino">
@@ -123,6 +124,8 @@
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.2 0 11.6" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.2 0 11.7" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
     </a-entity>
+    <!-- Portão da passagem da mureta: fechado durante o tutorial. -->
+    <a-entity id="portao-prova" position="0 0 5.2" portao-prova></a-entity>
     <a-entity id="player-rig" locomocao-jogador>
       <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
         <!-- Estado da escuta de voz, discreto no canto inferior do campo de visão. -->
