@@ -75,6 +75,7 @@
            tutorial-pratico prova-combos placar-prova keyboard-shortcuts="enterVR: false">
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
+      <a-asset-item id="area-prova-model" src="assets/models/area-prova.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
       <a-asset-item id="wand-model" src="assets/models/varinha.glb"></a-asset-item>
       <a-asset-item id="grimorio-model" src="assets/models/grimorio.glb"></a-asset-item>
@@ -107,17 +108,9 @@
     </a-entity>
     <!-- Treino do Protego: o cristal dispara enquanto o jogador está na estação marcada no piso. -->
     <a-entity id="lancador-treino" position="4.5 1.5 -4.5" lancador-treino="estacao: 4 0 0.5"></a-entity>
-    <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. Geometria provisória,
-         até o modelo da área: piso, guias baixas da ponte e meio-fio da área. -->
-    <a-entity id="area-prova-provisoria">
-      <a-box position="0 -0.04 7.2" width="2.2" height="0.1" depth="4" material="color: #9c9283; roughness: 0.95"></a-box>
-      <a-box position="-1.1 0.2 7.2" width="0.1" height="0.4" depth="4" material="color: #7d7466"></a-box>
-      <a-box position="1.1 0.2 7.2" width="0.1" height="0.4" depth="4" material="color: #7d7466"></a-box>
-      <a-box position="0 -0.04 14.7" width="7" height="0.1" depth="11" material="color: #a89d8b; roughness: 0.95"></a-box>
-      <a-box position="0 0.12 20.2" width="7" height="0.24" depth="0.1" material="color: #7d7466"></a-box>
-      <a-box position="-3.5 0.12 14.7" width="0.1" height="0.24" depth="11" material="color: #7d7466"></a-box>
-      <a-box position="3.5 0.12 14.7" width="0.1" height="0.24" depth="11" material="color: #7d7466"></a-box>
-    </a-entity>
+    <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. -->
+    <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 0"></a-entity>
+    <!-- Portão da passagem da mureta: fechado durante o tutorial. -->
     <!-- Espantalho inimigo da prova de combos: alvo dos feitiços, do Accio e dos objetos arremessados. -->
     <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 14" rotation="0 180 0"
               gltf-model="#espantalho-model"></a-entity>

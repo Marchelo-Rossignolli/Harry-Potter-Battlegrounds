@@ -152,7 +152,7 @@
       const m = this.data.marca;
       this.marca = new THREE.Group();
       this.marca.name = 'prova-marca';
-      this.marca.position.set(m.x, m.y + 0.015, m.z);
+      this.marca.position.set(m.x, m.y + 0.03, m.z);
       const r = this.data.raioMarca;
       const disco = new THREE.Mesh(new THREE.CircleGeometry(r, 48),
         new THREE.MeshBasicMaterial({color: '#f2c14e', transparent: true, opacity: 0.18, depthWrite: false}));
