@@ -3,13 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { comNavegador } = require('./ambiente.cjs');
 
-// Ensaio do tutorial no grimório, no modo de mesa e no perfil Meta Quest 3 do IWER: os onze passos
+// Ensaio do tutorial no grimório, no modo de mesa e no perfil Meta Quest 3 do IWER: os treze passos
 // na ordem, só com a ação real; varinha ausente até a coleta no pedestal; um feitiço liberado por
 // vez; páginas bloqueadas; pular libera tudo e refazer recomeça; desenho em VR com as duas mãos.
 // Com CAPTURAS=<pasta>, grava imagens do grimório.
 
 const ORDEM = ['andar', 'girar', 'correr', 'aparato', 'grimorio', 'varinha', 'levioso', 'expelliarmus', 'accio',
-  'wingardium-leviosa', 'protego'];
+  'wingardium-leviosa', 'protego', 'estacao', 'estupefaca'];
 
 async function abrir(browser, url, erros) {
   const pagina = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -38,6 +38,47 @@ async function abrir(browser, url, erros) {
       loco: () => document.querySelector('#player-rig').components['locomocao-jogador'],
       painel: () => document.querySelector('#vr-menu').components['menu-painel'],
       etapa: () => q.tut().etapaAtual()?.id ?? null,
+      lancador: () => document.querySelector('#lancador-treino'),
+      tiros: 0,
+      sinal: () => q.tut().sinal.visible,
+      portao: () => document.querySelector('#portao-prova').components['portao-prova'].fechado,
+      // Responde ao próximo tiro do espantalho e devolve o retorno do grimório. `erguer` e `baixar`
+      // recebem a escolha entre teclado simulado e controle.
+      async tentar(modo, erguer = () => scene.emit('protego-inicio'), baixar = () => scene.emit('protego-fim')) {
+        const escudo = scene.components['escudo-protego'];
+        const quadro = () => new Promise((r) => (scene.renderer.xr.getSession?.() ?? window).requestAnimationFrame(r));
+        const limite = performance.now() + 15000;
+        const ate = async (f) => {
+          while (!f()) {
+            if (performance.now() > limite) throw new Error('tentativa sem resposta: ' + modo);
+            await quadro();
+          }
+        };
+        const fim = new Promise((r) => {
+          for (const nome of ['protego-bloqueio', 'jogador-atingido']) scene.addEventListener(nome, r, { once: true });
+        });
+        let resolvido = false;
+        fim.then(() => { resolvido = true; });
+        if (modo === 'soltou') scene.addEventListener('protego-bloqueio', () => baixar(), { once: true });
+        const antes = q.tiros;
+        await ate(() => q.tiros > antes);
+        const bola = escudo.projeteis.at(-1);
+        const falta = () => (bola.malha.position.distanceTo(escudo.centro) - 0.9) / bola.velocidade;
+        if (modo === 'cedo') {
+          erguer();
+          await quadro();
+          baixar();
+        } else if (modo !== 'nada') {
+          await ate(() => falta() < (modo === 'comum' ? 0.4 : 0.12));
+          erguer();
+        }
+        await ate(() => resolvido);
+        await quadro();
+        if (modo === 'certo') await ate(() => q.tut().concluindo || !q.tut().ativo);
+        const texto = q.estado();
+        baixar();
+        return texto;
+      },
       estado: () => q.tut().estado?.texto ?? null,
       naMao: () => document.querySelector('#wand').object3D.visible,
       posicionar(x, z) { q.rig().position.set(x, 0, z); q.loco().parar(); q.loco().recarga = 0; },
@@ -71,6 +112,7 @@ async function abrir(browser, url, erros) {
     for (const nome of ['tutorial-inicio', 'tutorial-etapa', 'tutorial-fim']) {
       scene.addEventListener(nome, (e) => q.log.push({ nome, ...e.detail }));
     }
+    scene.addEventListener('projetil-lancado', () => { q.tiros++; });
     scene.addEventListener('feitico-disparado', (e) => q.feiticos.push(e.detail.feitico));
   });
   return pagina;
@@ -189,8 +231,41 @@ comNavegador(async (browser, url) => {
 
   assert.equal(await ev(() => qa.desenhar('crucio')), null, 'antes do fim, os demais seguem bloqueados');
   await pagina.keyboard.down('KeyF');
-  await pagina.waitForFunction(() => qa.log.some((e) => e.nome === 'tutorial-fim'));
+  await esperarEtapa('estacao');
   await pagina.keyboard.up('KeyF');
+
+  // ---------------------------------------------------------------- estação e Estupefaça
+  await pagina.waitForTimeout(1500);
+  await ev(() => { document.querySelector('#head').components['look-controls'].yawObject.rotation.y = -1.45; });
+  await pagina.waitForTimeout(400);
+  await foto('mesa-estacao');
+  assert.deepEqual(await ev(() => [qa.sinal(), qa.tiros, qa.portao()]), [true, 0, true], 'sinal no piso e nenhum tiro');
+  await ev(() => {
+    document.querySelector('#head').components['look-controls'].yawObject.rotation.y = -0.2;
+    qa.posicionar(4, 0.5);
+  });
+  await esperarEtapa('estupefaca');
+  assert.equal(await ev(() => qa.tiros), 0);
+  await pagina.waitForTimeout(200);
+  assert.equal(await ev(() => qa.sinal()), false, 'dentro da estação, o sinal some');
+  for (const [modo, texto] of [['nada', /^Tarde/], ['cedo', /^Cedo/], ['comum', /^Bloqueio comum/], ['soltou', /não solte/]]) {
+    assert.match(await ev((m) => qa.tentar(m), modo), texto, modo);
+    if (modo === 'nada') await foto('mesa-estupefaca');
+  }
+  assert.deepEqual(await ev(() => [qa.tut().tentativas, qa.etapa(), qa.portao()]), [4, 'estupefaca', true]);
+
+  // Fora da estação, o livro manda voltar e nada conta.
+  await ev(() => qa.posicionar(2, 0.5));
+  await pagina.waitForFunction(() => qa.estado() === 'Volte ao círculo de luz' && qa.sinal());
+  await pagina.waitForTimeout(1200);
+  const fora = await ev(() => qa.tiros);
+  await pagina.waitForTimeout(3000);
+  assert.deepEqual(await ev(() => [qa.tiros, qa.tut().tentativas, qa.estado()]), [fora, 4, 'Volte ao círculo de luz']);
+  await ev(() => qa.posicionar(4, 0.5));
+  await pagina.waitForFunction(() => qa.estado() === 'Olhe para o espantalho' && !qa.sinal());
+  assert.match(await ev(() => qa.tentar('certo')), /^✓ Estupefaça/);
+  await pagina.waitForFunction(() => qa.log.some((e) => e.nome === 'tutorial-fim'));
+  await ev(() => qa.posicionar(0, 0));
   await pagina.waitForTimeout(400);
   await foto('mesa-fim');
   assert.deepEqual(await ev(() => qa.log.filter((e) => e.concluida).map((e) => e.id)), ORDEM);
@@ -201,7 +276,7 @@ comNavegador(async (browser, url) => {
   }
   assert.deepEqual(await ev(() => [qa.tut().ativo, qa.tracado().permitidos, qa.livro().aprendidos, qa.livro().indice]),
     [false, null, null, 0]);
-  console.log('PASS mesa: onze passos, varinha no pedestal, um feitiço por vez e liberação final');
+  console.log('PASS mesa: treze passos, varinha no pedestal, um feitiço por vez, Estupefaça e liberação final');
 
   // ---------------------------------------------------------------- pular e refazer pelo painel
   const clicar = (id) => ev((id) => {
@@ -218,6 +293,36 @@ comNavegador(async (browser, url) => {
   assert.deepEqual(await ev(() => [qa.tut().ativo, qa.naMao(), qa.pedestal().guardada, qa.livro().licao,
     qa.livro().bloqueada(7), qa.desenhar('confringo'), qa.log.at(-1)]),
   [false, true, false, null, false, 'confringo', { nome: 'tutorial-fim', pulado: true }]);
+
+  // Pular na ida à estação remove o sinal; refazer recomeça sem ele.
+  const irPara = (id) => ev((id) => qa.tut().entrarEtapa(AFRAME.components['tutorial-pratico'].ETAPAS.findIndex((e) => e.id === id)), id);
+  await ev(() => qa.painel().fechar());
+  for (const acao of ['pular', 'refazer']) {
+    await ev(() => { qa.tut().refazer(); qa.posicionar(0, 0); });
+    await irPara('estacao');
+    await pagina.waitForFunction(() => qa.sinal());
+    await ev((a) => qa.tut()[a](), acao);
+    await pagina.waitForFunction(() => !qa.sinal());
+    assert.equal(await ev(() => qa.etapa()), acao === 'pular' ? null : 'andar');
+  }
+
+  // Desistência: antes de cinco tentativas, virar a página não conclui; depois, termina o tutorial.
+  await ev(() => { qa.log.length = 0; qa.posicionar(4, 0.5); });
+  await irPara('estupefaca');
+  for (let i = 0; i < 5; i++) {
+    await pagina.keyboard.press('KeyE');
+    assert.equal(await ev(() => qa.etapa()), 'estupefaca', `a página não conclui com ${i} tentativas`);
+    assert.match(await ev(() => qa.tentar('nada')), /^Tarde/);
+  }
+  await pagina.waitForFunction(() => /^Passo opcional: .*vire a página/.test(qa.livro().licao.dica));
+  await ev(() => qa.livro().irParaLicao());
+  await pagina.waitForTimeout(200);
+  await foto('mesa-desistencia');
+  await pagina.keyboard.press('KeyE');
+  assert.deepEqual(await ev(() => [qa.tut().ativo, qa.sinal(), qa.log.at(-1)]),
+    [false, false, { nome: 'tutorial-fim', pulado: false }]);
+  await pagina.waitForFunction(() => !qa.portao());
+  console.log('PASS Estupefaça: pular e refazer limpos, desistência após cinco tentativas');
   console.log('PASS painel: refazer recomeça e pular libera tudo');
   await pagina.close();
 
@@ -312,6 +417,14 @@ comNavegador(async (browser, url) => {
       await frames(3);
       await apertar('squeeze', mao);
       r.expelliarmus = await ate('expelliarmus');
+      // Estupefaça com o botão do Protego, no controle.
+      qa.tut().entrarEtapa(AFRAME.components['tutorial-pratico'].ETAPAS.findIndex((e) => e.id === 'estacao'));
+      await frames(3);
+      r.sinal = qa.sinal();
+      qa.posicionar(4, 0.5);
+      r.estupefaca = await ate('estupefaca');
+      const x = (v) => device.controllers.left.updateButtonValue('x-button', v);
+      r.contraAtaque = await qa.tentar('certo', () => x(1), () => x(0));
       return r;
     }, mao);
     assert.deepEqual(passos, {
@@ -319,8 +432,9 @@ comNavegador(async (browser, url) => {
       dicaAparato: 'Aperte o botão A: salto rápido',
       girar: 'girar', correr: 'correr', aparato: 'aparato', grimorio: 'grimorio', varinha: 'varinha',
       levioso: 'levioso', naMao: true, recusado: null, preparado: 'levioso', expelliarmus: 'expelliarmus',
+      sinal: true, estupefaca: 'estupefaca', contraAtaque: '✓ Estupefaça! Alvo atordoado',
     });
-    console.log(`PASS Quest 3 (IWER), varinha na mão ${mao}: do primeiro passo ao acerto do Levioso`);
+    console.log(`PASS Quest 3 (IWER), varinha na mão ${mao}: do primeiro passo ao acerto do Levioso e Estupefaça`);
     await vr.close();
   }
   assert.deepEqual(erros, []);
