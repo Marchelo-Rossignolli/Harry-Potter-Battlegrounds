@@ -200,6 +200,8 @@
       // O modelo olha para +Z; gira para encarar a marca.
       el.object3D.rotation.set(0, Math.atan2(m.x - p.x, m.z - p.z), 0);
       this.baseRotacao = el.object3D.rotation.y;
+      // Nova base das reações: as que estiverem em andamento terminam e a pose é restaurada.
+      el.components?.['alvo-boneco']?.redefinirBase();
     },
 
     // ---------- fluxo ----------
@@ -484,6 +486,12 @@
       const el = this.espantalhoEl;
       if (!el || !this.tremor) return;
       this.tremor = Math.max(0, this.tremor - dt * 1.8);
+      // Com o alvo-boneco, o tremor é somado à pose das reações, que ele recalcula a cada quadro.
+      const alvo = el.components['alvo-boneco'];
+      if (alvo) {
+        alvo.tremor = this.tremor;
+        return;
+      }
       const o = el.object3D;
       o.rotation.z = Math.sin(this.agora * 38) * 0.12 * this.tremor;
       o.rotation.y = this.baseRotacao + Math.sin(this.agora * 23) * 0.08 * this.tremor;

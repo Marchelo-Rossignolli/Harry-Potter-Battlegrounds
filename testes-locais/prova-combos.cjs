@@ -72,7 +72,16 @@ comNavegador(async (navegador, base) => {
       scene.emit('feitico-solto', { feitico: 'wingardium-leviosa', velocidade: { x: v.x, y: v.y, z: v.z } }, false);
       return disparo;
     };
+    // Espera o espantalho voltar ao posto depois de um Levioso ou Accio (a mira dos ensaios é fixa no peito).
+    qa.noPosto = async () => {
+      const alvo = espantalho.components['alvo-boneco'];
+      const limite = performance.now() + 10000;
+      while (alvo && espantalho.object3D.position.distanceTo(alvo.basePos) > 0.05 && performance.now() < limite) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+    };
     qa.acertar = async (feitico, completa = false) => {
+      await qa.noPosto();
       if (feitico === 'wingardium-leviosa') return qa.wingardium(completa);
       return qa.disparar(feitico, qa.peitoEspantalho(), completa);
     };

@@ -53,12 +53,14 @@
         new THREE.SphereGeometry(0.13, 16, 12),
         new THREE.MeshBasicMaterial({color: COR_ATIVO.clone(), fog: false})
       );
-      this.energia.name = 'lancador-energia';
+      // Fora da mira dos feitiços, assim como o halo.
+      this.energia.name = 'spell-ignore-raycast';
       this.halo = new THREE.Mesh(
         new THREE.SphereGeometry(0.28, 16, 12),
         new THREE.MeshBasicMaterial({color: COR_ATIVO.clone(), transparent: true, opacity: 0.4,
           depthWrite: false, fog: false})
       );
+      this.halo.name = 'spell-ignore-raycast';
       this.energia.add(this.halo);
       this.energia.position.fromArray(PONTA_PADRAO);
       this.el.object3D.add(this.energia);

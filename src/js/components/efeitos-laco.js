@@ -94,7 +94,7 @@
     // Centro do alvo laçado e raio aproximado da silhueta.
     alvoLaco(laco) {
       if (laco.boneco) {
-        this.boneco.object3D.getWorldPosition(this.centro).setY(1.2);
+        laco.boneco.object3D.getWorldPosition(this.centro).setY(1.2);
         return 0.45;
       }
       laco.objeto.centro(this.centro);

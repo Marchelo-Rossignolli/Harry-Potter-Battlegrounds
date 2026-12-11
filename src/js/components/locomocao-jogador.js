@@ -440,10 +440,19 @@
       return melhor;
     },
 
+    // Espantalhos (`.boneco-alvo`): bloqueiam no posto, como o boneco de treino; puxados pelo Accio até
+    // o jogador, não o empurram.
+    espantalhos() {
+      return Array.from(this.el.sceneEl.querySelectorAll('.boneco-alvo'), el => {
+        const p = el.components?.['alvo-boneco']?.basePos || el.object3D.position;
+        return {x: p.x, z: p.z, r: 0.65};
+      });
+    },
+
     // Empurra o ponto para fora dos círculos e o prende aos limites; o resultado desliza nas bordas.
     resolver(x, z) {
       const d = this.data;
-      const obstaculos = OBSTACULOS.concat(this.objetosLancaveis()
+      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.objetosLancaveis()
         .filter(objeto => objeto.estado === 'livre' && objeto.raio > 0)
         .map(objeto => {
           objeto.el.object3D.getWorldPosition(this.antes);

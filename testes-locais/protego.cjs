@@ -195,7 +195,7 @@ comNavegador(async (navegador, base) => {
 
   // 6e. Espantalho atacante: modelo carregado, no chão, voltado para a estação e longe dos objetos e
   //     do cenário; a linha da varinha até o jogador na estação não cruza nenhuma malha, nem a dele.
-  //     Também confere o id e a classe: ele não é alvo da prova.
+  //     Também confere as classes de alvo.
   await page.waitForFunction(() => document.querySelector('#lancador-treino').components['lancador-treino'].modelo
     && document.querySelector('#field-bounds').getObject3D('mesh'));
   const posto = await page.evaluate(() => {
@@ -234,7 +234,7 @@ comNavegador(async (navegador, base) => {
   assert.equal(posto.cruzados, 0, 'linha de tiro livre');
   assert.equal(posto.proprios, 0, 'o disparo não cruza o próprio modelo');
   assert.ok(posto.folga > 0.5, `folga de ${posto.folga} m`);
-  assert.equal(posto.classe, '');
+  assert.equal(posto.classe, 'alvo-feitico boneco-alvo alvo-accio');
 
   // 7. Atacante de treino: fora da estação não dispara; dentro dela, dispara contra o jogador.
   await pausa(3200);   // fim do atordoamento do passo 5
