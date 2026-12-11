@@ -106,11 +106,11 @@
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="3.15 0 -4.8" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.35 0 -2.2" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
     </a-entity>
-    <!-- Treino do Protego: o cristal dispara enquanto o jogador está na estação marcada no piso. -->
-    <a-entity id="lancador-treino" position="4.5 1.5 -4.5" lancador-treino="estacao: 4 0 0.5"></a-entity>
+    <!-- Treino do Protego: o espantalho dispara enquanto o jogador está na estação marcada no piso. -->
+    <a-entity id="lancador-treino" position="5.2 0 -4.5" rotation="0 -13.5 0"
+              lancador-treino="estacao: 4 0 0.5; modelo: #espantalho-model"></a-entity>
     <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. -->
     <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 0"></a-entity>
-    <!-- Portão da passagem da mureta: fechado durante o tutorial. -->
     <!-- Espantalho inimigo da prova de combos: alvo dos feitiços, do Accio e dos objetos arremessados. -->
     <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 14" rotation="0 180 0"
               gltf-model="#espantalho-model"></a-entity>
