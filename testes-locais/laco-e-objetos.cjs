@@ -84,7 +84,7 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
           rastro: rastros.map(r => r.completa ? 'completa' : 'simples').join() || null};
       };
     });
-    const ev = expr => page.evaluate(expr);
+    const ev = (expr, arg) => page.evaluate(expr, arg);
 
     // 1. Objetos na cena.
     const inicial = await ev(() => Array.from(document.querySelectorAll('#objetos-lancaveis .objeto-lancavel'), el => {
@@ -413,6 +413,61 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     check('Accio simples entre 8 e 14 m aguarda a voz e expira por alcance', s.semPuxada && s.falhou?.motivo === 'alcance', JSON.stringify(s));
     check('Voz tardia promove o Accio entre 8 e 14 m e puxa a 9 m/s', s.promovido?.feitico === 'accio' && s.puxada?.conjuracao === 'completa' &&
       s.vel === 9, JSON.stringify(s));
+    // Wingardium contra os bonecos: o objeto levitado não entra no volume; solto parado encostado, em
+    // cima ou dentro do volume, quebra e causa dano (no boneco de treino e num `.boneco-alvo`).
+    for (const [nome, seletor] of [['boneco de treino', '#training-dummy'], ['espantalho da prova', '#espantalho']]) {
+      for (const modo of ['atravessando', 'em cima', 'dentro', 'solto pelo cancelamento', 'longe']) {
+        s = await ev(async ([seletor, modo]) => {
+          const b = obj(4);
+          if (b.quebrado) b.restaurar();
+          const alvoEl = document.querySelector(seletor);
+          const c = alvoEl.object3D.getWorldPosition(new THREE.Vector3());
+          const quadro = () => new Promise(r => requestAnimationFrame(r));
+          const p = b.el.object3D.position;
+          qa.log = [];
+          b.levitar({conjuracao: 'simples'});
+          let menor = Infinity, topo = Infinity;
+          const ate = async (x, y, z, ms) => {
+            b.definirAlvo(new THREE.Vector3(x, y, z));
+            for (const fim = performance.now() + ms; performance.now() < fim;) {
+              await quadro();
+              const d = Math.hypot(p.x - c.x, p.z - c.z);
+              if (p.y < c.y + 1.75 && p.y + b.altura > c.y) menor = Math.min(menor, d);
+              if (d < 0.4) topo = Math.min(topo, p.y - c.y);
+            }
+          };
+          if (modo === 'em cima') {
+            p.set(c.x, 2.4, c.z);
+            await ate(c.x, 1, c.z, 700);
+          } else if (modo === 'longe') {
+            p.set(c.x + 1.6, 1, c.z + 1.2);
+            await ate(c.x + 1.6, 1, c.z + 1.2, 200);
+          } else {
+            p.set(c.x, 1, c.z + 1.6);
+            await ate(c.x, 1.2, c.z, 600);
+            await ate(c.x, 1.2, c.z - 1.5, 400);
+            if (modo === 'dentro') { p.x = c.x + 0.05; p.z = c.z; }
+          }
+          const z = p.z - c.z;
+          if (modo === 'solto pelo cancelamento') b.soltar();
+          else b.arremessar({x: 0, y: 0, z: 0}, {conjuracao: 'simples'});
+          for (const fim = performance.now() + 1500; performance.now() < fim;) await quadro();
+          const imp = qa.log.filter(e => e[0] === 'objeto-impacto');
+          const r = {menor, topo, z, q: b.quebrado, n: imp.length, dano: imp[0]?.[1].dano, dir: imp[0]?.[1].direcao,
+            soltas: !b.armado, log: qa.log.map(e => e[0])};
+          if (!b.quebrado) b.restaurar();
+          return r;
+        }, [seletor, modo]);
+        const info = JSON.stringify(s);
+        if (modo === 'longe') check(`Solto longe do ${nome} não quebra nem causa dano`, !s.q && s.n === 0, info);
+        else {
+          check(`Wingardium (${modo}) no ${nome}: quebra uma vez e causa 52 de dano`, s.q && s.n === 1 && s.dano === 52 &&
+            Math.abs(Math.hypot(s.dir.x, s.dir.y, s.dir.z) - 1) < 1e-6, info);
+          if (modo === 'atravessando') check(`Levitado não atravessa o ${nome}`, s.menor > 0.6, info);
+          if (modo === 'em cima') check(`Levitado apoia no topo do ${nome}`, s.topo >= 1.75, info);
+        }
+      }
+    }
     // Sem as texturas, só os 404 das texturas de efeitos são tolerados.
     const ausentesEfeitos = ausentes.filter(p => p.startsWith('/assets/textures/efeitos/'));
     const reais = errors.filter(e => !/status of 404/.test(e));
