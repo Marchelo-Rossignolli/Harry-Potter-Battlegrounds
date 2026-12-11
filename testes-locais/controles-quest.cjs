@@ -218,8 +218,9 @@ comNavegador(async (browser, url) => {
   }
 
   // Limite do campo (maxZ = 4,7) e obstáculo (boneco em z = -4, raio 0,65): o Aparato para ali.
+  // Em x = 3 o muro de trás do pátio não tem a passagem da ponte (|x| ≤ 0,95).
   await pagina.evaluate(async () => {
-    qa.posicionar(0, 4);
+    qa.posicionar(3, 4);
     await qa.apertar('y-button');
     await qa.frames(6);
     await qa.esperar(1100);

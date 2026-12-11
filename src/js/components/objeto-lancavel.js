@@ -468,14 +468,32 @@
     },
 
     // Muros do pátio: reflete a velocidade com perda.
+    // Piso do pátio unido ao da ponte e ao da área da prova (tabela de locomocao-jogador). Fora de
+    // todos, o objeto volta ao ponto mais próximo e reflete a velocidade no eixo da borda.
     limitar(p, v) {
       const r = this.colisao;
-      const eixos = [['x', PISO.minX + r, PISO.maxX - r], ['z', PISO.minZ + r, PISO.maxZ - r]];
-      for (const [eixo, min, max] of eixos) {
-        if (p[eixo] < min || p[eixo] > max) {
-          p[eixo] = THREE.MathUtils.clamp(p[eixo], min, max);
-          if (v) v[eixo] = -v[eixo] * 0.4;
-        }
+      const extras = AFRAME.components['locomocao-jogador']?.pisoExtra || [];
+      // Os trechos caminháveis viram piso dos objetos com 0,5 m a mais de cada lado (a folga do corpo);
+      // a ponte avança 1 m sobre o pátio e sobre a área, para que a passagem não prenda o objeto.
+      const pisos = [{minX: PISO.minX + r, maxX: PISO.maxX - r, minZ: PISO.minZ + r, maxZ: PISO.maxZ - r}];
+      for (const q of extras) {
+        const ponte = q.nome === 'ponte';
+        pisos.push({minX: q.minX - 0.5 + r, maxX: q.maxX + 0.5 - r,
+          minZ: ponte ? q.minZ - 1 : q.minZ, maxZ: ponte ? q.maxZ + 1 : q.maxZ + 0.5 - r});
+      }
+      let melhor = null;
+      let melhorD = Infinity;
+      for (const q of pisos) {
+        const x = THREE.MathUtils.clamp(p.x, q.minX, q.maxX);
+        const z = THREE.MathUtils.clamp(p.z, q.minZ, q.maxZ);
+        const dist = (x - p.x) ** 2 + (z - p.z) ** 2;
+        if (dist === 0) return;
+        if (dist < melhorD) { melhorD = dist; melhor = {x, z}; }
+      }
+      for (const eixo of ['x', 'z']) {
+        if (melhor[eixo] === p[eixo]) continue;
+        p[eixo] = melhor[eixo];
+        if (v) v[eixo] = -v[eixo] * 0.4;
       }
     },
 
@@ -483,8 +501,22 @@
       const r = this.colisao;
       for (const b of BALIZAS) this.empurrarCirculo(p, v, b.x, b.z, b.r + r, b.h, 0.4);
       this.colidirObjetos(p, v);
-      if (!this.boneco) return;
-      this.boneco.object3D.getWorldPosition(this.tmp);
+      // Além do boneco de treino, qualquer alvo com a classe `boneco-alvo` (o espantalho da prova).
+      for (const boneco of this.bonecos()) this.colidirBoneco(p, v, boneco);
+    },
+
+    bonecos() {
+      const lista = this.boneco ? [this.boneco] : [];
+      for (const el of this.el.sceneEl.querySelectorAll('.boneco-alvo')) {
+        if (el !== this.boneco && el.object3D?.visible !== false) lista.push(el);
+      }
+      return lista;
+    },
+
+    colidirBoneco(p, v, boneco) {
+      if (this.quebrado) return;
+      const r = this.colisao;
+      boneco.object3D.getWorldPosition(this.tmp);
       const base = this.tmp.y;
       const dx = p.x - this.tmp.x;
       const dz = p.z - this.tmp.z;
@@ -492,7 +524,7 @@
       const dentroAltura = p.y + this.altura > base && p.y < base + BONECO.h;
       if (!dentroAltura || dx * dx + dz * dz >= alcance * alcance) return;
       if (this.emVoo) {
-        this.atingirBoneco(p, v);
+        this.atingirBoneco(p, v, boneco);
         return;
       }
       this.empurrarCirculo(p, v, this.tmp.x, this.tmp.z, alcance, Infinity, 0.3);
@@ -547,13 +579,13 @@
     },
 
     // Dano do objeto lançado = vida máxima + rebote (12 na simples, 24 na completa); o objeto se quebra.
-    atingirBoneco(p, v) {
+    atingirBoneco(p, v, boneco = this.boneco) {
       const centro = this.centro(new THREE.Vector3());
       const velocidade = v.length();
       const direcao = v.clone().normalize();
       const dano = this.vidaMaxima + REBOTE[this.conjuracaoVoo];
-      this.boneco.emit('objeto-impacto', {
-        objeto: this.tipo, dano, conjuracao: this.conjuracaoVoo,
+      boneco.emit('objeto-impacto', {
+        objeto: this.tipo, objetoEl: this.el, dano, conjuracao: this.conjuracaoVoo,
         ponto: {x: centro.x, y: centro.y, z: centro.z},
         direcao: {x: direcao.x, y: direcao.y, z: direcao.z}, velocidade
       }, true);
