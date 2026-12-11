@@ -110,13 +110,14 @@
     </a-entity>
     <a-entity id="pedestal-varinha" position="1.2 0 -1.8" varinha-pedestal></a-entity>
     <!-- Treino do Protego: o espantalho dispara enquanto o jogador está na estação marcada no piso. -->
-    <a-entity id="lancador-treino" position="5.2 0 -4.5" rotation="0 -13.5 0"
-              lancador-treino="estacao: 4 0 0.5; modelo: #espantalho-model"></a-entity>
+    <a-entity id="lancador-treino" class="alvo-feitico boneco-alvo alvo-accio" position="5.2 0 -4.5" rotation="0 -13.5 0"
+              lancador-treino="estacao: 4 0 0.5; modelo: #espantalho-model"
+              alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
     <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. -->
     <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 0"></a-entity>
     <!-- Espantalho inimigo da prova de combos: alvo dos feitiços, do Accio e dos objetos arremessados. -->
     <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 14" rotation="0 180 0"
-              gltf-model="#espantalho-model"></a-entity>
+              gltf-model="#espantalho-model" alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
     <!-- Objetos do Wingardium junto à marca de início da prova. -->
     <a-entity id="objetos-prova">
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-1.4 0 10.6" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>

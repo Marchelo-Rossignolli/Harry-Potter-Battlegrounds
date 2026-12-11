@@ -72,7 +72,16 @@ comNavegador(async (navegador, base) => {
       scene.emit('feitico-solto', { feitico: 'wingardium-leviosa', velocidade: { x: v.x, y: v.y, z: v.z } }, false);
       return disparo;
     };
+    // Espera o espantalho voltar ao posto depois de um Levioso ou Accio (a mira dos ensaios é fixa no peito).
+    qa.noPosto = async () => {
+      const alvo = espantalho.components['alvo-boneco'];
+      const limite = performance.now() + 10000;
+      while (alvo && espantalho.object3D.position.distanceTo(alvo.basePos) > 0.05 && performance.now() < limite) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+    };
     qa.acertar = async (feitico, completa = false) => {
+      await qa.noPosto();
       if (feitico === 'wingardium-leviosa') return qa.wingardium(completa);
       return qa.disparar(feitico, qa.peitoEspantalho(), completa);
     };
@@ -82,6 +91,8 @@ comNavegador(async (navegador, base) => {
   const ultima = () => page.evaluate(() => qa.tentativas.at(-1));
   const estado = () => page.evaluate(() => ({ estado: qa.prova.estado, rodada: qa.prova.rodada, passo: qa.prova.passo,
     pedido: qa.prova.pedido(), posicao: qa.prova.posicao }));
+  // Intervalo em que o espantalho mostra a reação antes de trocar de lugar.
+  const foraDaPausa = () => page.waitForFunction(() => !qa.prova.pausa);
   const proximoA = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: esperado ${b}, obtido ${a}`);
 
   // 0. Objetos do Wingardium da prova: quatro, junto à marca, dentro da área e com o contrato completo.
@@ -251,6 +262,7 @@ comNavegador(async (navegador, base) => {
     assert.equal((await estado()).estado, 'prova', `prova ${n} não reiniciou`);
     let feitos = 0;
     while (true) {
+      await foraDaPausa();
       const agora = await estado();
       if (agora.estado !== 'prova') break;
       await page.waitForTimeout(250);
@@ -287,7 +299,7 @@ comNavegador(async (navegador, base) => {
   //     e não conclui o passo 1 da rodada 2.
   await page.evaluate(() => { qa.limpar(); qa.disparar('confringo', qa.peitoEspantalho()); qa.disparar('confringo', qa.peitoEspantalho()); });
   await esperarTentativas(2);
-  await page.waitForTimeout(300);
+  await foraDaPausa();
   const virada = await page.evaluate(() => ({ t: qa.tentativas.map(x => [x.rodada, x.passo, x.resultado]),
     rodada: qa.prova.rodada, passo: qa.prova.passo }));
   assert.deepEqual(virada.t, [[1, 2, 'acerto'], [1, 2, 'excedente']]);
@@ -295,7 +307,9 @@ comNavegador(async (navegador, base) => {
 
   // 6c. Cancelar logo após a troca de rodada, com um disparo em voo, e iniciar de novo: a prova nova
   //     começa na rodada 1, passo 1, perto, e o disparo antigo não conta.
-  await page.evaluate(() => { qa.disparar('levioso', qa.peitoEspantalho()); qa.prova.cancelar(); qa.limpar();
+  //     Vale também para o cancelamento no meio da pausa.
+  await page.evaluate(() => { qa.disparar('levioso', qa.peitoEspantalho()); qa.prova.pausa = { ate: qa.prova.agora + 1 };
+    qa.prova.cancelar(); qa.limpar();
     qa.prova.iniciar([['crucio', 'accio'], ['levioso', 'bombarda', 'diffindo'], ['confringo', 'expelliarmus', 'crucio', 'accio']]); });
   await page.waitForTimeout(1200);
   const novo = await page.evaluate(() => ({ rodada: qa.prova.rodada, passo: qa.prova.passo, pedido: qa.prova.pedido(),
@@ -307,6 +321,59 @@ comNavegador(async (navegador, base) => {
   assert.equal(novo.pendentes, 0);
   if (novo.placar) assert.deepEqual([novo.placar.tentativas, novo.placar.acertos], [0, 0]);
   await page.evaluate(() => qa.prova.cancelar());
+
+  // 6e. Pausa depois do acerto que fecha a rodada: o espantalho reage no lugar por ~1,5 s, com a explosão
+  //     e a placa confirmando; disparos (certo, errado e fora do alvo) e gesto falho não contam; o tempo
+  //     não corre no placar. Vale para a troca de rodada e para o fim da prova.
+  const pausas = await page.evaluate(async () => {
+    const quadro = () => new Promise(r => requestAnimationFrame(r));
+    const boneco = qa.espantalho.components['alvo-boneco'];
+    const saida = [];
+    qa.limpar();
+    qa.prova.iniciar([['bombarda'], ['confringo']]);
+    for (const feitico of ['bombarda', 'confringo']) {
+      const rodada = qa.prova.rodada;
+      const z = boneco.basePos.z;
+      await qa.acertar(feitico);
+      while (!qa.prova.pausa) await quadro();
+      const inicio = performance.now();
+      const r = { explosao: boneco.activeBursts.length > 0, texto: qa.prova.retorno?.texto, ok: qa.prova.retorno?.ok,
+        tentativas: qa.tentativas.length, reagiu: false, parado: true, vista: false };
+      qa.disparar(feitico, qa.peitoEspantalho());
+      qa.disparar('crucio', qa.peitoEspantalho());
+      qa.disparar('bombarda', qa.cabeca().add(new THREE.Vector3(3, 6, 4)));
+      qa.scene.emit('feitico-falhou', { motivo: 'Traçado não reconhecido.' }, false);
+      const tempo = qa.placar()?.tempoTotal;
+      let ultimoTempo = tempo;
+      while (qa.prova.pausa && qa.prova.rodada === rodada) {
+        ultimoTempo = qa.placar()?.tempoTotal;
+        r.reagiu ||= Math.abs(qa.espantalho.object3D.rotation.x) > 0.02;
+        r.vista ||= boneco.activeBursts.some(x => x.group.parent === boneco.worldFxGroup);
+        r.parado &&= boneco.basePos.z === z;
+        await quadro();
+      }
+      r.dur = (performance.now() - inicio) / 1000;
+      r.relogioParado = tempo === ultimoTempo;
+      await new Promise(s => setTimeout(s, 900));   // disparos da pausa ainda em voo
+      r.novas = qa.tentativas.length - r.tentativas;
+      r.pendentes = qa.prova.pendentes.size;
+      r.estado = qa.prova.estado; r.z = boneco.basePos.z;
+      saida.push(r);
+    }
+    const placar = qa.placar();
+    return { saida, placar, soma: placar ? placar.rodadas.reduce((s, x) => s + x.tempo, 0) : 0 };
+  });
+  for (const r of pausas.saida) {
+    assert.ok(r.explosao && r.vista && r.reagiu && r.parado && r.ok, JSON.stringify(r));
+    assert.ok(r.dur > 1.3 && r.dur < 2.2, `pausa de ${r.dur} s`);
+    assert.deepEqual([r.novas, r.pendentes, r.relogioParado], [0, 0, true], JSON.stringify(r));
+  }
+  assert.deepEqual(pausas.saida.map(r => [r.texto, r.estado, r.z]),
+    [['Acertou! Rodada concluída', 'prova', 17.5], ['Acertou! Prova concluída', 'resultado', 14]]);
+  if (pausas.placar) {
+    assert.deepEqual([pausas.placar.tentativas, pausas.placar.acertos], [2, 2]);
+    proximoA(pausas.placar.tempoTotal, pausas.soma, 0.05, 'tempo total sem as pausas');
+  }
 
   // 6d. Tutorial em andamento: iniciar a prova chama pular() do tutorial-pratico. Sem o componente na
   //     cena (branch sem o tutorial), um substituto mínimo do mesmo contrato é usado.

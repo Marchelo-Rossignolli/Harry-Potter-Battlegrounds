@@ -28,7 +28,7 @@
  *
  * Impacto: todo acerto num alvo desenha o efeito no ponto atingido (`spawnTargetImpact`), na cor do
  * feitiço, inclusive a puxada do Accio e o objeto arremessado pelo Wingardium. Nos alvos com
- * `alvo-boneco`, Bombarda, Confringo e Diffindo ficam com o desenho desse componente.
+ * `alvo-boneco`, Bombarda e Confringo ficam com o desenho desse componente; o Diffindo soma os dois.
  *
  * Conjuração: cada efeito ativo pode receber `conjuracao` ('simples' | 'completa'), preenchida
  * pelo reforço de voz. A simples é menor e mais discreta; a completa é maior e ganha camadas
@@ -40,8 +40,8 @@
   const ANGULO_CORTE_PADRAO = THREE.MathUtils.degToRad(35);
   const RAIO_BOMBARDA_PADRAO = 1.5;
   const UP = new THREE.Vector3(0, 1, 0);
-  // Impactos que o próprio alvo-boneco desenha no alvo.
-  const IMPACTO_DO_BONECO = new Set(['bombarda', 'confringo', 'diffindo']);
+  // Explosões que o próprio alvo-boneco desenha no alvo. O rasgo do Diffindo é fino demais à distância e soma o impacto.
+  const IMPACTO_DO_BONECO = new Set(['bombarda', 'confringo']);
 
   const SPELL_META = {
     levioso: {
