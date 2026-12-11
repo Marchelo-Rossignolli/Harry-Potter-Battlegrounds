@@ -26,6 +26,10 @@
  * área da Bombarda e o `feitico-corte`. A confirmação tardia da voz promove só o disparo com o
  * mesmo ID (`disparoPromovido`), nunca um acerto de outro disparo do mesmo feitiço.
  *
+ * Impacto: todo acerto num alvo desenha o efeito no ponto atingido (`spawnTargetImpact`), na cor do
+ * feitiço, inclusive a puxada do Accio e o objeto arremessado pelo Wingardium. Nos alvos com
+ * `alvo-boneco`, Bombarda, Confringo e Diffindo ficam com o desenho desse componente.
+ *
  * Conjuração: cada efeito ativo pode receber `conjuracao` ('simples' | 'completa'), preenchida
  * pelo reforço de voz. A simples é menor e mais discreta; a completa é maior e ganha camadas
  * extras. A ponta da varinha passa à completa quando chega `feitico-voz` confirmado antes do disparo.
@@ -36,6 +40,8 @@
   const ANGULO_CORTE_PADRAO = THREE.MathUtils.degToRad(35);
   const RAIO_BOMBARDA_PADRAO = 1.5;
   const UP = new THREE.Vector3(0, 1, 0);
+  // Impactos que o próprio alvo-boneco desenha no alvo.
+  const IMPACTO_DO_BONECO = new Set(['bombarda', 'confringo', 'diffindo']);
 
   const SPELL_META = {
     levioso: {
@@ -312,6 +318,8 @@
       this.onVoz = this.onVoz.bind(this);
       this.onConjuracao = this.onConjuracao.bind(this);
       this.onOrientado = this.onOrientado.bind(this);
+      this.onLacoPuxada = this.onLacoPuxada.bind(this);
+      this.onObjetoImpacto = this.onObjetoImpacto.bind(this);
 
       this.setupTipChargeVisuals();
       this.anguloPrevia = null;
@@ -323,6 +331,8 @@
       this.sceneEl.addEventListener('feitico-voz', this.onVoz);
       this.sceneEl.addEventListener('feitico-conjuracao', this.onConjuracao);
       this.sceneEl.addEventListener('feitico-orientado', this.onOrientado);
+      this.sceneEl.addEventListener('laco-puxada', this.onLacoPuxada);
+      this.sceneEl.addEventListener('objeto-impacto', this.onObjetoImpacto);
     },
 
     remove() {
@@ -333,6 +343,8 @@
       this.sceneEl.removeEventListener('feitico-voz', this.onVoz);
       this.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
       this.sceneEl.removeEventListener('feitico-orientado', this.onOrientado);
+      this.sceneEl.removeEventListener('laco-puxada', this.onLacoPuxada);
+      this.sceneEl.removeEventListener('objeto-impacto', this.onObjetoImpacto);
 
       this.clearTipCharge();
       if (this.tipChargeGroup) {
@@ -838,14 +850,54 @@
       return { distance: hit.distance, point: hit.point.clone(), normal, el: donos.get(hit.object) };
     },
 
-    /** Explosão no ponto de contato com o cenário; Bombarda tem onda de choque maior. */
+    /** Explosão no ponto de contato com o cenário, com o evento `feitico-impacto`. */
     spawnImpact(spellKey, point, normal, conjuracao) {
+      this.desenharImpacto(spellKey, point, normal, conjuracao);
+      this.sceneEl.emit('feitico-impacto', {
+        feitico: spellKey, ponto: plain(point)
+      }, false);
+    },
+
+    /**
+     * Impacto visual num alvo, voltado para quem lançou e afastado da superfície para não nascer
+     * dentro do modelo. Não emite `feitico-impacto`: o acerto já tem o seu evento e o seu som.
+     */
+    spawnTargetImpact(spellKey, point, direction, conjuracao, alvoEl) {
+      if (IMPACTO_DO_BONECO.has(spellKey) && alvoEl?.components?.['alvo-boneco']) return;
+      const normal = direction.lengthSq() > 1e-6 ? direction.clone().normalize().negate() : new THREE.Vector3(0, 0, 1);
+      this.desenharImpacto(spellKey, point, normal, conjuracao, true);
+    },
+
+    /** Puxada do Accio: o alvo laçado (boneco ou espantalho) brilha. Os objetos têm efeitos próprios. */
+    onLacoPuxada({ detail }) {
+      const alvo = detail?.alvoEl;
+      if (!alvo?.object3D || alvo.components['objeto-lancavel']) return;
+      const ponto = alvo.object3D.getWorldPosition(new THREE.Vector3());
+      ponto.y += 1.2;
+      const direcao = ponto.clone().sub(this.getWandTipWorldRay().origin).normalize();
+      this.spawnTargetImpact('accio', ponto.addScaledVector(direcao, -0.3), direcao, detail.conjuracao, alvo);
+    },
+
+    /** Objeto arremessado pelo Wingardium que acerta um boneco ou espantalho. */
+    onObjetoImpacto(event) {
+      const alvo = event.target;
+      const objeto = event.detail?.objetoEl?.components?.['objeto-lancavel'];
+      if (!alvo?.object3D || alvo === this.sceneEl) return;
+      const centro = alvo.object3D.getWorldPosition(new THREE.Vector3());
+      centro.y += 1.2;
+      const ponto = objeto ? objeto.centro(new THREE.Vector3()) : centro.clone();
+      const direcao = centro.sub(this.getWandTipWorldRay().origin).normalize();
+      this.spawnTargetImpact('wingardium-leviosa', ponto, direcao, event.detail?.conjuracao, alvo);
+    },
+
+    /** Faíscas e clarão; Bombarda tem onda de choque maior. Em alvos (`noAlvo`), maior e com um anel. */
+    desenharImpacto(spellKey, point, normal, conjuracao, noAlvo = false) {
       const meta = SPELL_META[spellKey] || SPELL_META.levioso;
       const bombarda = spellKey === 'bombarda';
       const completa = conjuracao === 'completa';
       const group = new THREE.Group();
       group.name = 'spell-impact-' + spellKey;
-      group.position.copy(point).addScaledVector(normal, 0.03);
+      group.position.copy(point).addScaledVector(normal, noAlvo ? 0.12 : 0.03);
       const palette = bombarda ? [meta.color, meta.accent, meta.cyan]
         : spellKey === 'confringo' ? [meta.color, meta.accent, meta.core]
           : [meta.color, meta.accent];
@@ -855,7 +907,7 @@
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length], transparent: true, opacity: 0.95 });
         const mesh = new THREE.Mesh(geo, mat);
-        if (geo === this.sharedGeos.muzzlePart) mesh.scale.setScalar(2.2);
+        mesh.scale.setScalar((geo === this.sharedGeos.muzzlePart ? 2.2 : 1) * (noAlvo ? 1.6 : 1));
         const vel = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
           .normalize().addScaledVector(normal, 0.9).normalize()
           .multiplyScalar((bombarda ? 2.2 : 1.1) * (completa ? 1.3 : 1) * (0.5 + Math.random()));
@@ -870,14 +922,23 @@
       shock.scale.setScalar(0.05);
       group.add(shock);
       this.effectsRoot.add(group);
-      const base = bombarda ? 1.3 : spellKey === 'confringo' ? 0.6 : 0.35;
+      const base = bombarda ? 1.3 : spellKey === 'confringo' ? (noAlvo ? 0.9 : 0.6) : (noAlvo ? 0.6 : 0.35);
+      const tamanho = base * (completa ? 1.3 : 1);
+      const aneis = [];
+      if (noAlvo) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: meta.color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide
+        });
+        const anel = new THREE.Mesh(this.sharedGeos.choqueAnel, mat);
+        anel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+        anel.scale.setScalar(0.1);
+        group.add(anel);
+        aneis.push({ mesh: anel, mat, de: 0.1, ate: tamanho * 1.5 });
+      }
       this.transientBursts.push({
-        group, particles, elapsed: 0, duration: bombarda ? 0.7 : 0.45,
-        shock: { mesh: shock, mat: shockMat, size: base * (completa ? 1.3 : 1) }
+        group, particles, aneis, elapsed: 0, duration: bombarda ? 0.7 : noAlvo ? 0.6 : 0.45,
+        shock: { mesh: shock, mat: shockMat, size: tamanho }
       });
-      this.sceneEl.emit('feitico-impacto', {
-        feitico: spellKey, ponto: plain(point)
-      }, false);
     },
 
     /** Pulso de expansão na ponta da varinha (confirmação da voz). */
@@ -1039,6 +1100,7 @@
       }
 
       const conjuracao = tipoConjuracao(payload.conjuracao);
+      if (alvo) this.spawnTargetImpact(spellKey, point, direction, conjuracao, alvo);
       if (spellKey === 'confringo' && alvo && AFRAME.components.queimando) {
         if (!alvo.components.queimando) alvo.setAttribute('queimando', '');
         alvo.components.queimando?.acender(conjuracao, payload.disparo);
