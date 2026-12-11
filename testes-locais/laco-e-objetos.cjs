@@ -35,7 +35,8 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     await page.evaluate(() => {
       const scene = document.querySelector('a-scene');
       window.qa = {log: []};
-      window.obj = i => document.querySelectorAll('.objeto-lancavel')[i].components['objeto-lancavel'];
+      // Só os seis objetos do pátio; os da área da prova são conferidos em prova-combos.cjs.
+      window.obj = i => document.querySelectorAll('#objetos-lancaveis .objeto-lancavel')[i].components['objeto-lancavel'];
       for (const evt of ['objeto-impacto', 'objeto-quebrado', 'objeto-restaurado', 'objeto-chegou', 'laco-preso',
         'laco-falhou', 'laco-puxada', 'laco-arremesso', 'accio-puxada', 'objeto-colisao', 'laco-promovido'])
         scene.addEventListener(evt, e => qa.log.push([evt, e.detail]));
@@ -85,7 +86,7 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
     const ev = expr => page.evaluate(expr);
 
     // 1. Objetos na cena.
-    const inicial = await ev(() => Array.from(document.querySelectorAll('.objeto-lancavel'), el => {
+    const inicial = await ev(() => Array.from(document.querySelectorAll('#objetos-lancaveis .objeto-lancavel'), el => {
       const c = el.components['objeto-lancavel'], p = el.object3D.position;
       return {tipo: c.tipo, raio: c.raio, vida: c.vida, estado: c.estado, y: p.y,
         classes: el.classList.contains('alvo-feitico') && el.classList.contains('obstaculo-feitico'), malha: !!el.getObject3D('mesh')};

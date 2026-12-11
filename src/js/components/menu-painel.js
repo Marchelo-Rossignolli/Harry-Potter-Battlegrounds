@@ -36,6 +36,9 @@
   const BOTAO_GATILHO = 0;
   const BOTAO_GRIP = 1;
   const INTERVALO_ANIMACAO = 66;
+  // Cabeça abaixo disso ainda não foi rastreada na sessão; o painel usa a altura padrão.
+  const ALTURA_MINIMA_CABECA = 0.4;
+  const ALTURA_PADRAO_CABECA = 1.6;
 
   // Paleta de pergaminho, coerente com o grimório.
   const CORES = {
@@ -411,7 +414,12 @@
       if (!this.el.object3D.visible) return;
       this.el.object3D.visible = false;
       this.arrasto = null;
-      for (const mao of Object.values(this.maos)) mao.grupo.visible = false;
+      for (const mao of Object.values(this.maos)) {
+        mao.grupo.visible = false;
+        mao.hit = mao.pixel = null;
+        // Um botão ainda pressionado não conta como clique se o painel reabrir.
+        mao.gatilho = mao.grip = true;
+      }
       this.alternarPainelHTML(true);
       this.abas().find(a => a.id === this.abaAtiva)?.aoFechar?.(this);
       this.el.sceneEl.emit('menu-fechado');
@@ -490,17 +498,38 @@
       return head.getWorldPosition(alvo);
     },
 
+    // Pose da cabeça informada pela sessão imersiva neste quadro; preenche tmp.cabeca e tmp.direcao no mundo.
+    // Devolve false enquanto a cabeça não é rastreada (sem pose ou na altura do piso).
+    poseCabecaXR() {
+      const scene = this.el.sceneEl;
+      const xr = scene.renderer?.xr;
+      const space = xr?.isPresenting && xr.getReferenceSpace();
+      const pose = space && scene.frame?.getViewerPose?.(space);
+      if (!pose) return false;
+      const {position: p, orientation: o} = pose.transform;
+      if (!(p.y >= ALTURA_MINIMA_CABECA)) return false;
+      const rig = this.el.object3D.parent;
+      rig.updateMatrixWorld();
+      const {cabeca, direcao, quat} = this.tmp;
+      cabeca.set(p.x, p.y, p.z).applyMatrix4(rig.matrixWorld);
+      direcao.set(0, 0, -1).applyQuaternion(quat.set(o.x, o.y, o.z, o.w)).transformDirection(rig.matrixWorld);
+      return true;
+    },
+
     posicionarDiante() {
       const {cabeca, direcao, ponto} = this.tmp;
-      this.cabecaMundo(cabeca);
-      const camera = this.el.sceneEl.camera;
-      if (camera) camera.getWorldDirection(direcao);
-      else direcao.set(0, 0, -1);
+      const imersivo = this.el.sceneEl.renderer?.xr?.isPresenting;
+      if (!this.poseCabecaXR()) {
+        this.cabecaMundo(cabeca);
+        if (imersivo && cabeca.y < ALTURA_MINIMA_CABECA) cabeca.y = ALTURA_PADRAO_CABECA;
+        const camera = this.el.sceneEl.camera;
+        if (camera) camera.getWorldDirection(direcao);
+        else direcao.set(0, 0, -1);
+      }
       direcao.y = 0;
       if (direcao.lengthSq() < 1e-6) direcao.set(0, 0, -1);
       direcao.normalize();
       // No computador, o painel fica mais perto para ocupar a tela sem a varinha na frente.
-      const imersivo = this.el.sceneEl.renderer?.xr?.isPresenting;
       ponto.copy(cabeca).addScaledVector(direcao, imersivo ? DISTANCIA_ABERTURA : DISTANCIA_MESA);
       ponto.y = cabeca.y - (imersivo ? 0.1 : 0.02);
       this.definirPoseMundo(ponto, cabeca);
@@ -623,6 +652,8 @@
         const grip = Boolean(botoes[BOTAO_GRIP]?.pressed);
         if (this.modo === 'abas') {
           if (gatilho && !mao.gatilho && hit?.uv && !this.arrasto) this.clicar(hit.uv, hit.point);
+          // O clique pode fechar o painel (✕): nenhum ponteiro volta a aparecer.
+          if (!this.el.object3D.visible) return;
           if (grip && !mao.grip && hit && !this.arrasto) {
             this.arrasto = {lado, distancia: hit.distance, local: this.mesh.worldToLocal(hit.point.clone())};
           }

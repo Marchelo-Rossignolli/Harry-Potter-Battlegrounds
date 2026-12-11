@@ -234,5 +234,51 @@ comNavegador(async (browser, url) => {
   assert.deepEqual(await pagina.evaluate(() => qa.log), []);
   console.log('Quest 3: escolha da mão, abas pelo gatilho, arraste pelo grip e ☰ para abrir e fechar.');
 
+  // ✕ pelo gatilho de cada mão: nenhum ponteiro sobra com o painel fechado.
+  for (const lado of ['left', 'right']) {
+    if (!(await visivel())) {
+      await pagina.evaluate(async () => {
+        await qa.botao('menu', 1, 'left');
+        await qa.botao('menu', 0, 'left');
+      });
+    }
+    const r = await regiao('fechar');
+    await pagina.evaluate(async ({ lado, r }) => {
+      await qa.apontar(lado, r.x, r.y);
+      await qa.botao('trigger', 1, lado);
+    }, { lado, r });
+    const fechado = await pagina.evaluate(() => ({
+      painel: qa.painel().visivel(),
+      ponteiros: Object.values(qa.painel().maos).map((m) => m.grupo.visible),
+    }));
+    assert.deepEqual(fechado, { painel: false, ponteiros: [false, false] }, `✕ com a mão ${lado}`);
+    await pagina.evaluate(async (lado) => qa.botao('trigger', 0, lado), lado);
+  }
+
+  // Cabeça sem rastreio (altura 0) na entrada: o painel espera a pose; sem ela, usa 1,6 m após ~1 s.
+  const reentrar = async () => {
+    await pagina.evaluate(() => document.querySelector('a-scene').exitVR());
+    await pagina.waitForFunction(() => !document.querySelector('a-scene').is('vr-mode'));
+    await pagina.evaluate(() => { device.position.set(0, 0, 0); });
+    await pagina.locator('.a-enter-vr-button').click();
+    await pagina.waitForFunction(() => document.querySelector('a-scene').is('vr-mode'));
+  };
+  const alturaPainel = () =>
+    pagina.evaluate(() => qa.painel().el.object3D.getWorldPosition(new THREE.Vector3()).y);
+  await reentrar();
+  await pagina.evaluate(async () => {
+    const s = document.querySelector('a-scene').renderer.xr.getSession();
+    for (let i = 0; i < 3; i++) await new Promise((r) => s.requestAnimationFrame(r));
+  });
+  assert.equal(await visivel(), false, 'o painel abriu antes da pose da cabeça');
+  await pagina.evaluate(() => { device.position.set(0, 1.7, 0); });
+  await pagina.waitForFunction(() => qa.painel().visivel());
+  assert(Math.abs((await alturaPainel()) - 1.6) < 0.05, `altura com pose: ${await alturaPainel()}`);
+  assert.equal(await pagina.evaluate(() => qa.painel().modo), 'mao');
+  await reentrar();
+  await pagina.waitForFunction(() => qa.painel().visivel());
+  assert(Math.abs((await alturaPainel()) - 1.5) < 0.05, `altura sem pose: ${await alturaPainel()}`);
+  console.log('Quest 3: ✕ sem ponteiro restante e painel na altura da cabeça ao entrar.');
+
   assert.deepEqual(erros, []);
 });

@@ -15,6 +15,14 @@
     {x: -1.5, z: -4, r: 0.4},   // baliza esquerda
     {x: 1.5, z: -4, r: 0.4}     // baliza direita
   ];
+  // Trechos caminháveis fora do pátio, em retângulos {minX, maxX, minZ, maxZ} no mundo, conforme a planta
+  // da área da prova: o corredor da mini ponte atrás do jogador (lado +Z, pela passagem da mureta e sob o
+  // arco do pórtico) e a área da prova de combos, no nível do pátio. Os valores já descontam a folga do
+  // corpo. objeto-lancavel usa a mesma tabela, alargada, como piso dos objetos.
+  const PISO_EXTRA = [
+    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 4.7, maxZ: 9.2},
+    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 9.2, maxZ: 19.7}
+  ];
   const TECLAS = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
   // Subpasso máximo do Aparato, em metros: bem abaixo do menor raio de bloqueio (0,4 m).
   const SUBPASSO_DASH = 0.05;
@@ -58,7 +66,8 @@
       limiarGiro: {default: 0.7},
       rearmeGiro: {default: 0.3},
       minX: {default: -6}, maxX: {default: 6},
-      minZ: {default: -9.6}, maxZ: {default: 4.7}
+      minZ: {default: -9.6}, maxZ: {default: 4.7},
+      pisoExtra: {default: true}    // ponte e área da prova além do pátio
     },
 
     init() {
@@ -405,6 +414,30 @@
       if (velocidade > 0) this.velocidadeReal = Math.hypot(dx, dz) / dt / velocidade;
     },
 
+    // Retângulos onde o jogador pode estar: o pátio (minX…maxZ) e, se ativo, a ponte e a área da prova.
+    // Os trechos se tocam (pátio e ponte em z = 4,7; ponte e área em z = 9,2), sem vão entre eles.
+    regioes() {
+      const d = this.data;
+      const lista = [{minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ}];
+      if (!d.pisoExtra) return lista;
+      for (const r of PISO_EXTRA) lista.push({minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ});
+      return lista;
+    },
+
+    // Mantém o ponto se ele estiver em algum retângulo; senão, leva ao ponto mais próximo entre eles.
+    prenderAoPiso(x, z) {
+      let melhor = null;
+      let melhorD = Infinity;
+      for (const r of this.regioes()) {
+        const cx = THREE.MathUtils.clamp(x, r.minX, r.maxX);
+        const cz = THREE.MathUtils.clamp(z, r.minZ, r.maxZ);
+        const dist = (cx - x) ** 2 + (cz - z) ** 2;
+        if (dist === 0) return [x, z];
+        if (dist < melhorD) { melhorD = dist; melhor = [cx, cz]; }
+      }
+      return melhor;
+    },
+
     // Empurra o ponto para fora dos círculos e o prende aos limites; o resultado desliza nas bordas.
     resolver(x, z) {
       const d = this.data;
@@ -415,8 +448,7 @@
           return {x: this.antes.x, z: this.antes.z, r: objeto.raio};
         }));
       for (let i = 0; i < 2; i++) {
-        x = THREE.MathUtils.clamp(x, d.minX, d.maxX);
-        z = THREE.MathUtils.clamp(z, d.minZ, d.maxZ);
+        [x, z] = this.prenderAoPiso(x, z);
         for (const o of obstaculos) {
           const dx = x - o.x;
           const dz = z - o.z;
@@ -431,4 +463,5 @@
       return [x, z];
     }
   });
+  AFRAME.components['locomocao-jogador'].pisoExtra = PISO_EXTRA;
 })();
