@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const { comNavegador } = require('./ambiente.cjs');
 
 // Ensaio dos controles da Entrega 04 no modo de mesa e no perfil Meta Quest 3 do IWER:
-// corrida (Shift e clique no analógico esquerdo), Aparato (R e Y) nas direções pedidas,
+// corrida (Shift e clique no analógico esquerdo), Aparato (R e A) nas direções pedidas,
 // recarga, parada em limite e em obstáculo, menu pelo ☰ e pelo clique no analógico direito,
-// Y exclusivo do Aparato, Protego (F e X) sem repetição e painel de diagnóstico.
+// A exclusivo do Aparato, Y livre, Protego (F e X) sem repetição e painel de diagnóstico.
 
 comNavegador(async (browser, url) => {
   const erros = [];
@@ -175,27 +175,27 @@ comNavegador(async (browser, url) => {
   assert.equal(await pagina.evaluate(() => qa.eventos('controle-menu').length), 3);
   assert.equal(await pagina.evaluate(() => qa.eventos('controle-dash').length), 0);
 
-  // Y segurado por 1,2 s: um único Aparato, no aperto, e nenhum menu.
+  // A segurado por 1,2 s: um único Aparato, no aperto, e nenhum menu.
   await pagina.evaluate(async () => {
     qa.posicionar(0, 0);
     qa.limpar();
-    qa.yApertado = performance.now();
-    await qa.botao('y-button', 1);
+    qa.aApertado = performance.now();
+    await qa.botao('a-button', 1, 'right');
     await qa.esperar(1200);
-    await qa.botao('y-button', 0);
+    await qa.botao('a-button', 0, 'right');
   });
   const segurado = await pagina.evaluate(() => ({
     dash: qa.eventos('controle-dash').length,
     menu: qa.eventos('controle-menu').length,
-    atraso: qa.eventos('dash-inicio')[0].t - qa.yApertado,
+    atraso: qa.eventos('dash-inicio')[0].t - qa.aApertado,
     visivel: qa.menuVisivel(),
   }));
   assert.equal(segurado.dash, 1);
   assert.equal(segurado.menu, 0);
   assert.equal(segurado.visivel, false);
-  assert(segurado.atraso < 100, `o Aparato começa no aperto do Y (${segurado.atraso.toFixed(0)} ms)`);
+  assert(segurado.atraso < 100, `o Aparato começa no aperto do A (${segurado.atraso.toFixed(0)} ms)`);
   dash = await ultimoDash();
-  assert(Math.abs(dash.dz - 2) < 0.05, `Y sem analógico vai 2 m para trás: ${JSON.stringify(dash)}`);
+  assert(Math.abs(dash.dz - 2) < 0.05, `A sem analógico vai 2 m para trás: ${JSON.stringify(dash)}`);
 
   // Direções pelo analógico esquerdo: frente, esquerda e diagonal frente-direita.
   for (const [ax, ay, ex, ez, nome] of [
@@ -207,7 +207,7 @@ comNavegador(async (browser, url) => {
       qa.posicionar(0, 2);
       device.controllers.left.updateAxes('thumbstick', ax, ay);
       await qa.frames(2);
-      await qa.apertar('y-button');
+      await qa.apertar('a-button', 'right');
       await qa.frames(6);
       device.controllers.left.updateAxes('thumbstick', 0, 0);
       await qa.esperar(1100);
@@ -221,7 +221,7 @@ comNavegador(async (browser, url) => {
   // Em x = 3 o muro de trás do pátio não tem a passagem da ponte (|x| ≤ 0,95).
   await pagina.evaluate(async () => {
     qa.posicionar(3, 4);
-    await qa.apertar('y-button');
+    await qa.apertar('a-button', 'right');
     await qa.frames(6);
     await qa.esperar(1100);
   });
@@ -232,25 +232,33 @@ comNavegador(async (browser, url) => {
     qa.posicionar(0, -2);
     device.controllers.left.updateAxes('thumbstick', 0, -1);
     await qa.frames(2);
-    await qa.apertar('y-button');
+    await qa.apertar('a-button', 'right');
     device.controllers.left.updateAxes('thumbstick', 0, 0);
     await qa.frames(6);
   });
   const zBoneco = await pagina.evaluate(() => qa.rig().position.z);
   assert(zBoneco > -3.4 && zBoneco < -3.3, `o Aparato para no boneco (z ${zBoneco.toFixed(2)})`);
-  console.log(`Quest 3: Y só faz o Aparato (no aperto, ${segurado.atraso.toFixed(0)} ms); trás, frente, esquerda e diagonal; para no limite e no boneco.`);
+  console.log(`Quest 3: A só faz o Aparato (no aperto, ${segurado.atraso.toFixed(0)} ms); trás, frente, esquerda e diagonal; para no limite e no boneco.`);
 
-  // Recarga no controle: dois Y seguidos geram um Aparato e uma recusa.
+  // Recarga no controle: dois A seguidos geram um Aparato e uma recusa.
   await pagina.evaluate(async () => {
     await qa.esperar(1100);
     qa.limpar();
     qa.posicionar(0, 0);
-    await qa.apertar('y-button');
+    await qa.apertar('a-button', 'right');
     await qa.frames(6);
-    await qa.apertar('y-button');
+    await qa.apertar('a-button', 'right');
   });
   assert.equal(await pagina.evaluate(() => qa.eventos('dash-inicio').length), 1);
   assert.equal(await pagina.evaluate(() => qa.eventos('dash-recusado')[0]?.detalhe.motivo), 'recarga');
+
+  // Nem o A aciona o Protego, nem o Y (livre) aciona qualquer ação.
+  assert.deepEqual(await pagina.evaluate(async () => {
+    qa.limpar();
+    await qa.apertar('y-button');
+    await qa.apertar('b-button', 'right');
+    return qa.log.map((e) => e.nome);
+  }), []);
 
   // Protego no X: início e fim, sem repetição enquanto segura.
   await pagina.evaluate(async () => {
