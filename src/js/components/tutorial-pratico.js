@@ -4,13 +4,15 @@
 //
 // Passos: andar, girar, correr, Aparato e virar uma página, sem varinha; buscar a varinha no
 // pedestal; Levioso, Expelliarmus, Accio e Wingardium Leviosa, um por vez, só com o feitiço do
-// passo liberado; Protego. Ao final (ou ao pular), varinha, páginas e feitiços ficam liberados.
+// passo liberado; Protego; ir à estação do espantalho atirador; Estupefaça (contra-ataque do
+// bloqueio perfeito), que pode ser deixado de lado após cinco tentativas. Ao final (ou ao pular), varinha, páginas e feitiços ficam liberados.
 //
 // Eventos emitidos na cena (sem sons próprios; servem de gancho):
 //   tutorial-inicio {}, tutorial-etapa {indice, total, id, concluida}, tutorial-fim {pulado}.
 // API: iniciar(), pular(), refazer(); `ativo`, `indice`, `etapaAtual()`.
 (() => {
   const ESPERA_AVANCO = 1.6; // s de confirmação até o próximo passo
+  const TENTATIVAS = 5;      // sem acerto no Estupefaça, até oferecer seguir adiante
   const TEMPO_FIM = 6;       // s com a mensagem final no grimório
 
   const NOMES = {
@@ -44,7 +46,11 @@
     {id: 'wingardium-leviosa', feitico: 'wingardium-leviosa',
       vr: 'Desenhe. Mire num caixote, segure o gatilho, erga e solte',
       pc: 'Desenhe. Mire num caixote, segure Espaço e solte', ok: 'Wingardium aprendido!'},
-    {id: 'protego', titulo: 'Protego', vr: comBotao('Segure', 'protego', ': escudo'), pc: 'Segure F: escudo', ok: 'Escudo erguido!'}
+    {id: 'protego', titulo: 'Protego', vr: comBotao('Segure', 'protego', ': escudo'), pc: 'Segure F: escudo', ok: 'Escudo erguido!'},
+    {id: 'estacao', titulo: 'Vá à estação', vr: 'Entre no círculo de luz, à direita do pátio',
+      pc: 'Entre no círculo de luz, à direita do pátio', ok: 'Muito bem!'},
+    {id: 'estupefaca', titulo: 'Estupefaça', vr: comBotao('Deixe o tiro chegar perto. Aí segure', 'protego', ' e não solte'),
+      pc: 'Deixe o tiro chegar perto. Aí segure F e não solte', ok: 'Estupefaça! Alvo atordoado'}
   ];
   const pagina = feitico => AFRAME.components.grimorio?.PAGINAS?.find(p => p.feitico === feitico);
 
@@ -68,6 +74,9 @@
       this.sujo = true;
       this.anterior = new THREE.Vector3();
       this.atual = new THREE.Vector3();
+      this.cabeca = new THREE.Vector3();
+      this.zerarTentativas();
+      this.criarSinal();
 
       const ouvir = {
         'corrida-estado': e => {
@@ -81,6 +90,7 @@
           if (e.detail?.motivo === 'recarga') this.retorno('Aguarde a recarga', 'erro');
         },
         'grimorio-pagina': () => {
+          if (this.etapa('estupefaca') && this.tentativas >= TENTATIVAS) this.avancar();
           if (!this.etapa('grimorio')) return;
           // A própria virada leva à lição seguinte, sem espera.
           this.concluir();
@@ -107,7 +117,37 @@
           if (e.target?.closest?.('#training-dummy')) this.concluir();
           else this.retorno('Acerte o boneco de treino', 'erro');
         },
-        'protego-ativado': () => { if (this.etapa('protego')) this.concluir(); },
+        'protego-ativado': () => {
+          this.tErgueu = this.relogioEscudo();
+          if (this.etapa('protego')) this.concluir();
+        },
+        'protego-negado': () => { this.tErgueu = this.relogioEscudo(); },
+        'projetil-lancado': () => { this.tTiro = this.relogioEscudo(); },
+        'protego-bloqueio': e => {
+          if (!this.tentando(e.detail?.atacante)) return;
+          if (e.detail.perfeito) this.perfeito = true;
+          else this.errou('Bloqueio comum: erga o escudo mais tarde');
+        },
+        // Solto logo após o bloqueio perfeito, antes de o contra-ataque sair.
+        'protego-desativado': () => {
+          if (!this.perfeito) return;
+          this.perfeito = false;
+          if (this.etapa('estupefaca')) this.errou('Perfeito! Mas não solte o botão');
+        },
+        'estupefaca-disparado': () => {
+          this.perfeito = false;
+          if (this.etapa('estupefaca')) this.retorno('Contra-ataque!');
+        },
+        'estupefaca-acerto': e => {
+          if (this.etapa('estupefaca') && e.detail?.alvo === this.lancador()?.el) this.concluir();
+        },
+        'jogador-atingido': e => {
+          if (e.detail?.reducao || !this.tentando(e.detail?.atacante)) return;
+          // Cedo: o escudo subiu (ou foi negado) desde o brilho do espantalho e já tinha baixado.
+          const aviso = this.lancador()?.data.aviso ?? 0.6;
+          const cedo = this.tErgueu >= this.tTiro - aviso;
+          this.errou(cedo ? 'Cedo demais: espere o tiro chegar' : 'Tarde demais: erga o escudo antes do tiro');
+        },
         'laco-preso': e => {
           if (this.etapa('accio')) {
             this.retorno('Preso! Puxe a varinha');
@@ -135,6 +175,14 @@
         this.iniciado = true;
         if (this.el.sceneEl.hasLoaded) this.iniciar();
         else this.el.sceneEl.addEventListener('loaded', () => this.iniciar(), {once: true});
+      }
+    },
+
+    remove() {
+      this.sinal.removeFromParent();
+      for (const malha of this.sinal.children) {
+        malha.geometry.dispose();
+        malha.material.dispose();
       }
     },
 
@@ -172,6 +220,7 @@
       this.invalidarMenu();
     },
 
+    lancador() { return this.el.sceneEl.querySelector('#lancador-treino')?.components['lancador-treino']; },
     livro() { return this.el.sceneEl.querySelector('#grimorio')?.components.grimorio; },
     pedestal() { return this.el.sceneEl.querySelector('#pedestal-varinha')?.components['varinha-pedestal']; },
     tracado() { return this.el.sceneEl.components['tracado-varinha']; },
@@ -180,6 +229,7 @@
       this.pedestal()?.entregar();
       this.tracado()?.definirPermitidos(null);
       this.livro()?.definirAprendidos(null);
+      this.sinal.visible = false;
     },
 
     // Feitiços vistos até o passo `indice`, inclusive: são as páginas abertas do grimório.
@@ -201,6 +251,7 @@
       this.concluindo = 0;
       this.estado = null;
       this.acumulado = 0;
+      this.zerarTentativas();
       // Referências tomadas já na entrada, para não perder um giro feito antes do próximo quadro.
       this.yawAnterior = this.rumo();
       this.posicaoRig(this.anterior);
@@ -264,6 +315,66 @@
       this.el.sceneEl.querySelector('#vr-menu')?.components['menu-painel']?.invalidar();
     },
 
+    // ---------------------------------------------------------------- Estupefaça
+
+    zerarTentativas() {
+      this.tentativas = 0;
+      this.perfeito = false; // bloqueio perfeito à espera do contra-ataque
+      this.tErgueu = -Infinity;
+      this.tTiro = -Infinity;
+      this.naEstacao = null;
+    },
+
+    relogioEscudo() { return this.el.sceneEl.components['escudo-protego']?.agora ?? 0; },
+
+    // Só valem os tiros do espantalho, com o jogador na estação e o painel fechado.
+    tentando(atacante) {
+      return this.etapa('estupefaca') && this.naEstacao && Boolean(atacante) &&
+        atacante === this.lancador()?.el && !this.el.sceneEl.querySelector('#vr-menu')?.object3D.visible;
+    },
+
+    errou(texto) {
+      this.tentativas++;
+      this.retorno(texto, 'erro');
+    },
+
+    dentroDaEstacao() {
+      const {estacao, raioEstacao} = this.lancador()?.data ?? {};
+      const head = this.el.sceneEl.querySelector('#head')?.object3D;
+      if (!estacao || !head) return false;
+      head.getWorldPosition(this.cabeca);
+      return Math.hypot(this.cabeca.x - estacao.x, this.cabeca.z - estacao.z) <= raioEstacao;
+    },
+
+    // Sinal da estação: anel e feixe pulsantes, enquanto o jogador precisa chegar ou voltar a ela.
+    criarSinal() {
+      const brilho = (geometria, blending) => new THREE.Mesh(geometria, new THREE.MeshBasicMaterial({
+        color: '#2f9dff', transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending}));
+      this.sinal = new THREE.Group();
+      this.anel = brilho(new THREE.RingGeometry(0.75, 1.1, 48), THREE.NormalBlending);
+      this.anel.rotation.x = -Math.PI / 2;
+      this.anel.position.y = 0.03;
+      this.feixe = brilho(new THREE.CylinderGeometry(0.45, 0.6, 5, 24, 1, true), THREE.NormalBlending);
+      this.feixe.position.y = 2.5;
+      this.sinal.add(this.anel, this.feixe);
+      for (const malha of this.sinal.children) malha.name = 'spell-ignore-raycast';
+      this.sinal.name = 'spell-ignore-raycast';
+      this.sinal.visible = false;
+      this.el.sceneEl.object3D.add(this.sinal);
+    },
+
+    atualizarSinal(time = 0) {
+      const estacao = this.lancador()?.data.estacao;
+      this.sinal.visible = Boolean(estacao) &&
+        (this.etapa('estacao') || (this.etapa('estupefaca') && this.naEstacao === false));
+      if (!this.sinal.visible) return;
+      this.sinal.position.copy(estacao);
+      const pulso = 0.5 + 0.5 * Math.sin(time / 1000 * 4);
+      this.anel.material.opacity = 0.55 + 0.4 * pulso;
+      this.anel.scale.setScalar(0.95 + 0.12 * pulso);
+      this.feixe.material.opacity = 0.22 + 0.16 * pulso;
+    },
+
     // ---------------------------------------------------------------- medidas
 
     emVR() {
@@ -289,6 +400,7 @@
         if (this.fim <= 0) this.livro()?.definirLicao(null);
       }
       if (this.ativo) this.medir();
+      this.atualizarSinal(time);
       if (this.concluindo > 0) {
         this.concluindo = Math.max(0, this.concluindo - dt);
         if (this.concluindo === 0) this.avancar();
@@ -315,6 +427,17 @@
         this.acumulado += Math.abs(angulo(rumo - this.yawAnterior));
         this.yawAnterior = rumo;
         if (THREE.MathUtils.radToDeg(this.acumulado) >= this.data.giro) this.concluir();
+      } else if (this.etapa('estacao')) {
+        // O espantalho atira logo após a chegada: a lição seguinte entra sem espera.
+        if (!this.dentroDaEstacao()) return;
+        this.concluir();
+        this.avancar();
+      } else if (this.etapa('estupefaca')) {
+        const dentro = this.dentroDaEstacao();
+        if (dentro === this.naEstacao) return;
+        if (!dentro) this.retorno('Volte ao círculo de luz', 'erro');
+        else this.retorno('Olhe para o espantalho');
+        this.naEstacao = dentro;
       }
     },
 
@@ -331,10 +454,12 @@
       }
       const etapa = ETAPAS[this.indice];
       const folha = etapa.feitico && pagina(etapa.feitico);
+      const opcional = etapa.id === 'estupefaca' && this.tentativas >= TENTATIVAS;
+      const instrucao = !this.emVR() ? etapa.pc : typeof etapa.vr === 'function' ? etapa.vr() : etapa.vr;
       livro.definirLicao({
         passo: `${this.indice + 1} de ${ETAPAS.length}`,
         titulo: folha?.nome ?? etapa.titulo,
-        dica: !this.emVR() ? etapa.pc : typeof etapa.vr === 'function' ? etapa.vr() : etapa.vr,
+        dica: opcional ? `Passo opcional: tente mais ou vire a página${this.emVR() ? '' : ' (E)'} para terminar` : instrucao,
         estado: this.estado?.texto,
         tipo: this.estado?.tipo,
         rodape: folha ? `Dizer “${folha.nome}” reforça o feitiço (opcional)` : null,
@@ -358,7 +483,7 @@
             ? `Em andamento: passo ${this.indice + 1} de ${ETAPAS.length}. Siga a instrução do grimório.`
             : 'O tutorial não está em andamento. Refaça quando quiser.';
           y = ui.texto(situacao, c.x, y + 18, {tamanho: 30, largura: c.w - 40});
-          y = ui.texto('O grimório ensina um passo por vez: movimento, varinha, quatro feitiços e Protego. ' +
+          y = ui.texto('O grimório ensina um passo por vez: movimento, varinha, quatro feitiços, Protego e Estupefaça. ' +
             'Pular libera a varinha, todas as páginas e os oito feitiços.',
           c.x, y + 18, {tamanho: 26, cor: cores.suave, largura: c.w - 40});
           y += 40;
