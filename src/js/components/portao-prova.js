@@ -41,13 +41,15 @@ AFRAME.registerComponent('portao-prova', {
 
   montar() {
     const {largura, altura} = this.data;
-    const folha = largura / 2 - 0.02;
+    const folha = largura / 2 - 0.03;   // folga na pedra e entre as folhas
     this.madeira = new THREE.MeshStandardMaterial({color: '#6b4a2d', roughness: 0.85});
     this.ferro = new THREE.MeshStandardMaterial({color: '#3a3633', roughness: 0.6, metalness: 0.4});
     this.grupo = new THREE.Group();
-    this.folhas = [-1, 1].map(lado => {
+    // Dentro do corte da mureta, antes das guias da ponte.
+    this.grupo.position.z = -0.1;
+    for (const lado of [-1, 1]) {
       const eixo = new THREE.Group();
-      eixo.position.x = lado * largura / 2;
+      eixo.position.x = lado * (largura / 2 - 0.02);
       const caixa = (w, h, d, x, y, z, material) => {
         const malha = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
         malha.position.set(-lado * x, y, z);
@@ -58,16 +60,16 @@ AFRAME.registerComponent('portao-prova', {
       for (const y of [0.35, altura - 0.3]) caixa(folha, 0.1, 0.09, folha / 2, y, 0, this.ferro);
       caixa(0.05, 0.22, 0.14, folha - 0.1, 1, 0, this.ferro);
       this.grupo.add(eixo);
-      return {eixo, lado};
-    });
+    }
     this.el.setObject3D('portao', this.grupo);
-    this.girarFolhas();
+    this.moverFolhas();
   },
 
-  // As folhas abrem para o lado da ponte (+Z).
-  girarFolhas() {
+  // O portão desce para dentro do piso, sem cruzar as muretas nem os pilares; aberto, some.
+  moverFolhas() {
     const suave = this.abertura * this.abertura * (3 - 2 * this.abertura);
-    for (const {eixo, lado} of this.folhas) eixo.rotation.y = lado * suave * Math.PI / 2;
+    this.grupo.position.y = -suave * (this.data.altura + 0.1);
+    this.grupo.visible = this.abertura < 1;
   },
 
   tick(time, delta) {
@@ -82,6 +84,6 @@ AFRAME.registerComponent('portao-prova', {
     if (this.abertura === alvo) return;
     const passo = Math.min(delta || 0, 100) / 1000 / this.data.duracao;
     this.abertura = alvo ? Math.min(1, this.abertura + passo) : Math.max(0, this.abertura - passo);
-    this.girarFolhas();
+    this.moverFolhas();
   }
 });

@@ -17,7 +17,7 @@ comNavegador(async (browser, url) => {
   await pagina.addInitScript({
     content:
       fs.readFileSync(require.resolve('iwer/build/iwer.min.js'), 'utf8') +
-      ";IWER.metaQuest3.controllerConfig.layout.left.gamepad.buttons[7]={id:'menu',type:'binary'}; window.device=new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({forceInstall:true});",
+      ";IWER.metaQuest3.controllerConfig.layout.left.gamepad.buttons.splice(7,9,null,null,null,null,null,{id:'menu',type:'binary'}); window.device=new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({forceInstall:true});",
   });
   await pagina.goto(url);
   await pagina.waitForFunction(
