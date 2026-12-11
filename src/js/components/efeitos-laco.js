@@ -41,7 +41,6 @@
       this.ponta = new THREE.Vector3();
       this.camera = new THREE.Vector3();
       this.tip = this.el.querySelector('#wand-tip');
-      this.boneco = this.el.querySelector('#training-dummy');
 
       this.argola = new THREE.Sprite(new THREE.SpriteMaterial(materialEfeito(0xffffff, 0.9)));
       this.helices = [0, Math.PI].map(fase => {
@@ -94,7 +93,7 @@
     // Centro do alvo laçado e raio aproximado da silhueta.
     alvoLaco(laco) {
       if (laco.boneco) {
-        this.boneco.object3D.getWorldPosition(this.centro).setY(1.2);
+        laco.boneco.object3D.getWorldPosition(this.centro).setY(1.2);
         return 0.45;
       }
       laco.objeto.centro(this.centro);
