@@ -281,7 +281,8 @@ comNavegador(async (browser, url) => {
       esq.updateAxes('thumbstick', 0, 0);
       await frames(10);
       qa.posicionar(0, 0);
-      await apertar('y-button', 'left');
+      r.dicaAparato = qa.livro().licao.dica;
+      await apertar('a-button', 'right');
       r.grimorio = await ate('grimorio');
       await apertar('trigger', livroMao);
       r.varinha = await ate('varinha');
@@ -315,6 +316,7 @@ comNavegador(async (browser, url) => {
     }, mao);
     assert.deepEqual(passos, {
       painelSegue: [0, 20, 0, 0, 0], painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Analógico esquerdo',
+      dicaAparato: 'Aperte o botão A: salto rápido',
       girar: 'girar', correr: 'correr', aparato: 'aparato', grimorio: 'grimorio', varinha: 'varinha',
       levioso: 'levioso', naMao: true, recusado: null, preparado: 'levioso', expelliarmus: 'expelliarmus',
     });

@@ -12,7 +12,8 @@ Com o diagnóstico de botões disponível, acionar um controle por vez e registr
 
 | Entrada | Ação esperada no Quest |
 | --- | --- |
-| **Y** | Um toque inicia o Aparato (*dash*) imediatamente. Manter pressionado aciona um único dash e deixa o menu fechado. Repetir após a recarga e testar o deslocamento próximo a um limite ou obstáculo. |
+| **A direito** | Um toque inicia o Aparato (*dash*) imediatamente. Manter pressionado aciona um único dash e deixa o menu fechado. Repetir após a recarga e testar o deslocamento próximo a um limite ou obstáculo. |
+| **Controles › Configurar botões** | Trocar Aparato e Protego de botão: conferir o aviso de troca, as ações nos novos botões, o texto do tutorial e a permanência após recarregar. Nenhuma ação dispara durante a captura. Restaurar o padrão ao final. |
 | **☰ esquerdo** | Abre e fecha o painel quando o navegador entrega o botão ao jogo. Se o sistema interceptar o clique, registrar o que abriu no visor e usar o analógico direito para prosseguir. |
 | **Clique do analógico direito (R3)** | Abre e fecha o painel como alternativa ao ☰, sem corrida nem dash. |
 | **Clique do analógico esquerdo (L3)** | Aciona somente a corrida. Comparar com a caminhada mantendo a mesma direção e verificar que o menu fica fechado e o dash não dispara. |
@@ -46,7 +47,7 @@ O facilitador pede que a pessoa conclua a prova e cronometra desde a entrada no 
 
 ### Percurso observado
 
-1. **Tutorial no pátio.** Verificar início automático e avanço após a ação pedida. Observar marcha, giro, corrida (L3), dash (Y), menu (☰ ou R3), grimório, traçado e disparo no boneco de treino, confirmação vocal, Protego (X), Accio e Wingardium Leviosa sobre objetos. Em sessão separada, conferir pular e refazer pelo menu. Se a voz falhar, registrar a etapa da falha e verificar a continuação. Ao concluir, observar se a pessoa reconhece que pode jogar livremente.
+1. **Tutorial no pátio.** Verificar início automático e avanço após a ação pedida. Observar marcha, giro, corrida (L3), dash (A), menu (☰ ou R3), grimório, traçado e disparo no boneco de treino, confirmação vocal, Protego (X), Accio e Wingardium Leviosa sobre objetos. Em sessão separada, conferir pular e refazer pelo menu. Se a voz falhar, registrar a etapa da falha e verificar a continuação. Ao concluir, observar se a pessoa reconhece que pode jogar livremente.
 2. **Ponte e início.** Observar se a pessoa encontra a mini ponte atrás do ponto inicial (+Z), atravessa no nível do pátio e inicia a prova pela marca ou pelo pedestal. O espantalho mantém a posição durante a rodada, exceto pelas reações ao feitiço. As distâncias de referência mudam entre rodadas.
 3. **Combos de 2, 3 e 4 feitiços.** Conferir nome e gesto da placa com o grimório. Accio conta quando puxa o espantalho. Wingardium Leviosa conta quando o objeto erguido e arremessado atinge o espantalho. Levioso, Bombarda, Expelliarmus, Crucio, Confringo e Diffindo contam pelo acerto direto. O passo avança uma vez quando o feitiço pedido atinge o alvo pelo mecanismo previsto. Feitiço errado, erro de mira e gesto irreconhecível contam uma tentativa falha e mantêm o passo. Observar o feedback imediato de sucesso ou falha, incluindo o feitiço reconhecido. Conferir se silêncio ou nome incorreto mantêm a conjuração simples e se a confirmação válida classifica o acerto correspondente como completo.
 4. **Resultado e reinício.** Comparar tempo, acertos/tentativas, precisão e acertos simples/completos com as anotações. Usar **Jogar de novo** para verificar o reinício da sequência, do relógio e dos contadores. Repetir a prova com reinício cinco vezes sem recarregar a página como verificação complementar aos cinco lançamentos consecutivos.
