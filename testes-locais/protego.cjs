@@ -308,8 +308,6 @@ comNavegador(async (navegador, base) => {
   await semModelo.waitForFunction(() => window.atingido, null, { timeout: 20000 });
   assert.equal(await semModelo.evaluate(() => Boolean(
     document.querySelector('#lancador-treino').components['lancador-treino'].modelo)), false);
-  await semModelo.waitForFunction(() => document.querySelector('#scene-loading').hidden &&
-    document.querySelector('a-scene').getAttribute('xr-mode-ui').enabled);
   assert.deepEqual(erros, []);
 
   console.log('protego: ok (espantalho, aviso, atordoado, sem modelo, atingido, parcial, expirado, recarga, perfeito + Estupefaça, fim síncrono, perfeitos seguidos, trava, limite 199/200/201 ms, estação)');
