@@ -171,6 +171,7 @@ async function ensaiar() {
   let falhou = false;
   try {
     const aba = await navegador.newPage();
+    await aba.addInitScript(require('./ambiente.cjs').pularTutorial);
     const erros = [];
     aba.on('pageerror', e => erros.push(e.message));
     await aba.goto('http://127.0.0.1:' + servidor.address().port + '/');

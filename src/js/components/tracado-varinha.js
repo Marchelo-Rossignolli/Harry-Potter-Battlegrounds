@@ -19,6 +19,7 @@
   // um traço reto que define a orientação do corte antes do disparo.
   // Pares que só se distinguem pela orientação: Confringo (Z) e Diffindo (N);
   // Wingardium Leviosa (U) e Accio (arco para cima). Por isso a projeção mantém o Y para cima.
+  // Modelos com `provisorio: true` são temporários; o resultado do reconhecimento repete a marca.
   const GESTOS = [
     {feitico: 'levioso', nome: 'Levioso', cor: '#8b3dff', pontos: [[0, 0], [0.9, 0], [0.9, 0.32], [0.48, 0.31],
       [0.26, 0.34], [0.12, 0.43], [0.09, 0.58], [0.12, 0.73], [0.24, 0.89], [0.44, 1]]},
@@ -37,7 +38,15 @@
       [0.5, 0.06], [0.94, 0.64]],
       // Variante em N mais íngreme (~75°), mais distante do Z do Confringo. Desligada por
       // padrão; liga-se com `tracado-varinha="alternativos: diffindo"`.
-      alternativo: [[0.12, 0.06], [0.34, 0.96], [0.64, 0.04], [0.88, 0.94]]}
+      alternativo: [[0.12, 0.06], [0.34, 0.96], [0.64, 0.04], [0.88, 0.94]]},
+    // PROVISÓRIO: Glacius e Depulso usam traçados temporários até a chegada dos desenhos
+    // definitivos (09/12). Glacius: círculo fechado, começando no alto e girando no sentido
+    // horário. Depulso: "V" da esquerda para a direita, o inverso do arco ∩ do Accio. Uma seta ">"
+    // foi descartada nos ensaios porque se confundia com o "7" do Expelliarmus no traço apressado.
+    {feitico: 'glacius', nome: 'Glacius', cor: '#bfefff', provisorio: true, pontos: [[0.5, 1], [0.75, 0.93],
+      [0.93, 0.75], [1, 0.5], [0.93, 0.25], [0.75, 0.07], [0.5, 0], [0.25, 0.07], [0.07, 0.25], [0, 0.5],
+      [0.07, 0.75], [0.25, 0.93], [0.5, 1]]},
+    {feitico: 'depulso', nome: 'Depulso', cor: '#e879f9', provisorio: true, pontos: [[0, 1], [0.5, 0], [1, 1]]}
   ];
 
   // Traço de orientação do corte: razão mínima entre a distância das pontas e o
@@ -54,9 +63,9 @@
 
   // Modelos normalizados; `alternativos` lista os feitiços que usam a variante da tabela.
   function montarModelos(alternativos = []) {
-    return GESTOS.map(({feitico, nome, cor, modo = 'disparo', pontos, alternativo}) => {
+    return GESTOS.map(({feitico, nome, cor, modo = 'disparo', provisorio = false, pontos, alternativo}) => {
       const usados = alternativo && alternativos.includes(feitico) ? alternativo : pontos;
-      return {feitico, nome, cor, modo, samples: normalize(usados.map(([x, y]) => new THREE.Vector2(x, y)))};
+      return {feitico, nome, cor, modo, provisorio, samples:normalize(usados.map(([x, y]) => new THREE.Vector2(x, y)))};
     });
   }
 
@@ -117,8 +126,10 @@
       }
     }
     if (lowest > LIMIAR || second - lowest < MARGEM) return null;
-    return {feitico: best.feitico, nome: best.nome, cor: best.cor, modo: best.modo,
+    const resultado = {feitico: best.feitico, nome: best.nome, cor: best.cor, modo: best.modo,
       confianca: Math.max(0, 1 - lowest)};
+    if (best.provisorio) resultado.provisorio = true;
+    return resultado;
   }
 
   // Traço reto de orientação do corte: {angulo, inicio, fim} ou null. O ângulo, em
@@ -156,6 +167,9 @@
       this.points = [];
       // Laço aberto: {feitico, cor, historico: [{t, x, y, z}]}.
       this.laco = null;
+      // Restrições do tutorial: varinha ainda não coletada e feitiços liberados (null: todos).
+      this.semVarinha = false;
+      this.permitidos = null;
       this.geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
       this.trails = [false, true].map(halo => {
         const material = new THREE.MeshBasicMaterial({
@@ -179,6 +193,19 @@
       this.points.length = 0;
       this.trails.forEach(mesh => { mesh.count = 0; mesh.visible = false; });
     },
+
+    definirSemVarinha(semVarinha) {
+      this.semVarinha = Boolean(semVarinha);
+      if (this.semVarinha) this.suspender();
+    },
+
+    // `feiticos`: lista dos que podem ser preparados e disparados; null libera todos.
+    definirPermitidos(feiticos = null) {
+      this.permitidos = feiticos && new Set(feiticos);
+      if (this.armed && !this.permitido(this.armed.feitico)) this.suspender();
+    },
+
+    permitido(feitico) { return !this.permitidos || this.permitidos.has(feitico); },
 
     suspender() {
       const canceled = this.drawing || this.armed;
@@ -206,7 +233,9 @@
       const view = this.el.renderer?.xr.isPresenting ? this.el.renderer.xr.getCamera() : camera;
       const eye = view?.cameras?.[0] || view;
       if (eye) {
-        eye.updateWorldMatrix(true, false);
+        // No VR, a matriz do olho já vem pronta do último quadro, com o giro do rig. Recalculá-la
+        // descartaria o giro pelo analógico e espelharia o traço de quem está virado para trás.
+        if (!view.isArrayCamera) eye.updateWorldMatrix(true, false);
         this.right.setFromMatrixColumn(eye.matrixWorld, 0);
         this.right.y = 0;
         this.right.normalize();
@@ -341,7 +370,11 @@
       }
       const result = !this.overflow && this.distance >= TAP_METERS && recognize(this.points, this.right);
       this.clearStroke();
-      if (result) {
+      if (result && !this.permitido(result.feitico)) {
+        // Feitiço conhecido, porém ainda bloqueado: encerra como falha e informa qual foi.
+        this.el.emit('feitico-falhou', {motivo: 'Feitiço ainda não aprendido.', bloqueado: true}, false);
+        this.el.emit('feitico-bloqueado', {feitico: result.feitico, nome: result.nome}, false);
+      } else if (result) {
         this.armed = result;
         this.el.emit('feitico-reconhecido', {...result}, false);
       } else {
@@ -352,7 +385,7 @@
 
     // Modo de mesa: o mouse projeta o traço num plano diante do jogador.
     tracarMesa(point, pressed, time) {
-      if (!this.tip || this.laco) return;
+      if (!this.tip || this.laco || this.semVarinha) return;
       const pressedNow = pressed && !this.drawing;
       if (!pressed && !this.drawing) return;
       this.position.copy(point);
@@ -370,7 +403,7 @@
     // `segurando`: Espaço continua apertado e a soltura vem por `soltarMesa`; sem ele
     // (botão ou clique), o laço se fecha sozinho após LACO_MESA_MS.
     dispararMesa(segurando = false) {
-      if (!this.armed || this.drawing || this.laco || !this.tip) return false;
+      if (this.semVarinha || !this.armed || this.drawing || this.laco || !this.tip) return false;
       const laco = this.armed.modo === 'laco';
       this.fire();
       if (laco && !segurando) {
@@ -387,7 +420,7 @@
 
     atualizarControle(source, time) {
       const buttons = source?.gamepad?.buttons;
-      if (!buttons?.[0] || !this.tip) {
+      if (!buttons?.[0] || !this.tip || this.semVarinha) {
         this.suspender();
         return;
       }

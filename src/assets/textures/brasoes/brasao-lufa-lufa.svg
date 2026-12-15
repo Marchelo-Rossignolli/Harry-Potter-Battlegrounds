@@ -1,0 +1,34 @@
+<svg width="512" height="512" viewBox="0 0 54 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="escudo-interior-lufa-lufa">
+      <path d="M41.3452 27.9696L42.1604 12.8517C39.6218 12.6921 32.9311 11.8542 27.1399 7.49481C21.7561 12.011 14.7079 12.7544 12.0707 12.8701L12.7171 28.1656C13.10 34.10 16.20 37.55 20.26 40.40C23.00 42.95 25.55 45.35 27.12 46.5915C28.3067 45.6368 31.0859 43.3228 33.8638 40.4379C37.2023 36.9709 39.4673 33.8038 40.5728 31.0963C41.05 29.92 41.29 28.88 41.3452 27.9696Z"/>
+    </clipPath>
+  </defs>
+  <!-- Escudo externo (contorno idêntico ao brasão de referência) -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M46.5793 7.35357C46.4414 7.34914 35.9342 7.33984 27.7181 0.647646L26.9235 0L26.1699 0.695488C18.7943 7.50994 7.5416 7.35357 7.42694 7.35401L6.17188 7.32522L7.06331 28.5296C7.54026 38.9726 25.15 52.8553 25.8995 53.4414L26.6138 54L27.3384 53.4542C28.1058 52.8761 46.1425 39.1777 46.7042 28.3095L47.829 7.34515L46.5793 7.35357Z" fill="#E8B524"/>
+  <!-- Moldura interna (idêntica ao brasão de referência) -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M43.1809 10.9538H43.1852L44.2247 10.9473L43.3014 28.0702C42.8404 36.9403 28.3377 48.1228 27.7207 48.5946L27.1222 49.0519L26.5228 48.5952C25.8954 48.1173 11.152 36.7835 10.7599 28.2498L10.0283 10.9305L11.0727 10.9541C11.0747 10.954 11.0813 10.954 11.0923 10.954C11.5739 10.9542 20.5261 10.9571 26.436 5.52425L27.0628 4.94824L27.7243 5.48458C34.4045 10.8986 42.9468 10.9538 43.1809 10.9538ZM41.3452 27.9696L42.1604 12.8517C39.6218 12.6921 32.9311 11.8542 27.1399 7.49481C21.7561 12.011 14.7079 12.7544 12.0707 12.8701L12.7171 28.1656C13.10 34.10 16.20 37.55 20.26 40.40C23.00 42.95 25.55 45.35 27.12 46.5915C28.3067 45.6368 31.0859 43.3228 33.8638 40.4379C37.2023 36.9709 39.4673 33.8038 40.5728 31.0963C41.05 29.92 41.29 28.88 41.3452 27.9696Z" fill="#1C1A17"/>
+  <!-- Texugo heráldico em traço geométrico monolinear -->
+  <g clip-path="url(#escudo-interior-lufa-lufa)" stroke="#1C1A17" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="butt" fill="none">
+    <!-- Cabeça baixa em cunha, orelha baixa de texugo e dorso arqueado contínuo até a moldura direita -->
+    <path d="M14.4 22.8 L20.6 18.2 L25.6 16.3 L27.2 14.5 L29.6 15.8 C35.0 17.0 38.8 20.6 39.2 26.0 C39.5 30.0 38.0 34.0 34.8 38.4"/>
+    <!-- Mandíbula firme, bochecha e garganta robusta -->
+    <path d="M14.4 22.8 L15.6 25.2 L20.6 25.6 L24.6 24.4"/>
+    <path d="M20.2 25.6 C22.0 28.0 24.6 29.2 28.2 28.8"/>
+    <!-- Máscara facial icônica do texugo (faixa escura do focinho ao pescoço) -->
+    <path d="M17.2 21.8 L25.8 17.8 L30.2 19.0 L32.2 22.8 L26.2 23.0 L18.4 23.4 Z" fill="#1C1A17" stroke="none"/>
+    <!-- Olho claro geométrico recortado na máscara (mesmo ângulo do olho da serpente) -->
+    <path d="M24.8 19.2 L23.8 21.3 L20.8 20.8 Z" fill="#E8B524" stroke="none"/>
+    <!-- Ponta do focinho sólida -->
+    <path d="M14.2 22.6 L16.6 21.9 L15.8 24.4 Z" fill="#1C1A17" stroke="none"/>
+    <!-- Contorno do ombro forte e curva ventral limpa -->
+    <path d="M32.4 22.6 C34.8 25.0 35.4 28.6 33.8 32.4 C32.2 36.0 29.2 39.2 25.0 42.0"/>
+    <!-- Antebraço robusto e pata dianteira unificada com três garras escavadoras -->
+    <path d="M28.2 28.8 L22.0 30.6 L18.0 31.2 L15.2 33.6"/>
+    <path d="M18.0 31.2 L19.6 33.8 L16.2 36.6"/>
+    <path d="M19.6 33.8 L21.4 36.4 L18.4 39.0"/>
+    <path d="M21.4 36.4 L26.6 34.4 C28.6 33.6 30.0 31.6 30.6 29.4"/>
+    <!-- Curva do peito em direção à base do escudo -->
+    <path d="M29.4 34.8 C27.6 37.6 25.0 39.8 21.6 41.4"/>
+  </g>
+</svg>

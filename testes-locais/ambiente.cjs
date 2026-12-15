@@ -34,7 +34,13 @@ async function servirCena(req, res) {
   }
 }
 
-async function comNavegador(ensaio) {
+// Os ensaios usam a varinha desde o início: o tutorial é pulado assim que começa.
+function pularTutorial() {
+  window.addEventListener('tutorial-inicio', (e) =>
+    e.target.components['tutorial-pratico'].pular(), { once: true });
+}
+
+async function comNavegador(ensaio, { tutorial = false } = {}) {
   const servidor = http.createServer(servirCena);
   servidor.listen(0, '127.0.0.1');
   await once(servidor, 'listening');
@@ -44,6 +50,14 @@ async function comNavegador(ensaio) {
       channel: 'chrome',
       args: ['--enable-unsafe-swiftshader'],
     });
+    if (!tutorial) {
+      const novaPagina = navegador.newPage.bind(navegador);
+      navegador.newPage = async (opcoes) => {
+        const pagina = await novaPagina(opcoes);
+        await pagina.addInitScript(pularTutorial);
+        return pagina;
+      };
+    }
     try {
       await ensaio(navegador, 'http://127.0.0.1:' + servidor.address().port);
     } finally {
@@ -56,4 +70,4 @@ async function comNavegador(ensaio) {
   }
 }
 
-module.exports = { comNavegador };
+module.exports = { comNavegador, pularTutorial };

@@ -30,6 +30,7 @@ function servir(req, res) {
   const erros = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.addInitScript(require('./ambiente.cjs').pularTutorial);
     page.setDefaultTimeout(30000);
     page.on('pageerror', e => { erros.push(String(e)); console.error('PAGE', e); });
     await page.goto(base);

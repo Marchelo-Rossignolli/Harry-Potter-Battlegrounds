@@ -9,6 +9,9 @@
 // um puxão da ponta para trás, para baixo ou em direção ao corpo. Enquanto espera, o laço pulsa ("puxe agora").
 // O boneco para a 1,6–2,0 m do jogador (face mais próxima da caixa delimitadora a 1,6 m), com o centro do
 // alvo na altura do peito; os objetos param a 0,8 m. A confirmação da voz promove qualquer laço aberto do mesmo feitiço.
+// Além do #training-dummy, o Accio laça qualquer elemento com a classe `alvo-accio` (por exemplo, o espantalho da
+// prova de combos). Nos eventos, `alvo` é 'boneco' para o boneco de treino e o id do elemento nos demais; `alvoEl`
+// leva o elemento laçado. `accio-puxada` é emitido no próprio elemento.
 (() => {
   const WINGARDIUM = 'wingardium-leviosa';
   const ACCIO = 'accio';
@@ -129,7 +132,7 @@
         laco.objeto.conjuracaoVoo = 'completa';
       }
       laco.conjuracao = 'completa';
-      this.el.emit('laco-promovido', {feitico, alvo: laco.boneco ? 'boneco' : laco.objeto.tipo}, false);
+      this.el.emit('laco-promovido', {feitico, alvo: this.nomeAlvo(laco), alvoEl: laco.boneco || laco.objeto.el}, false);
     },
 
     conjuracao(feitico) {
@@ -159,12 +162,19 @@
           melhor = {objeto, distancia: d};
         }
       }
-      if (incluirBoneco && this.boneco) {
-        this.boneco.object3D.getWorldPosition(this.tmp);
-        this.tmp.y += 1.2;
-        const c = this.tmp.sub(origem);
-        const d = c.length();
-        if (d <= alcance && c.dot(direcao) / d > melhorCos) melhor = {boneco: true, distancia: d};
+      if (incluirBoneco) {
+        const bonecos = [this.boneco, ...this.el.querySelectorAll('.alvo-accio')].filter(el => el && el.object3D?.visible !== false);
+        for (const boneco of new Set(bonecos)) {
+          boneco.object3D.getWorldPosition(this.tmp);
+          this.tmp.y += 1.2;
+          const c = this.tmp.sub(origem);
+          const d = c.length();
+          const cos = d > 0 ? c.dot(direcao) / d : -1;
+          if (d <= alcance && cos > melhorCos) {
+            melhorCos = cos;
+            melhor = {boneco, distancia: d};
+          }
+        }
       }
       return melhor;
     },
@@ -183,7 +193,7 @@
       const alcance = feitico === WINGARDIUM ? this.data.alcanceWingardium : this.data.alcanceAccioCompleta;
       const alvo = this.escolherAlvo(origem, direcao, alcance, feitico === ACCIO);
       if (!alvo) {
-        this.el.emit('laco-falhou', {feitico, motivo: 'sem-alvo'}, false);
+        this.el.emit('laco-falhou', {feitico, motivo: 'sem-alvo', disparo: detail.disparo ?? null}, false);
         return;
       }
       this.historico = [];
@@ -201,7 +211,8 @@
         }
         this.laco.distanciaSegura = THREE.MathUtils.clamp(alvo.distancia, 1.2, 4);
       }
-      this.el.emit('laco-preso', {feitico, conjuracao, alvo: alvo.boneco ? 'boneco' : alvo.objeto.tipo}, false);
+      this.el.emit('laco-preso', {feitico, conjuracao, alvo: this.nomeAlvo(alvo), alvoEl: alvo.boneco || alvo.objeto.el,
+        disparo: this.laco.disparo}, false);
     },
 
     onSolto({detail}) {
@@ -222,7 +233,8 @@
         }
         if (v.length() > this.data.velocidadeMaxima) v.setLength(this.data.velocidadeMaxima);
         laco.objeto.arremessar(v, {conjuracao: laco.conjuracao});
-        this.el.emit('laco-arremesso', {objeto: laco.objeto.tipo, velocidade: v.length(), conjuracao: laco.conjuracao}, false);
+        this.el.emit('laco-arremesso', {objeto: laco.objeto.tipo, objetoEl: laco.objeto.el, disparo: laco.disparo,
+          velocidade: v.length(), conjuracao: laco.conjuracao}, false);
       }
       this.laco = null;
       this.fio.visible = false;
@@ -252,10 +264,16 @@
       return rig ? v.applyQuaternion(rig.getWorldQuaternion(this.rigQuat)) : v;
     },
 
-    destinoAccio(boneco = false) {
+    // 'boneco' para o boneco de treino; id (ou 'alvo') para outro alvo do Accio; tipo para os objetos.
+    nomeAlvo(laco) {
+      if (!laco.boneco) return laco.objeto.tipo;
+      return laco.boneco === this.boneco ? 'boneco' : (laco.boneco.id || 'alvo');
+    },
+
+    destinoAccio(boneco = null) {
       this.head.object3D.getWorldPosition(this.cabeca);
       const peito = this.cabeca.y - 0.35;
-      if (boneco) return this.destinoBoneco(peito);
+      if (boneco) return this.destinoBoneco(peito, boneco);
       this.head.object3D.getWorldDirection(this.tmp);
       this.tmp.set(-this.tmp.x, 0, -this.tmp.z);
       if (this.tmp.lengthSq() < 1e-6) this.tmp.set(0, 0, -1);
@@ -266,11 +284,11 @@
     // O boneco (1,75 m com poste e base) vem pela linha entre ele e o jogador e para com a face mais
     // próxima da caixa delimitadora a `chegadaBoneco` da cabeça, sem passar de `chegadaBonecoMaxima`
     // nem se afastar de onde já está. O destino é o centro do alvo, na altura do peito do jogador.
-    destinoBoneco(peito) {
-      const objeto = this.boneco.object3D;
+    destinoBoneco(peito, boneco = this.boneco) {
+      const objeto = boneco.object3D;
       objeto.updateWorldMatrix(true, true);
       // Só o modelo entra na caixa: barra de vida e efeitos presos ao boneco a inflariam.
-      this.caixa.setFromObject(this.boneco.getObject3D('mesh') || objeto);
+      this.caixa.setFromObject(boneco.getObject3D('mesh') || objeto);
       const centro = objeto.getWorldPosition(new THREE.Vector3());
       const direcao = this.tmp.set(centro.x - this.cabeca.x, 0, centro.z - this.cabeca.z);
       const atual = direcao.length();
@@ -313,7 +331,7 @@
         return;
       }
       // Accio: espera a puxada por até 3 s, com o laço pulsando.
-      const destino = laco.boneco ? this.boneco.object3D.getWorldPosition(new THREE.Vector3()).setY(1.2)
+      const destino = laco.boneco ? laco.boneco.object3D.getWorldPosition(new THREE.Vector3()).setY(1.2)
         : laco.objeto.centro(new THREE.Vector3());
       this.atualizarFio(destino, COR[ACCIO], completa, time);
       const v = this.velocidadePonta(agora);
@@ -323,7 +341,7 @@
       if (laco.aguardandoVoz) {
         // Alvo entre 8 e 14 m na simples: sem confirmação dentro da janela, o laço se desfaz.
         if (agora - laco.inicio > this.data.janelaVoz) {
-          this.el.emit('laco-falhou', {feitico: ACCIO, motivo: 'alcance'}, false);
+          this.el.emit('laco-falhou', {feitico: ACCIO, motivo: 'alcance', disparo: laco.disparo}, false);
           this.desfazer();
         }
         return;
@@ -332,19 +350,21 @@
       const mesa = !this.el.renderer?.xr.isPresenting && this.data.puxadaAutomaticaMesa;
       const puxou = laco.forca > this.data.limiarPuxada || (mesa && agora - laco.inicio > 250);
       if (puxou) {
-        const alvo = this.destinoAccio(Boolean(laco.boneco));
+        const alvo = this.destinoAccio(laco.boneco || null);
         if (laco.boneco) {
-          this.boneco.emit('accio-puxada', {conjuracao: laco.conjuracao, destino: {x: alvo.x, y: alvo.y, z: alvo.z}}, true);
+          laco.boneco.emit('accio-puxada', {conjuracao: laco.conjuracao, destino: {x: alvo.x, y: alvo.y, z: alvo.z},
+            disparo: laco.disparo}, true);
         } else {
           laco.objeto.puxar(alvo, {conjuracao: laco.conjuracao});
         }
-        this.el.emit('laco-puxada', {alvo: laco.boneco ? 'boneco' : laco.objeto.tipo, conjuracao: laco.conjuracao,
+        this.el.emit('laco-puxada', {alvo: this.nomeAlvo(laco), alvoEl: laco.boneco || laco.objeto.el,
+          disparo: laco.disparo, conjuracao: laco.conjuracao,
           forca: laco.forca, destino: {x: alvo.x, y: alvo.y, z: alvo.z}}, false);
         this.laco = null;
         this.fio.visible = false;
         this.fio.material.opacity = 0.9;
       } else if (agora - laco.inicio > this.data.tempoPuxada) {
-        this.el.emit('laco-falhou', {feitico: ACCIO, motivo: 'sem-puxada'}, false);
+        this.el.emit('laco-falhou', {feitico: ACCIO, motivo: 'sem-puxada', disparo: laco.disparo}, false);
         this.desfazer();
       }
     }

@@ -2,6 +2,12 @@
 // analógico direito gira em passos, qualquer que seja a mão da varinha; no computador, WASD.
 // Conforto: velocidade de 1 m/s, rampas de aceleração e desaceleração e vinheta nas bordas
 // da visão enquanto o jogador anda; o giro em passos evita a rotação contínua.
+// Corrida (evento `corrida` de entrada-controles): 1,5 m/s enquanto ativa; o clique no analógico
+// alterna e a corrida termina quando o jogador para. Aparato (evento `controle-dash`): cerca de
+// 2 m em 0,15 s na direção pedida, no referencial do olhar, com recarga de 1 s, sem atravessar
+// obstáculos nem limites e com a vinheta mais forte durante o deslocamento.
+// Eventos emitidos na cena: `corrida-estado` {ativa}; `dash-inicio` {direcao, origem};
+// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso'}.
 (() => {
   // Raios de bloqueio em XZ, em metros, medidos a partir do centro da cabeça.
   const OBSTACULOS = [
@@ -9,7 +15,17 @@
     {x: -1.5, z: -4, r: 0.4},   // baliza esquerda
     {x: 1.5, z: -4, r: 0.4}     // baliza direita
   ];
+  // Trechos caminháveis fora do pátio, em retângulos {minX, maxX, minZ, maxZ} no mundo, conforme a planta
+  // da área da prova: o corredor da mini ponte atrás do jogador (lado +Z, pela passagem da mureta e sob o
+  // arco do pórtico) e a área da prova de combos, no nível do pátio. Os valores já descontam a folga do
+  // corpo. objeto-lancavel usa a mesma tabela, alargada, como piso dos objetos.
+  const PISO_EXTRA = [
+    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 4.7, maxZ: 9.2},
+    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 9.2, maxZ: 19.7}
+  ];
   const TECLAS = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
+  // Subpasso máximo do Aparato, em metros: bem abaixo do menor raio de bloqueio (0,4 m).
+  const SUBPASSO_DASH = 0.05;
 
   // Vinheta: plano preso à câmera, com o centro livre e as bordas escurecidas. As distâncias
   // radiais estão em metros sobre o plano, a DISTANCIA_VINHETA do olho (0,15 m ≈ 27°; 0,38 m ≈ 52°).
@@ -34,6 +50,12 @@
   AFRAME.registerComponent('locomocao-jogador', {
     schema: {
       velocidade: {default: 1.0},   // m/s
+      velocidadeCorrida: {default: 1.5},  // m/s
+      tempoParadaCorrida: {default: 0.3},  // s parado (analógico solto) que encerra a corrida
+      distanciaDash: {default: 2.0},  // m
+      duracaoDash: {default: 0.15},   // s
+      recargaDash: {default: 1.0},    // s, contados do fim do dash
+      opacidadeVinhetaDash: {default: 0.95},
       tempoAceleracao: {default: 0.25},  // s, do repouso à velocidade máxima e vice-versa
       vinheta: {default: true},
       vinhetaNoComputador: {default: false},  // no computador o enjoo não ocorre; só para ensaios
@@ -44,7 +66,8 @@
       limiarGiro: {default: 0.7},
       rearmeGiro: {default: 0.3},
       minX: {default: -6}, maxX: {default: 6},
-      minZ: {default: -9.6}, maxZ: {default: 4.7}
+      minZ: {default: -9.6}, maxZ: {default: 4.7},
+      pisoExtra: {default: true}    // ponte e área da prova além do pátio
     },
 
     init() {
@@ -59,11 +82,23 @@
       this.atual = {x: 0, z: 0};
       // Fração da velocidade máxima efetivamente percorrida no último quadro (após colisões).
       this.velocidadeReal = 0;
+      this.correndo = false;
+      this.tempoParado = 0;
+      this.dash = null;         // {dx, dz, restante, tempo, percorrido} durante o Aparato
+      this.recarga = 0;         // s até o próximo Aparato
+      this.direcaoDash = new THREE.Vector3();
       this.criarVinheta();
+      this.onCorrida = event => {
+        const ativa = event.detail?.ativa;
+        this.definirCorrida(typeof ativa === 'boolean' ? ativa : !this.correndo);
+      };
+      this.onDash = event => this.iniciarDash(event.detail ?? {});
       this.onKey = this.onKey.bind(this);
       this.limpar = () => {
         this.teclas.clear();
         this.parar();
+        this.definirCorrida(false);
+        this.encerrarDash();
       };
       this.resetButton = document.getElementById('reset-wand');
       // "Mirar no boneco" e a saída do VR devolvem o jogador à origem dos ensaios.
@@ -81,6 +116,8 @@
       this.el.sceneEl.addEventListener('enter-vr', this.limpar);
       this.el.sceneEl.addEventListener('exit-vr', this.voltarOrigem);
       this.resetButton?.addEventListener('click', this.voltarOrigem);
+      this.el.sceneEl.addEventListener('corrida', this.onCorrida);
+      this.el.sceneEl.addEventListener('controle-dash', this.onDash);
     },
 
     remove() {
@@ -142,13 +179,18 @@
     atualizarVinheta(dt) {
       if (!this.vinheta) return;
       // Segue o deslocamento medido do rig: encostado num obstáculo ou limite, a vinheta some.
-      const alvo = this.data.vinheta ? Math.min(this.velocidadeReal, 1) : 0;
+      // Durante o Aparato, entra de uma vez, mais escura e com o centro livre menor.
+      const emDash = Boolean(this.dash) && this.data.vinheta;
+      const alvo = emDash ? 1 : this.data.vinheta ? Math.min(this.velocidadeReal, 1) : 0;
       const k = this.data.tempoVinheta > 0 ? 1 - Math.exp(-dt / this.data.tempoVinheta) : 1;
-      this.intensidadeVinheta += (alvo - this.intensidadeVinheta) * k;
+      if (emDash) this.intensidadeVinheta = 1;
+      else this.intensidadeVinheta += (alvo - this.intensidadeVinheta) * k;
       if (this.intensidadeVinheta < 0.01 && alvo === 0) this.intensidadeVinheta = 0;
       const material = this.vinheta.material;
       material.uniforms.intensidade.value = this.intensidadeVinheta;
-      material.uniforms.opacidadeMaxima.value = this.data.opacidadeVinheta;
+      material.uniforms.opacidadeMaxima.value = emDash ? this.data.opacidadeVinhetaDash : this.data.opacidadeVinheta;
+      material.uniforms.raioInterno.value = emDash ? 0.09 : 0.15;
+      material.uniforms.raioExterno.value = emDash ? 0.28 : 0.38;
       const emVR = this.el.sceneEl.renderer.xr.isPresenting;
       this.vinheta.visible = this.intensidadeVinheta > 0 && (emVR || this.data.vinhetaNoComputador);
     },
@@ -161,6 +203,8 @@
       this.el.sceneEl.removeEventListener('enter-vr', this.limpar);
       this.el.sceneEl.removeEventListener('exit-vr', this.voltarOrigem);
       this.resetButton?.removeEventListener('click', this.voltarOrigem);
+      this.el.sceneEl.removeEventListener('corrida', this.onCorrida);
+      this.el.sceneEl.removeEventListener('controle-dash', this.onDash);
     },
 
     onKey(event) {
@@ -232,14 +276,107 @@
       }
       // O traço e a levitação exigem o rig parado: a parada aqui é imediata.
       this.velocidadeReal = 0;
+      if (this.recarga > 0) this.recarga = Math.max(0, this.recarga - dt);
+      const pedindo = Math.hypot(eixoX, eixoZ) > 0;
+      this.tempoParado = pedindo ? 0 : this.tempoParado + dt;
+      if (this.correndo && this.tempoParado >= this.data.tempoParadaCorrida &&
+          !this.el.sceneEl.components['entrada-controles']?.corridaTeclado) {
+        this.definirCorrida(false);
+      }
       if (this.bloqueado()) {
         this.parar();
+        this.encerrarDash();
+      } else if (this.dash) {
+        // Durante o Aparato, o analógico não soma ao deslocamento; o giro também espera.
+        this.avancarDash(dt);
       } else {
         if (giro) this.girar(giro);
         this.acelerar(eixoX, eixoZ, dt);
         if (this.atual.x || this.atual.z) this.andar(this.atual.x, this.atual.z, dt);
       }
       this.atualizarVinheta(dt);
+    },
+
+    velocidadeAtual() {
+      return this.correndo ? this.data.velocidadeCorrida : this.data.velocidade;
+    },
+
+    definirCorrida(ativa) {
+      if (ativa === this.correndo) return;
+      this.correndo = ativa;
+      this.tempoParado = 0;
+      this.el.sceneEl.emit('corrida-estado', {ativa});
+    },
+
+    // `direcao` = {x, z} no referencial do olhar (x > 0 direita, z > 0 frente).
+    iniciarDash({direcao, origem} = {}) {
+      const cena = this.el.sceneEl;
+      if (this.dash) {
+        cena.emit('dash-recusado', {motivo: 'em-curso'});
+        return false;
+      }
+      if (this.recarga > 0) {
+        cena.emit('dash-recusado', {motivo: 'recarga', restante: this.recarga});
+        return false;
+      }
+      if (this.bloqueado()) {
+        cena.emit('dash-recusado', {motivo: 'bloqueado'});
+        return false;
+      }
+      let x = Number(direcao?.x) || 0;
+      let z = Number(direcao?.z) || 0;
+      if (!Math.hypot(x, z)) z = -1;
+      this.head.object3D.getWorldDirection(this.frente);
+      this.frente.set(-this.frente.x, 0, -this.frente.z);
+      if (this.frente.lengthSq() < 1e-6) this.frente.set(0, 0, -1);
+      this.frente.normalize();
+      this.lado.set(-this.frente.z, 0, this.frente.x);
+      this.direcaoDash.set(0, 0, 0).addScaledVector(this.frente, z).addScaledVector(this.lado, x).normalize();
+      this.dash = {restante: this.data.distanciaDash, percorrido: 0, tempo: 0};
+      this.parar();
+      cena.emit('dash-inicio', {
+        direcao: {x: this.direcaoDash.x, z: this.direcaoDash.z}, origem: origem ?? null
+      });
+      return true;
+    },
+
+    avancarDash(dt) {
+      const d = this.data;
+      const velocidade = d.duracaoDash > 0 ? d.distanciaDash / d.duracaoDash : Infinity;
+      const passo = Math.min(this.dash.restante, velocidade * dt);
+      // Num quadro longo, o passo chega a 1,3 m: o trajeto é varrido em subpassos menores que
+      // o raio do menor obstáculo, para não saltar por cima de uma baliza.
+      const subpassos = Math.max(1, Math.ceil(passo / SUBPASSO_DASH));
+      const sub = passo / subpassos;
+      const cabeca = this.posicaoCabeca(this.cabeca);
+      let x = cabeca.x;
+      let z = cabeca.z;
+      let barrado = false;
+      for (let i = 0; i < subpassos; i++) {
+        const [nx, nz] = this.resolver(x + this.direcaoDash.x * sub, z + this.direcaoDash.z * sub);
+        const andou = Math.hypot(nx - x, nz - z);
+        x = nx;
+        z = nz;
+        this.dash.percorrido += andou;
+        this.dash.restante -= sub;
+        // Contra uma parede, um limite ou um obstáculo (menos de 30% do subpasso), o Aparato para ali.
+        if (andou < sub * 0.3) {
+          barrado = true;
+          break;
+        }
+      }
+      this.el.object3D.position.x += x - cabeca.x;
+      this.el.object3D.position.z += z - cabeca.z;
+      this.dash.tempo += dt;
+      if (this.dash.restante <= 1e-6 || barrado || this.dash.tempo > d.duracaoDash * 3) this.encerrarDash();
+    },
+
+    encerrarDash() {
+      if (!this.dash) return;
+      const distancia = this.dash.percorrido;
+      this.dash = null;
+      this.recarga = this.data.recargaDash;
+      this.el.sceneEl.emit('dash-fim', {distancia});
     },
 
     posicaoCabeca(alvo) {
@@ -264,7 +401,8 @@
       if (this.frente.lengthSq() < 1e-6) return;
       this.frente.normalize();
       this.lado.set(-this.frente.z, 0, this.frente.x);
-      const passo = this.data.velocidade * dt;
+      const velocidade = this.velocidadeAtual();
+      const passo = velocidade * dt;
       const cabeca = this.posicaoCabeca(this.cabeca);
       const x = cabeca.x + (this.frente.x * eixoZ + this.lado.x * eixoX) * passo;
       const z = cabeca.z + (this.frente.z * eixoZ + this.lado.z * eixoX) * passo;
@@ -273,21 +411,55 @@
       const dz = nz - cabeca.z;
       this.el.object3D.position.x += dx;
       this.el.object3D.position.z += dz;
-      if (this.data.velocidade > 0) this.velocidadeReal = Math.hypot(dx, dz) / dt / this.data.velocidade;
+      if (velocidade > 0) this.velocidadeReal = Math.hypot(dx, dz) / dt / velocidade;
+    },
+
+    // Retângulos onde o jogador pode estar: o pátio (minX…maxZ) e, se ativo, a ponte e a área da prova.
+    // Os trechos se tocam (pátio e ponte em z = 4,7; ponte e área em z = 9,2), sem vão entre eles.
+    regioes() {
+      const d = this.data;
+      const lista = [{minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ}];
+      // Com o portão da passagem fechado, só o pátio é caminhável (andando ou no Aparato).
+      const portao = this.el.sceneEl.querySelector('[portao-prova]')?.components['portao-prova'];
+      if (!d.pisoExtra || portao?.fechado) return lista;
+      for (const r of PISO_EXTRA) lista.push({minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ});
+      return lista;
+    },
+
+    // Mantém o ponto se ele estiver em algum retângulo; senão, leva ao ponto mais próximo entre eles.
+    prenderAoPiso(x, z) {
+      let melhor = null;
+      let melhorD = Infinity;
+      for (const r of this.regioes()) {
+        const cx = THREE.MathUtils.clamp(x, r.minX, r.maxX);
+        const cz = THREE.MathUtils.clamp(z, r.minZ, r.maxZ);
+        const dist = (cx - x) ** 2 + (cz - z) ** 2;
+        if (dist === 0) return [x, z];
+        if (dist < melhorD) { melhorD = dist; melhor = [cx, cz]; }
+      }
+      return melhor;
+    },
+
+    // Espantalhos (`.boneco-alvo`): bloqueiam no posto, como o boneco de treino; puxados pelo Accio até
+    // o jogador, não o empurram.
+    espantalhos() {
+      return Array.from(this.el.sceneEl.querySelectorAll('.boneco-alvo'), el => {
+        const p = el.components?.['alvo-boneco']?.basePos || el.object3D.position;
+        return {x: p.x, z: p.z, r: 0.65};
+      });
     },
 
     // Empurra o ponto para fora dos círculos e o prende aos limites; o resultado desliza nas bordas.
     resolver(x, z) {
       const d = this.data;
-      const obstaculos = OBSTACULOS.concat(this.objetosLancaveis()
+      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.objetosLancaveis()
         .filter(objeto => objeto.estado === 'livre' && objeto.raio > 0)
         .map(objeto => {
           objeto.el.object3D.getWorldPosition(this.antes);
           return {x: this.antes.x, z: this.antes.z, r: objeto.raio};
         }));
       for (let i = 0; i < 2; i++) {
-        x = THREE.MathUtils.clamp(x, d.minX, d.maxX);
-        z = THREE.MathUtils.clamp(z, d.minZ, d.maxZ);
+        [x, z] = this.prenderAoPiso(x, z);
         for (const o of obstaculos) {
           const dx = x - o.x;
           const dz = z - o.z;
@@ -302,4 +474,5 @@
       return [x, z];
     }
   });
+  AFRAME.components['locomocao-jogador'].pisoExtra = PISO_EXTRA;
 })();

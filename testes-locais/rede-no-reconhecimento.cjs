@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { chromium } = require('playwright-core');
 const { prepararPaginaDeVoz } = require('./pagina-de-voz.cjs');
 
-const nomes = ['Accio', 'Bombarda', 'Confringo', 'Crucio', 'Diffindo', 'Expelliarmus',
+const nomes = ['Accio', 'Bombarda', 'Confringo', 'Crucio', 'Depulso', 'Diffindo', 'Expelliarmus', 'Glacius',
   'Levioso', 'Wingardium Leviosa'];
 
 test('falha de rede na escuta de uma conjuração', async t => {

@@ -14,6 +14,8 @@
   <script src="js/components/alvo-boneco.js"></script>
   <script src="js/components/controle-varinha.js"></script>
   <script src="js/components/tracado-mesa.js"></script>
+  <script src="js/components/entrada-controles.js"></script>
+  <script src="js/components/diagnostico-controles.js"></script>
   <script src="js/components/locomocao-jogador.js"></script>
   <script src="js/components/comando-voz.js"></script>
   <script src="js/components/reforco-voz.js"></script>
@@ -30,6 +32,13 @@
   <script src="js/components/som-feiticos.js"></script>
   <script src="js/components/som-alvos.js"></script>
   <script src="js/components/som-interface.js"></script>
+  <script src="js/components/escudo-protego.js"></script>
+  <script src="js/components/lancador-treino.js"></script>
+  <script src="js/components/varinha-pedestal.js"></script>
+  <script src="js/components/prova-combos.js"></script>
+  <script src="js/components/placar-prova.js"></script>
+  <script src="js/components/tutorial-pratico.js"></script>
+  <script src="js/components/portao-prova.js"></script>
 </head>
 <body>
   <aside aria-label="Controles do campo de treino">
@@ -39,7 +48,8 @@
       <li><kbd>Botão direito</kbd> ou <kbd>Shift</kbd>+<kbd>arrastar</kbd> desenha</li>
       <li><kbd>Arrastar</kbd> olha · <kbd>Setas</kbd> giram a varinha</li>
       <li><kbd>Espaço</kbd> ou clique direito dispara</li>
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo</li>
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam pelo campo · <kbd>Shift</kbd> corre</li>
+      <li><kbd>R</kbd> Aparato (desvio) · <kbd>F</kbd> segurado: Protego</li>
       <li><kbd>Q</kbd> e <kbd>E</kbd> folheiam o grimório · <kbd>G</kbd> mostra ou oculta</li>
       <li><kbd>M</kbd> abre o painel com os oito feitiços e as configurações</li>
     </ul>
@@ -62,16 +72,19 @@
            webxr="referenceSpaceType: local-floor" xr-mode-ui="enabled: false; XRMode: vr"
            carregamento-cenario tracado-varinha tracado-mesa efeitos-feiticos comando-voz
            reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco
-           painel-microfone estandarte-casa
-           som-ambiente som-jogador som-feiticos som-alvos som-interface>
+           painel-microfone estandarte-casa entrada-controles diagnostico-controles
+           som-ambiente som-jogador som-feiticos som-alvos som-interface escudo-protego
+           tutorial-pratico prova-combos placar-prova keyboard-shortcuts="enterVR: false">
     <a-assets>
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
+      <a-asset-item id="area-prova-model" src="assets/models/area-prova.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
       <a-asset-item id="wand-model" src="assets/models/varinha.glb"></a-asset-item>
       <a-asset-item id="grimorio-model" src="assets/models/grimorio.glb"></a-asset-item>
       <a-asset-item id="caixote-model" src="assets/models/caixote.glb"></a-asset-item>
       <a-asset-item id="barril-model" src="assets/models/barril.glb"></a-asset-item>
       <a-asset-item id="balde-model" src="assets/models/balde.glb"></a-asset-item>
+      <a-asset-item id="espantalho-model" src="assets/models/boneco-inimigo.glb"></a-asset-item>
       <a-mixin id="marker-post" geometry="primitive: cylinder; radius: 0.035; height: 1.2" material="color: #615047"></a-mixin>
       <a-mixin id="marker-orb" geometry="primitive: octahedron; radius: 0.12" material="color: #efbf71; metalness: 0.25; roughness: 0.55"></a-mixin>
     </a-assets>
@@ -95,6 +108,25 @@
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="3.15 0 -4.8" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
       <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.35 0 -2.2" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
     </a-entity>
+    <a-entity id="pedestal-varinha" position="1.2 0 -1.8" varinha-pedestal></a-entity>
+    <!-- Treino do Protego: o espantalho dispara enquanto o jogador está na estação marcada no piso. -->
+    <a-entity id="lancador-treino" class="alvo-feitico boneco-alvo alvo-accio" position="5.2 0 -4.5" rotation="0 -13.5 0"
+              lancador-treino="estacao: 4 0 0.5; modelo: #espantalho-model"
+              alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
+    <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. -->
+    <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 0"></a-entity>
+    <!-- Espantalho inimigo da prova de combos: alvo dos feitiços, do Accio e dos objetos arremessados. -->
+    <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 14" rotation="0 180 0"
+              gltf-model="#espantalho-model" alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
+    <!-- Objetos do Wingardium junto à marca de início da prova. -->
+    <a-entity id="objetos-prova">
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-1.4 0 10.6" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="1.4 0 10.7" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.2 0 11.6" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.2 0 11.7" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+    </a-entity>
+    <!-- Portão da passagem da mureta: fechado durante o tutorial. -->
+    <a-entity id="portao-prova" position="0 0 5.2" portao-prova></a-entity>
     <a-entity id="player-rig" locomocao-jogador>
       <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
         <!-- Estado da escuta de voz, discreto no canto inferior do campo de visão. -->

@@ -33,7 +33,10 @@
     'wingardium-leviosa': 'Wingardium Leviosa',
     accio: 'Accio',
     confringo: 'Confringo',
-    diffindo: 'Diffindo'
+    diffindo: 'Diffindo',
+    // PROVISÓRIO: Glacius e Depulso entram com gestos temporários (ver tracado-varinha.js).
+    glacius: 'Glacius',
+    depulso: 'Depulso'
   };
 
   // Chaves de pronúncia: a primeira segue a pronúncia de referência do GDD
@@ -48,6 +51,10 @@
     accio: ['akio', 'Accio'],
     confringo: ['Confringo'],
     diffindo: ['difindô', 'Diffindo'],
+    // Glacius: "GLAY-shee-us"; em pt-BR também sai "glácius" ou "glêicius".
+    glacius: ['gleicius', 'Glacius'],
+    // Depulso: "deh-PUL-soh"; a transcrição em pt-BR costuma separar "de pulso".
+    depulso: ['Depulso'],
     // Fora da Entrega 03 (backlog): mantido para reavaliar as falas já gravadas.
     sectumsempra: ['sektum sempra', 'Sectumsempra']
   };
