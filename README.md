@@ -68,7 +68,7 @@ Os oito feitiços do grimório são *Levioso*, *Bombarda*, *Crucio*, *Expelliarm
 
 ### Painel, casas e som
 
-No Quest, aponte e use o gatilho para acionar botões, ou segure o **Grip** sobre o painel para arrastá-lo. As abas incluem Introdução, Controles, Como funciona, 8 feitiços, Microfone e Casa. A aba **Microfone** permite escolher a entrada disponível, observar o nível e testar o reconhecimento com o nome de um feitiço. A aba **Casa** troca o estandarte visível na tribuna e salva a escolha no navegador.
+No Quest, aponte e use o gatilho para acionar botões, ou segure o **Grip** sobre o painel para arrastá-lo. As abas incluem Introdução, Controles, Como funciona, 8 feitiços, Microfone e Casa. A aba **Microfone** permite escolher a entrada disponível, observar o nível e testar o reconhecimento com o nome de um feitiço. A aba **Casa** troca o estandarte visível na tribuna, pinta o pano da tribuna (toldo, faixas e flâmulas) com as cores da casa e salva a escolha no navegador.
 
 Os sons são sintetizados pela Web Audio API. O áudio começa após a primeira interação. Os sons posicionais acompanham fontes como lanternas, varinha, projéteis e alvos. [Projeto sonoro](docs/gdd.md#27-som-e-posicionamento-espacial)
 
