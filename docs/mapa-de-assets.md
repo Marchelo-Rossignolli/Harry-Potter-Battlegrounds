@@ -50,7 +50,7 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | `src/assets/textures/efeitos/laco-accio.png` | Textura 2D (`.png`, 256 × 256 px, 37,5 KB) | `src/js/components/efeitos-laco.js` (argola âmbar ao redor do alvo enquanto o laço de *Accio* está ativo) |
 | `src/assets/textures/efeitos/laco-wingardium.png` | Textura 2D (`.png`, 256 × 256 px, 43,1 KB) | `src/js/components/efeitos-laco.js` (argola ciano ao redor do alvo enquanto o laço de *Wingardium Leviosa* está ativo) |
 | `src/assets/textures/efeitos/pluma-wingardium.png` | Textura 2D (`.png`, 256 × 256 px, 37,9 KB) | `src/js/components/efeitos-laco.js` (partículas de pluma no *Wingardium Leviosa* completo) |
-| `src/assets/textures/efeitos/marca-sectumsempra.png` | Textura 2D (`.png`, 256 × 256 px, 50,9 KB) | Não carregada na cena atual (reserva para *Sectumsempra*, substituído por *Diffindo* na Entrega 03) |
+| `src/assets/textures/efeitos/marca-sectumsempra.png` | Textura 2D (`.png`, 256 × 256 px, 50,9 KB) | Não carregada na cena atual (*Sectumsempra*, substituído por *Diffindo* na Entrega 03 e descartado do planejamento) |
 
 ### 1.3. Traçados de referência (`src/assets/textures/tracados/`)
 
@@ -124,4 +124,4 @@ Os itens abaixo não dependem de arquivos estáticos próprios (ou complementam 
 ## 3. Pontos de atenção para consolidação
 
 1. **Nomenclatura de arquivos em `conceito-feitico/`:** quatro arquivos adicionados na Entrega 03 (`Accio.tiff`, `Confringo.tiff`, `Diffindo.tiff` e `WingardiumLeviosa.tiff`) ainda usam letras maiúsculas; a padronização para minúsculas em *kebab-case* mantém aderência à convenção do projeto.
-2. **Textura de reserva:** `marca-sectumsempra.png` não possui referência ativa no código da Entrega 03 e pode ser mantida como reserva para iterações futuras ou removida caso o feitiço permaneça fora do escopo.
+2. **Textura de reserva:** `marca-sectumsempra.png` não possui referência ativa no código. Com o descarte de *Sectumsempra*, a textura pode ser removida.
