@@ -36,7 +36,9 @@ O traço de mesa é projetado em um plano vertical a 1 m da câmera, fixado no i
 
 ### Executar no Quest
 
-Com o computador e o visor na mesma rede Wi-Fi, consulte o endereço IPv4 do adaptador Wi-Fi em `ipconfig`. Na raiz do repositório, substitua o IP de exemplo pelo endereço consultado e execute os comandos com o Caddy 2 disponível no terminal.
+A versão publicada da branch `main` fica disponível em HTTPS no GitHub Pages, sem servidor local nem instalação de certificado: abra no Meta Quest Browser o endereço <https://marchelo-rossignolli.github.io/Harry-Potter-Battlegrounds/>. A publicação é refeita a cada atualização da `main` pelo fluxo `.github/workflows/pages.yml`.
+
+Para testar uma versão local, ainda não publicada, use o Caddy. Com o computador e o visor na mesma rede Wi-Fi, consulte o endereço IPv4 do adaptador Wi-Fi em `ipconfig`. Na raiz do repositório, substitua o IP de exemplo pelo endereço consultado e execute os comandos com o Caddy 2 disponível no terminal.
 
 ```powershell
 $env:HPB_HOST = '192.168.1.50'
