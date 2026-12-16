@@ -502,10 +502,21 @@
       });
     },
 
+    // Poste e tabela da cesta (`#cesta-basquete`): bloqueiam a passagem andando e no roomscale.
+    cestas() {
+      const lista = [];
+      for (const el of this.el.sceneEl.querySelectorAll('#cesta-basquete')) {
+        if (el.object3D?.visible === false) continue;
+        el.object3D.getWorldPosition(this.antes);
+        lista.push({x: this.antes.x, z: this.antes.z, r: 0.55});
+      }
+      return lista;
+    },
+
     // Empurra o ponto para fora dos círculos e o prende aos limites; o resultado desliza nas bordas.
     resolver(x, z) {
       const d = this.data;
-      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.objetosLancaveis()
+      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.cestas(), this.objetosLancaveis()
         .filter(objeto => objeto.estado === 'livre' && objeto.raio > 0)
         .map(objeto => {
           objeto.el.object3D.getWorldPosition(this.antes);
