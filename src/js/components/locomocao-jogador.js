@@ -7,7 +7,10 @@
 // 2 m em 0,15 s na direção pedida, no referencial do olhar, com recarga de 1 s, sem atravessar
 // obstáculos nem limites e com a vinheta mais forte durante o deslocamento.
 // Eventos emitidos na cena: `corrida-estado` {ativa}; `dash-inicio` {direcao, origem};
-// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso'}.
+// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso' | 'travado'}.
+// Travas (API `travar(motivo, {girar})` / `liberar(motivo)`, usada por trava-prova.js): enquanto houver
+// alguma, o jogador não anda, não corre nem usa o Aparato; o giro em passos continua só se todas as
+// travas o permitirem.
 (() => {
   // Raios de bloqueio em XZ, em metros, medidos a partir do centro da cabeça.
   const OBSTACULOS = [
@@ -87,6 +90,7 @@
       this.dash = null;         // {dx, dz, restante, tempo, percorrido} durante o Aparato
       this.recarga = 0;         // s até o próximo Aparato
       this.direcaoDash = new THREE.Vector3();
+      this.travas = new Map();  // motivo → {girar}
       this.criarVinheta();
       this.onCorrida = event => {
         const ativa = event.detail?.ativa;
@@ -285,6 +289,9 @@
       if (this.bloqueado()) {
         this.parar();
         this.encerrarDash();
+      } else if (this.travas.size) {
+        this.parar();
+        if (giro && [...this.travas.values()].every(t => t.girar)) this.girar(giro);
       } else if (this.dash) {
         // Durante o Aparato, o analógico não soma ao deslocamento; o giro também espera.
         this.avancarDash(dt);
@@ -293,6 +300,7 @@
         this.acelerar(eixoX, eixoZ, dt);
         if (this.atual.x || this.atual.z) this.andar(this.atual.x, this.atual.z, dt);
       }
+      if (this.el.sceneEl.renderer.xr.isPresenting) this.conterCabeca();
       this.atualizarVinheta(dt);
     },
 
@@ -300,7 +308,23 @@
       return this.correndo ? this.data.velocidadeCorrida : this.data.velocidade;
     },
 
+    travar(motivo, {girar = true} = {}) {
+      this.travas.set(motivo, {girar});
+      this.parar();
+      this.definirCorrida(false);
+      this.encerrarDash();
+    },
+
+    liberar(motivo) {
+      this.travas.delete(motivo);
+    },
+
+    travado() {
+      return this.travas.size > 0;
+    },
+
     definirCorrida(ativa) {
+      if (ativa && this.travas.size) return;
       if (ativa === this.correndo) return;
       this.correndo = ativa;
       this.tempoParado = 0;
@@ -310,6 +334,10 @@
     // `direcao` = {x, z} no referencial do olhar (x > 0 direita, z > 0 frente).
     iniciarDash({direcao, origem} = {}) {
       const cena = this.el.sceneEl;
+      if (this.travas.size) {
+        cena.emit('dash-recusado', {motivo: 'travado'});
+        return false;
+      }
       if (this.dash) {
         cena.emit('dash-recusado', {motivo: 'em-curso'});
         return false;
@@ -379,8 +407,34 @@
     },
 
     posicaoCabeca(alvo) {
+      const scene = this.el.sceneEl;
+      const xr = scene.renderer?.xr;
+      const space = xr?.isPresenting && xr.getReferenceSpace();
+      let pose = null;
+      if (space && scene.frame?.getViewerPose) {
+        try { pose = scene.frame.getViewerPose(space); } catch (erro) { /* fora do quadro XR */ }
+      }
+      if (pose) {
+        const {x, y, z} = pose.transform.position;
+        this.el.object3D.updateWorldMatrix(true, false);
+        return alvo.set(x, y, z).applyMatrix4(this.el.object3D.matrixWorld);
+      }
       this.head.object3D.updateWorldMatrix(true, false);
       return this.head.object3D.getWorldPosition(alvo);
+    },
+
+    // Impede que o deslocamento físico (roomscale) leve a cabeça para dentro de paredes ou obstáculos,
+    // empurrando o rig de volta pelos mesmos limites da locomoção.
+    conterCabeca() {
+      const cabeca = this.posicaoCabeca(this.cabeca);
+      const [nx, nz] = this.resolver(cabeca.x, cabeca.z);
+      const dx = nx - cabeca.x;
+      const dz = nz - cabeca.z;
+      if (Math.hypot(dx, dz) > 1e-5) {
+        this.el.object3D.position.x += dx;
+        this.el.object3D.position.z += dz;
+        this.el.object3D.updateWorldMatrix(true, false);
+      }
     },
 
     // Gira o rig em torno da cabeça, para que o jogador não seja arrastado de lado.
