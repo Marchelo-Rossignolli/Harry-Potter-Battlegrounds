@@ -164,6 +164,14 @@ comNavegador(async (navegador, base) => {
   await page.keyboard.press('Escape');
   assert.equal((await estado()).visivel, false);
   assert.equal(await page.evaluate(() => qa.cancelados), 1);
+  // Regressão: uma 2ª prova-pontuacao (voz tardia) após Pular não pode reabrir a tela.
+  await page.evaluate(() => {
+    qa.scene.emit('prova-pontuacao', {
+      pontos: 12667, tempoTotal: 5, tentativas: 3, acertos: 2, precisao: 2 / 3,
+      simples: 0, completos: 2, rodadas: [], parcelas: { velocidade: 4000, precisao: 6667, completos: 2000 }
+    }, false);
+  });
+  assert.equal((await estado()).visivel, false, 'voz tardia após Pular não reabre a tela de iniciais');
 
   // 6. Jogar de novo fecha as telas (e a prova real começa a contagem).
   await page.evaluate(() => { qa.prova(4); });

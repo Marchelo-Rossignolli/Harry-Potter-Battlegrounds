@@ -114,7 +114,10 @@
         const q = 'select=iniciais,pontos,tempo,acertos,completos,versao,criado_em' +
           `&order=pontos.desc,tempo.asc,acertos.desc,completos.desc&limit=${Math.max(1, Math.min(n, 100))}`;
         const lista = await (await pedir(`${base}?${q}`)).json();
-        return lista.map(r => ({...r, tempo: Number(r.tempo), data: r.criado_em}));
+        // Só registros que passam nas mesmas regras do banco chegam à tela.
+        return (Array.isArray(lista) ? lista : [])
+          .map(r => ({...r, tempo: Number(r.tempo), data: r.criado_em}))
+          .filter(r => !validar(r));
       }
     };
   }

@@ -74,6 +74,7 @@
   AFRAME.registerComponent('iniciais-prova', {
     init() {
       this.fase = 'fechada';
+      this.abertaNaProva = false;
       this.letras = this.sugestao();
       this.cursor = 0;
       this.pontuacao = null;
@@ -92,9 +93,9 @@
         'prova-pontuacao': e => this.aoPontuar(e.detail || {}),
         'placar-salvo': e => this.aoSalvo(e.detail || {}),
         'placar-erro': e => this.aoErro(e.detail || {}),
-        'prova-iniciada': () => this.fechar(),
-        'prova-cancelada': () => this.fechar(),
-        'prova-jogar-de-novo': () => this.fechar(),
+        'prova-iniciada': () => { this.abertaNaProva = false; this.fechar(); },
+        'prova-cancelada': () => { this.abertaNaProva = false; this.fechar(); },
+        'prova-jogar-de-novo': () => { this.abertaNaProva = false; this.fechar(); },
         'placar-fechado': () => this.fechar()
       };
       this.onMouseDown = ev => { if (ev.button === 0) this.mouse = {x: ev.clientX, y: ev.clientY}; };
@@ -146,14 +147,16 @@
     visivel() { return this.painel.visible; },
 
     aoPontuar(p) {
-      if (this.fase === 'fechada') this.abrir(p);
-      else {
+      if (this.fase === 'fechada') {
+        if (!this.abertaNaProva) this.abrir(p);
+      } else {
         this.pontuacao = p;
         this.desenhar();
       }
     },
 
     abrir(pontuacao) {
+      this.abertaNaProva = true;
       this.pontuacao = pontuacao || {};
       this.resultado = null;
       this.aviso = '';
@@ -242,7 +245,14 @@
     },
 
     tecla(ev) {
-      if (!this.visivel() || this.fase === 'salvando') return;
+      if (!this.visivel()) return;
+      if (this.fase === 'salvando') {
+        if (ev.code === 'Enter' || ev.code === 'NumpadEnter') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+        }
+        return;
+      }
       if (this.fase === 'top') {
         if (ev.code === 'Escape') { this.fechar(); ev.stopImmediatePropagation(); }
         return;

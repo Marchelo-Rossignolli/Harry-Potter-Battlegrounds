@@ -7,9 +7,10 @@
  * - trava 'prova', da contagem até o fim ou o cancelamento da prova (`prova-estado` com fase
  *   'contagem', 'prova' ou 'pausa'). Bloqueia andar, correr e Aparato, mas o giro em passos continua
  *   livre para o jogador acompanhar o espantalho;
- * - trava 'iniciais', de `prova-pontuacao` até `placar-salvo`, `placar-iniciais-cancelado`, `placar-fechado`,
- *   `prova-jogar-de-novo` ou `prova-cancelada`. Bloqueia também o giro, porque os analógicos
- *   escolhem as letras.
+ * - trava 'iniciais', da primeira `prova-pontuacao` de cada prova até `placar-salvo`,
+ *   `placar-iniciais-cancelado`, `placar-fechado`, `prova-jogar-de-novo` ou `prova-cancelada`. Bloqueia
+ *   também o giro, porque os analógicos escolhem as letras. A pontuação reemitida pela voz tardia não
+ *   trava de novo.
  * O andar físico (roomscale) não é travado.
  *
  * API: `travas()` → lista dos motivos ativos, para os ensaios.
@@ -22,13 +23,22 @@ AFRAME.registerComponent('trava-prova', {
   init() {
     const FASES = new Set(['contagem', 'prova', 'pausa']);
     const iniciais = ativa => () => this.definir('iniciais', ativa, false);
+    // Só a primeira `prova-pontuacao` de cada prova trava: a voz tardia reemite a pontuação para
+    // atualizar os números, sem prender de novo quem já salvou, pulou ou fechou as iniciais.
+    this.pontuada = false;
     this.handlers = {
       'prova-estado': e => this.definir('prova', FASES.has(e.detail?.fase), true),
+      'prova-iniciada': () => { this.pontuada = false; },
       'prova-cancelada': () => {
+        this.pontuada = false;
         this.definir('prova', false);
         this.definir('iniciais', false);
       },
-      'prova-pontuacao': iniciais(true),
+      'prova-pontuacao': () => {
+        if (this.pontuada) return;
+        this.pontuada = true;
+        this.definir('iniciais', true, false);
+      },
       'placar-salvo': iniciais(false),
       'placar-iniciais-cancelado': iniciais(false),
       'placar-fechado': iniciais(false),

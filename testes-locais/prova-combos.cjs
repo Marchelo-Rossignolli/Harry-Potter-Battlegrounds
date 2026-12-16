@@ -456,9 +456,33 @@ comNavegador(async (navegador, base) => {
   assert.deepEqual([espantalho.perto.x, espantalho.perto.z, espantalho.longe.x, espantalho.longe.z], [0, 15.5, 0, 19]);
   proximoA(Math.abs(espantalho.perto.giro), Math.PI, 1e-6, 'espantalho girado 180°');
 
+  // 8. Voz tardia: a 2ª `prova-pontuacao` da mesma prova (promoção depois de salvar ou pular as iniciais)
+  //    atualiza os números, mas não trava o jogador de novo. Uma prova nova volta a travar.
+  const tardia = await page.evaluate(() => {
+    const emitir = (nome, d = {}) => qa.scene.emit(nome, d, false);
+    const pontuacao = { pontos: 1000, tempoTotal: 20, tentativas: 3, acertos: 3, completos: 1 };
+    const r = {};
+    for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+      emitir('prova-iniciada', { rodadas: [] });
+      emitir('prova-pontuacao', pontuacao);
+      const primeira = qa.travas().includes('iniciais');
+      emitir(fim, fim === 'placar-salvo' ? { registro: {}, posicao: 1, top: [], origem: 'local' } : {});
+      const liberada = !qa.travas().includes('iniciais');
+      emitir('prova-pontuacao', { ...pontuacao, pontos: 2000, completos: 2 });
+      r[fim] = { primeira, liberada, depoisDaVoz: qa.travas().includes('iniciais') };
+    }
+    emitir('prova-cancelada');
+    r.final = qa.travas();
+    return r;
+  });
+  for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+    assert.deepEqual(tardia[fim], { primeira: true, liberada: true, depoisDaVoz: false }, `voz tardia após ${fim}`);
+  }
+  assert.deepEqual(tardia.final, []);
+
   assert.deepEqual(erros, []);
   console.log('prova-combos: ok (marca, sorteio 2/3/4, cancelamento, não reconhecido, feitiço errado, erro de mira, ' +
-    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites)');
+    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites, voz tardia sem nova trava)');
 }).catch(erro => {
   console.error(erro);
   process.exit(1);

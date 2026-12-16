@@ -497,6 +497,17 @@ Por exemplo, três acertos em quatro tentativas, após 2, 4 e 3 segundos, com um
 
 O placar ordena por maior pontuação, menor tempo, maior número de acertos e maior número de conjurações completas, nessa ordem. O tempo oficial soma apenas as durações das rodadas, arredondado ao centésimo de segundo e limitado ao intervalo de 5 a 3.600 segundos.
 
+#### Placar global
+
+Cada resultado é gravado no armazenamento local do navegador e enviado ao placar global, uma tabela do Supabase. O script [`supabase-placar.sql`](supabase-placar.sql) cria essa tabela e aplica as regras abaixo.
+
+- **Acesso:** o jogo usa apenas a chave pública (*publishable*). O papel anônimo pode ler e inserir, mas não pode alterar nem apagar registros.
+- **Validação no banco:** as iniciais seguem o padrão `^[A-Z]{3}$`. A pontuação vai de 0 a 100.000, o tempo de 5 a 3.600 s e os acertos de 0 a 100. As conjurações completas não passam do número de acertos. A data do registro é a do servidor.
+- **Falha na rede:** se o envio ao placar global falhar, o registro continua salvo no aparelho.
+- **Ensaios locais:** em `localhost` e `127.0.0.1`, o placar global fica desligado, a menos que a URL tenha `?placar=remoto`. Assim, os ensaios não gravam registros reais.
+
+A pontuação só fica travada na tela de iniciais na primeira vez em que a prova é concluída. Se a voz confirmar a conjuração depois, a pontuação é atualizada, mas a tela de iniciais não reabre e o jogador não volta a ser travado.
+
 ## Conclusão
 
 A Entrega 02 verificou a separação entre desenho e disparo, a direção da varinha e a interrupção das magias no primeiro contato. A Entrega 03 ampliou o campo de treino para oito feitiços, cada um com duas formas de conjuração, e acrescentou vida, objetos e retorno audiovisual. A Entrega 04 reuniu o tutorial no grimório, a defesa com *Protego* e Estupefaça e a prova de combos contra o espantalho, aprovados em fluxo completo no Quest físico. A próxima verificação no visor deve confirmar a voz e avaliar a arena ampliada e os efeitos revisados.
