@@ -16,7 +16,8 @@
   const TIPOS = {
     caixote: {vida: 40, raio: 0.34, colisao: 0.24, altura: 0.48, pesado: false, cores: [0x764e2e, 0xd3ac69, 0x2f363a]},
     barril: {vida: 60, raio: 0.23, colisao: 0.23, altura: 0.68, pesado: true, cores: [0x764e2e, 0x2f363a, 0xd3ac69]},
-    balde: {vida: 20, raio: 0.16, colisao: 0.16, altura: 0.32, pesado: false, cores: [0x764e2e, 0xd3ac69]}
+    balde: {vida: 20, raio: 0.16, colisao: 0.16, altura: 0.32, pesado: false, cores: [0x764e2e, 0xd3ac69]},
+    bola: {vida: 1, raio: 0.12, colisao: 0.12, altura: 0.24, pesado: false, cores: [0xd96b27, 0x262220]}
   };
   const GRAVIDADE = 9.81;
   const PISO = {minX: -8, maxX: 8, minZ: -11.9, maxZ: 6.7};
@@ -50,7 +51,11 @@
   AFRAME.registerComponent('objeto-lancavel', {
     schema: {
       tipo: {default: 'caixote', oneOf: Object.keys(TIPOS)},
-      modelo: {default: ''}
+      modelo: {default: ''},
+      indestrutivel: {default: false},
+      semDano: {default: false},
+      colidirJogador: {default: false},
+      restituicaoPiso: {default: 0.35}
     },
 
     init() {
@@ -94,7 +99,9 @@
     criarPrimitiva(t) {
       const geometria = this.tipo === 'caixote'
         ? new THREE.BoxGeometry(t.altura, t.altura, t.altura)
-        : new THREE.CylinderGeometry(t.colisao, t.colisao, t.altura, 20);
+        : this.tipo === 'bola'
+          ? new THREE.SphereGeometry(t.colisao, 18, 14)
+          : new THREE.CylinderGeometry(t.colisao, t.colisao, t.altura, 20);
       geometria.translate(0, t.altura / 2, 0);
       const malha = new THREE.Mesh(geometria, new THREE.MeshStandardMaterial({color: t.cores[0], roughness: 0.8}));
       this.el.setObject3D('mesh', malha);
@@ -238,7 +245,7 @@
     },
 
     receberDano(dano) {
-      if (this.quebrado || !(dano > 0)) return;
+      if (this.data.indestrutivel || this.quebrado || !(dano > 0)) return;
       this.vida = Math.max(0, this.vida - dano);
       this.el.emit('objeto-dano', {objeto: this.tipo, dano, vida: this.vida}, true);
       if (this.vida === 0) this.quebrar();
@@ -305,7 +312,7 @@
     },
 
     quebrar() {
-      if (this.quebrado) return;
+      if (this.data.indestrutivel || this.quebrado) return;
       const centro = this.centro();
       this.quebrado = true;
       this.estado = 'livre';
@@ -405,6 +412,7 @@
         o.position.y = Math.max(0, yAntes + dy / passos);
         o.position.z += dz / passos;
         this.limitar(o.position);
+        if (this.data.colidirJogador) this.colidirComJogador(o.position, this.velocidade, 0);
         for (const boneco of bonecos) this.barrarNoBoneco(o.position, yAntes, boneco);
       }
     },
@@ -474,7 +482,7 @@
         // Contato com o piso com velocidade vertical perceptível: quique audível (som-alvos).
         if (v.y < -0.8) this.el.emit('objeto-quique', {objeto: this.tipo, velocidade: -v.y}, true);
         if (v.y < -1.2) {
-          v.y = -v.y * 0.35;
+          v.y = -v.y * this.data.restituicaoPiso;
           v.x *= 0.7;
           v.z *= 0.7;
         } else {
@@ -530,9 +538,19 @@
     colidirObstaculos(p, v) {
       const r = this.colisao;
       for (const b of BALIZAS) this.empurrarCirculo(p, v, b.x, b.z, b.r + r, b.h, 0.4);
+      if (this.data.colidirJogador) this.colidirComJogador(p, v, 0.35);
       this.colidirObjetos(p, v);
       // Além do boneco de treino, qualquer alvo com a classe `boneco-alvo` (o espantalho da prova).
       for (const boneco of this.bonecos()) this.colidirBoneco(p, v, boneco);
+    },
+
+    colidirComJogador(p, v, restituicao) {
+      const head = this.el.sceneEl.querySelector('#head');
+      if (!head) return;
+      head.object3D.getWorldPosition(this.tmp);
+      const alturaJogador = Math.max(1.8, this.tmp.y + 0.2);
+      if (p.y >= alturaJogador) return;
+      this.empurrarCirculo(p, v, this.tmp.x, this.tmp.z, 0.32 + this.colisao, alturaJogador, restituicao);
     },
 
     bonecos() {
@@ -550,7 +568,7 @@
       const base = this.tmp.y;
       const dx = p.x - this.tmp.x;
       const dz = p.z - this.tmp.z;
-      const golpe = this.emVoo || this.armado;
+      const golpe = !this.data.semDano && (this.emVoo || this.armado);
       const alcance = golpe ? BONECO.rLaco + BONECO.folga + r : BONECO.r + r;
       const dentroAltura = p.y + this.altura > base && p.y < base + BONECO.h;
       if (!dentroAltura || dx * dx + dz * dz >= alcance * alcance) return;

@@ -23,6 +23,7 @@ Harry Potter Battlegrounds é um projeto da Eletiva de Experiências Imersivas d
   - [2.8. Tutorial prático no grimório](#28-tutorial-prático-no-grimório)
   - [2.9. Protego, bloqueio perfeito e Estupefaça](#29-protego-bloqueio-perfeito-e-estupefaça)
   - [2.10. Prova de combos](#210-prova-de-combos)
+  - [2.11. Minigame da cesta de basquete](#211-minigame-da-cesta-de-basquete)
 - [3. Backlog de Evolução (Funcionalidades Pós-MVP)](#3-backlog-de-evolução-funcionalidades-pós-mvp)
   - [3.1. Combinação e Criação de Feitiços e Interação entre Opositores](#31-combinação-e-criação-de-feitiços-e-interação-entre-opositores)
   - [3.2. Mobilidade e Defesa de Combate (*Dash*, *Protego* e Esquiva Física)](#32-mobilidade-e-defesa-de-combate-dash-protego-e-esquiva-física)
@@ -100,6 +101,7 @@ A cena usa metros. A origem fica no piso, sob o jogador. O eixo +Y aponta para c
 | Marca / pedestal de início da prova | Disco/incrustação raso no piso em `(0,00 ; 0,00 ; +11,50)` (`Ø 1,20 m`, elevação `Y = +0,012 m`). A prova inicia quando a cabeça do jogador permanece 0,8 s dentro do raio horizontal de 0,60 m em torno do centro da marca, em qualquer orientação. A orientação recomendada para mirar é `+Z`, de frente para o espantalho. |
 | Objetos lançáveis da prova (*Wingardium Leviosa*) | Quatro objetos junto à marca de início, fora do eixo livre de mira (`X ∈ [−1,10 ; +1,10] m`): caixote em (−1,40; 0,00; +12,10), balde em (+1,40; 0,00; +12,20), balde em (−2,20; 0,00; +13,10) e caixote em (+2,20; 0,00; +13,20). As faces mais próximas do eixo ficam em `X = −1,16 m` (caixote) e `X = +1,24 m` (balde). Permitem levitar um objeto junto à marca e arremessá-lo no espantalho. |
 | Espantalho inimigo na prova (`boneco-inimigo.glb`) | Alvo estacionário e sem revide, com as reações da seção 2.2 e sem barra de vida, orientado para `−Z` (`rotation="0 180 0"`), alternando **apenas entre rodadas** (nunca entre passos da mesma rodada) sobre o eixo central com linha de tiro livre: **perto** em `(0,00 ; 0,00 ; +15,50)` (a 4,00 m da marca) e **longe** em `(0,00 ; 0,00 ; +19,00)` (a 7,50 m da marca, dentro do alcance de 8,00 m de *Accio* simples sem depender de voz). Mantém altura nominal de 1,75 m, torso em `Y = 1,20 m` e raio de bloqueio de 0,65 m na posição ativa. |
+| Minigame da cesta (`cesta-basquete.glb`, `bola-basquete.glb`) | Área demarcada de `1,00 × 1,00 m` centrada em `(−2,00 ; 0,00 ; +15,50)`, à direita do espantalho para quem chega pela mini ponte (lado `−X`, fora do corredor central da prova e da estação do *Protego*). Poste da cesta em `(−2,00 ; 0,00 ; +15,68)` girado `180°` (aro voltado para `−Z`), aro horizontal com raio interno de `0,24 m` em `Y = 2,20 m` (`centro-aro`) e bola (`r = 0,12 m`) partindo de `(−2,00 ; 0,00 ; +15,14)`. |
 
 #### Inspeção geométrica da borda traseira de `patio-de-treino.glb` (`Z ≈ +5,20 m`)
 
@@ -282,6 +284,12 @@ A prova ocorre na área depois da ponte. Permanecer 0,8 s com a cabeça dentro d
 Cada disparo durante a prova gera exatamente uma tentativa, classificada como acerto, feitiço errado, erro de mira, gesto não reconhecido ou excedente, quando o passo já foi concluído por outro disparo. Um disparo antigo nunca conclui o passo seguinte. O acerto que fecha uma rodada abre uma pausa de 1,5 s, descontada do tempo, para mostrar a reação do espantalho antes da troca de posição. Disparos e gestos falhos feitos durante a pausa ficam fora da contagem; os disparos lançados antes dela ainda contam. Sair da área da prova pela ponte cancela a prova.
 
 Ao final, a tela de resultado apresenta o tempo total e o de cada rodada, acertos, tentativas, precisão e a contagem de conjurações simples e completas. A confirmação vocal tardia de um acerto já contado o promove a completo uma única vez. **Jogar de novo** reinicia a sequência, o relógio e os contadores sem recarregar a página, e **Fechar** oculta o resultado. [Componente da prova](../src/js/components/prova-combos.js) · [Placar](../src/js/components/placar-prova.js)
+
+### 2.11. Minigame da cesta de basquete
+
+No lado direito da área da prova para quem chega pela mini ponte (lado `−X`, área demarcada de `1,00 × 1,00 m` centrada em `−2,00 ; 0,00 ; +15,50`, a `2,00 m` do eixo central do espantalho e fora das linhas de tiro da prova e da estação do *Protego*), o minigame da cesta permite praticar o controle fino de objetos com os feitiços já existentes: *Levioso*, *Wingardium Leviosa* e *Accio*.
+
+O poste da cesta fica na área demarcada (`−2,00 ; 0,00 ; +15,68`), girado `180°` para orientar a tabela, o aro (`r = 0,24 m`, `Y = 2,20 m`) e a rede para `−Z`, com contador numérico exibido acima da tabela. A bola (`r = 0,12 m`, ponto inicial em `−2,00 ; 0,00 ; +15,14`) usa `objeto-lancavel` em modo indestrutível e sem dano, colidindo com paredes, obstáculos, estrutura da cesta e jogador sem quebrar nem interferir nos acertos da prova. A passagem da bola pelo aro de cima para baixo registra uma cesta, atualiza o placar e aciona retorno visual (anel luminoso e balanço da rede) e sonoro (reaproveitando o aviso sonoro já existente da interface). Caso saia da área, fique parada longe da cesta ou caia fora dos limites da arena, a bola retorna automaticamente ao ponto inicial. Na ausência dos modelos GLB (`cesta-basquete.glb` e `bola-basquete.glb`), a cena utiliza substitutos em primitivas com as mesmas dimensões. [Componente da cesta](../src/js/components/minigame-cesta.js) · [Objetos lançáveis](../src/js/components/objeto-lancavel.js)
 
 ---
 
