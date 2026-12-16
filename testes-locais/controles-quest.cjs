@@ -217,17 +217,17 @@ comNavegador(async (browser, url) => {
       `Aparato para ${nome}: esperado (${ex}, ${ez}), obtido ${JSON.stringify(dash)}`);
   }
 
-  // Limite do campo (maxZ = 4,7) e obstáculo (boneco em z = -4, raio 0,65): o Aparato para ali.
+  // Limite do campo (maxZ = 6,2) e obstáculo (boneco em z = -4, raio 0,65): o Aparato para ali.
   // Em x = 3 o muro de trás do pátio não tem a passagem da ponte (|x| ≤ 0,95).
   await pagina.evaluate(async () => {
-    qa.posicionar(3, 4);
+    qa.posicionar(3, 5.5);
     await qa.apertar('a-button', 'right');
     await qa.frames(6);
     await qa.esperar(1100);
   });
   dash = await ultimoDash();
   const zFinal = await pagina.evaluate(() => qa.rig().position.z);
-  assert(Math.abs(zFinal - 4.7) < 0.02 && dash.distancia < 0.75, `parede: z ${zFinal.toFixed(2)}, ${JSON.stringify(dash)}`);
+  assert(Math.abs(zFinal - 6.2) < 0.02 && dash.distancia < 0.75, `parede: z ${zFinal.toFixed(2)}, ${JSON.stringify(dash)}`);
   await pagina.evaluate(async () => {
     qa.posicionar(0, -2);
     device.controllers.left.updateAxes('thumbstick', 0, -1);
