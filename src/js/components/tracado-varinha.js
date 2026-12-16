@@ -157,9 +157,12 @@
 
     init() {
       this.tip = this.el.querySelector('#wand-tip');
+      this.rigEl = this.el.querySelector('#player-rig');
       this.position = new THREE.Vector3();
+      this.localPoint = new THREE.Vector3();
       this.lastPosition = new THREE.Vector3();
       this.right = new THREE.Vector3();
+      this.rigQuat = new THREE.Quaternion();
       this.startLocal = new THREE.Vector3();
       this.endLocal = new THREE.Vector3();
       this.segment = new THREE.Object3D();
@@ -171,6 +174,7 @@
       this.semVarinha = false;
       this.permitidos = null;
       this.geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+      const trailParent = this.rig();
       this.trails = [false, true].map(halo => {
         const material = new THREE.MeshBasicMaterial({
           color: halo ? '#ffcd64' : '#fff4cf', toneMapped: false,
@@ -182,10 +186,20 @@
         mesh.count = 0;
         mesh.frustumCulled = false;
         mesh.visible = false;
-        this.el.object3D.add(mesh);
+        trailParent.add(mesh);
         return mesh;
       });
       this.suspender();
+    },
+
+    rig() {
+      return this.rigEl?.object3D || this.el.object3D;
+    },
+
+    paraLocal(worldPoint, target = this.localPoint) {
+      const rig = this.rig();
+      rig.updateWorldMatrix(true, false);
+      return rig.worldToLocal(target.copy(worldPoint));
     },
 
     clearStroke() {
@@ -226,9 +240,10 @@
       this.started = time;
       this.distance = 0;
       this.overflow = false;
-      this.lastPosition.copy(this.position);
-      this.points.push(this.position.clone());
-      // O plano vertical fica fixo no mundo até soltar, mesmo virando a cabeça.
+      this.paraLocal(this.position, this.localPoint);
+      this.lastPosition.copy(this.localPoint);
+      this.points.push(this.localPoint.clone());
+      // O plano vertical acompanha o #player-rig no rumo do olhar inicial, para desenhar andando.
       const camera = this.el.camera;
       const view = this.el.renderer?.xr.isPresenting ? this.el.renderer.xr.getCamera() : camera;
       const eye = view?.cameras?.[0] || view;
@@ -237,6 +252,10 @@
         // descartaria o giro pelo analógico e espelharia o traço de quem está virado para trás.
         if (!view.isArrayCamera) eye.updateWorldMatrix(true, false);
         this.right.setFromMatrixColumn(eye.matrixWorld, 0);
+        const rig = this.rig();
+        rig.updateWorldMatrix(true, false);
+        rig.getWorldQuaternion(this.rigQuat).invert();
+        this.right.applyQuaternion(this.rigQuat);
         this.right.y = 0;
         this.right.normalize();
       }
@@ -244,20 +263,18 @@
     },
 
     sampleStroke() {
-      this.distance += this.lastPosition.distanceTo(this.position);
-      this.lastPosition.copy(this.position);
+      this.paraLocal(this.position, this.localPoint);
+      this.distance += this.lastPosition.distanceTo(this.localPoint);
+      this.lastPosition.copy(this.localPoint);
       const previous = this.points[this.points.length - 1];
-      if (previous.distanceToSquared(this.position) < 0.003 ** 2) return;
+      if (previous.distanceToSquared(this.localPoint) < 0.003 ** 2) return;
       if (this.points.length >= MAX_POINTS) {
         this.overflow = true;
         return;
       }
-      this.points.push(this.position.clone());
-      const parent = this.el.object3D;
+      this.points.push(this.localPoint.clone());
       this.startLocal.copy(previous);
-      this.endLocal.copy(this.position);
-      parent.worldToLocal(this.startLocal);
-      parent.worldToLocal(this.endLocal);
+      this.endLocal.copy(this.localPoint);
       this.axis.subVectors(this.endLocal, this.startLocal);
       const length = this.axis.length();
       this.segment.position.copy(this.startLocal).lerp(this.endLocal, 0.5);

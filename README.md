@@ -32,7 +32,7 @@ Abra [o campo de treino no PC](http://localhost:8000). O tutorial começa ao car
 | Exibir ou ocultar o grimório | `G` |
 | Abrir ou fechar o painel flutuante | `M` |
 
-O traço de mesa é projetado em um plano vertical a 1 m da câmera, fixado no início do arrasto. A direção do disparo segue a ponta da varinha mesmo quando o jogador olha para outro ponto.
+O traço de mesa é projetado em um plano vertical a 1 m da câmera, acompanhando o deslocamento do jogador durante o arrasto para permitir conjurar andando. A direção do disparo segue a ponta da varinha mesmo quando o jogador olha para outro ponto.
 
 ### Executar no Quest
 
@@ -54,7 +54,7 @@ O botão VR aparece no canto inferior direito depois que a cena carrega. Ao entr
 | Andar na direção do olhar | Analógico esquerdo. A velocidade chega a 1,0 m/s com aceleração gradual, e a vinheta acompanha o deslocamento em VR. |
 | Correr | Clique no analógico esquerdo: 1,5 m/s até o jogador parar ou clicar de novo |
 | Aparato (desvio) | **A** (controle direito): cerca de 2 m em 0,15 s na direção do analógico esquerdo; sem direção, para trás. Recarga de 1 s; o deslocamento para em limites e obstáculos, com vinheta mais forte. |
-| Protego | Segurar **X** (controle esquerdo) |
+| Protego | Segurar **B** (controle direito) |
 | Girar | Analógico direito, em passos de 30° |
 | Desenhar | Segurar o gatilho do indicador da mão da varinha, traçar e soltar |
 | Lançar a magia preparada | Na mão da varinha, pressionar o **Grip** (botão lateral) ou dar um toque curto no gatilho. Os feitiços de laço usam o gatilho. |
