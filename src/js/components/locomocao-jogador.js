@@ -227,11 +227,10 @@
         el => el.components['objeto-lancavel']).filter(Boolean);
     },
 
-    // O traço é amostrado em coordenadas de mundo: mover o rig durante o desenho o deformaria.
-    // Com um objeto levitado, andar faria a mira escorregar.
+    // Com o menu aberto ou um objeto levitado, o deslocamento fica bloqueado.
+    // O traçado acompanha o rig e pode ocorrer andando.
     bloqueado() {
       const scene = this.el.sceneEl;
-      if (scene.components['tracado-varinha']?.drawing) return true;
       if (scene.querySelector('#vr-menu')?.object3D.visible) return true;
       return this.objetosLancaveis().some(objeto => objeto.estado === 'levitando');
     },

@@ -7,7 +7,7 @@ const { comNavegador } = require('./ambiente.cjs');
 // mão. Com CAPTURAS=<pasta>, grava as telas da aba.
 
 const CHAVE = 'hpb.controles';
-const PADRAO = { aparato: 'right:4', protego: 'left:4', menu: 'left:12', correr: 'left:3' };
+const PADRAO = { aparato: 'right:4', protego: 'right:5', menu: 'left:12', correr: 'left:3' };
 
 async function abrir(contexto, url, erros, inicio) {
   const pagina = await contexto.newPage({ viewport: { width: 1280, height: 720 } });
@@ -117,14 +117,14 @@ comNavegador(async (browser, url) => {
     // Botão livre: Aparato no Y, sem disparar nada.
     assert.deepEqual(await trocar(p, mao, 'aparato', 'y-button', 'left'),
       { esperando: 'aparato', log: [], aviso: 'Aparato agora em Y (esquerdo).', visivel: true });
-    // Conflito: Aparato no X; o Protego fica com o Y.
-    let r = await trocar(p, mao, 'aparato', 'x-button', 'left');
-    assert.deepEqual([r.log, r.aviso], [[], 'Botões trocados: Aparato em X (esquerdo) e Protego em Y (esquerdo).']);
+    // Conflito: Aparato no B; o Protego fica com o Y.
+    let r = await trocar(p, mao, 'aparato', 'b-button', 'right');
+    assert.deepEqual([r.log, r.aviso], [[], 'Botões trocados: Aparato em B (direito) e Protego em Y (esquerdo).']);
     await foto(p, 'troca');
     // O ☰ é capturado sem fechar o painel; o menu herda o clique do analógico.
     r = await trocar(p, mao, 'correr', 'menu', 'left');
     assert.deepEqual([r.log, r.visivel], [[], true]);
-    assert.deepEqual(await mapa(p), { aparato: 'left:4', protego: 'left:5', menu: 'left:3', correr: 'left:12' });
+    assert.deepEqual(await mapa(p), { aparato: 'right:5', protego: 'left:5', menu: 'left:3', correr: 'left:12' });
 
     // R3 é fixo: recusa e continua esperando; gatilho fora de botões e Grip não são capturados.
     r = await trocar(p, mao, 'menu', 'thumbstick', 'right');
@@ -180,14 +180,14 @@ comNavegador(async (browser, url) => {
     await p.evaluate(() => qa.painel().fechar());
     const uso = await p.evaluate(async () => {
       qa.log.length = 0;
-      const r = { x: await qa.acoes('x-button', 'left'), a: await qa.acoes('a-button', 'right') };
+      const r = { b: await qa.acoes('b-button', 'right'), a: await qa.acoes('a-button', 'right') };
       r.y = await qa.acoes('y-button', 'left');
       r.correr = await qa.acoes('menu', 'left');
       r.menu = [await qa.acoes('thumbstick', 'left'), qa.visivel()];
       r.fixo = [await qa.acoes('thumbstick', 'right'), qa.visivel()];
       return r;
     });
-    assert.deepEqual(uso, { x: ['controle-dash', 'dash-inicio'], a: [], y: ['protego-ativado', 'protego-inicio'], correr: ['corrida'],
+    assert.deepEqual(uso, { b: ['controle-dash', 'dash-inicio'], a: [], y: ['protego-ativado', 'protego-inicio'], correr: ['corrida'],
       menu: [['controle-menu'], true], fixo: [['controle-menu'], false] });
 
     // O tutorial mostra o botão configurado.
@@ -200,24 +200,24 @@ comNavegador(async (browser, url) => {
         t.entrarEtapa(AFRAME.components['tutorial-pratico'].ETAPAS.findIndex((e) => e.id === id));
         dicas.push(livro.licao.dica);
       }
-      AFRAME.components['entrada-controles'].mapa.atribuir('protego', 'right:5');
+      AFRAME.components['entrada-controles'].mapa.atribuir('protego', 'left:4');
       await qa.frames();
       dicas.push(livro.licao.dica);
       t.pular();
       return dicas;
-    }), ['Ande e aperte o botão ☰', 'Aperte o botão X: salto rápido', 'Segure o botão Y: escudo', 'Segure o botão B: escudo']);
+    }), ['Ande e aperte o botão ☰', 'Aperte o botão B: salto rápido', 'Segure o botão Y: escudo', 'Segure o botão X: escudo']);
 
     // Persistência e restauração.
     await p.reload();
     await pronta(p);
-    assert.deepEqual(await mapa(p), { aparato: 'left:4', protego: 'right:5', menu: 'left:3', correr: 'left:12' });
+    assert.deepEqual(await mapa(p), { aparato: 'right:5', protego: 'left:4', menu: 'left:3', correr: 'left:12' });
     await entrarVR(p, mao);
     await abrirConfiguracao(p, mao);
     await p.evaluate((mao) => qa.clicar('restaurar-controles', mao), mao);
     assert.deepEqual(await mapa(p), PADRAO);
     assert.equal(await p.evaluate(() => qa.aviso()), 'Botões padrão restaurados.');
     await p.evaluate(() => qa.painel().fechar());
-    assert.deepEqual(await p.evaluate(async () => [await qa.acoes('a-button', 'right'), await qa.acoes('x-button', 'left')]),
+    assert.deepEqual(await p.evaluate(async () => [await qa.acoes('a-button', 'right'), await qa.acoes('b-button', 'right')]),
       [['controle-dash', 'dash-inicio'], ['protego-ativado', 'protego-inicio']]);
     await p.close();
     console.log(`PASS Quest 3 (IWER), varinha na mão ${mao}: captura, conflito, fixos, cancelamento, tutorial e persistência`);
@@ -248,10 +248,10 @@ comNavegador(async (browser, url) => {
   });
   await entrarVR(p, 'right');
   await abrirConfiguracao(p, 'right');
-  const r = await trocar(p, 'right', 'protego', 'b-button', 'right');
-  assert.match(r.aviso, /^Protego agora em B \(direito\)\. Sem armazenamento/);
+  const r = await trocar(p, 'right', 'protego', 'x-button', 'left');
+  assert.match(r.aviso, /^Protego agora em X \(esquerdo\)\. Sem armazenamento/);
   await foto(p, 'sem-armazenamento');
-  assert.equal((await mapa(p)).protego, 'right:5');
+  assert.equal((await mapa(p)).protego, 'left:4');
   console.log('PASS armazenamento: corrompido volta ao padrão; bloqueado vale para a sessão');
   assert.deepEqual(erros, []);
 });
