@@ -497,8 +497,9 @@
       this.colidirEstrutura(bola, aro);
       const centro = bola.centro(this.tmpBola);
 
-      // Detecção de passagem de cima para baixo pelo plano do aro.
-      if (this.anteriorBola && performance.now() >= this.bloqueioCestaAte &&
+      // Detecção de passagem de cima para baixo pelo plano do aro (somente com a bola livre,
+      // solta ou arremessada; conduzi-la levitada pelo aro não pontua).
+      if (bola.estado === 'livre' && this.anteriorBola && performance.now() >= this.bloqueioCestaAte &&
           this.anteriorBola.y >= aro.y && centro.y < aro.y) {
         const dy = this.anteriorBola.y - centro.y;
         const frac = dy > 1e-6 ? (this.anteriorBola.y - aro.y) / dy : 0;
