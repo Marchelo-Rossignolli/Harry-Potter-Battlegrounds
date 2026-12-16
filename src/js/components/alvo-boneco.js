@@ -265,8 +265,9 @@
      * Cria a varinha de treino presa à mão direita do boneco de palha para o Expelliarmus.
      */
     setupDummyPropWand() {
-      this.propWandRestPos = new THREE.Vector3(0.46, 1.16, 0.14);
-      this.propWandRestRot = new THREE.Euler(-0.35, 0.15, -0.25, 'YXZ');
+      // Centro do punho do modelo de palha. A varinha removível aponta para a frente e para cima.
+      this.propWandRestPos = new THREE.Vector3(0.44, 1.19, 0.185);
+      this.propWandRestRot = new THREE.Euler(1.104, -0.178, 0, 'YXZ');
 
       this.propWandGroup = new THREE.Group();
       this.propWandGroup.name = 'dummy-training-wand';
