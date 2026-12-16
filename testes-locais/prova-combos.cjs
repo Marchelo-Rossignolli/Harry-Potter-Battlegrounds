@@ -337,7 +337,10 @@ comNavegador(async (navegador, base) => {
       await qa.acertar(feitico);
       while (!qa.prova.pausa) await quadro();
       const inicio = performance.now();
-      const r = { explosao: boneco.activeBursts.length > 0, texto: qa.prova.retorno?.texto, ok: qa.prova.retorno?.ok,
+      // Explosão procedural ou peça `impacto` do modelo de efeito (GLB), no grupo fixo no mundo.
+      const explosoes = () => [...boneco.activeBursts.map(x => x.group),
+        ...boneco.efeitosModelo.filter(i => i.peca === 'impacto').map(i => i.raiz)];
+      const r = { explosao: explosoes().length > 0, texto: qa.prova.retorno?.texto, ok: qa.prova.retorno?.ok,
         tentativas: qa.tentativas.length, reagiu: false, parado: true, vista: false };
       qa.disparar(feitico, qa.peitoEspantalho());
       qa.disparar('crucio', qa.peitoEspantalho());
@@ -348,7 +351,7 @@ comNavegador(async (navegador, base) => {
       while (qa.prova.pausa && qa.prova.rodada === rodada) {
         ultimoTempo = qa.placar()?.tempoTotal;
         r.reagiu ||= Math.abs(qa.espantalho.object3D.rotation.x) > 0.02;
-        r.vista ||= boneco.activeBursts.some(x => x.group.parent === boneco.worldFxGroup);
+        r.vista ||= explosoes().some(g => g.parent === boneco.worldFxGroup);
         r.parado &&= boneco.basePos.z === z;
         await quadro();
       }
