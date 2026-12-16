@@ -159,7 +159,6 @@
       this.ativo = false;
       this.apagando = 0;
       this.estado = null;
-      this.apagando = 0;
       this.restaurarAlvo();
       this.grupo.visible = false;
       this.limparChamas();
@@ -251,7 +250,7 @@
           });
           if (coroa) {
             material.color.set('#d90467');
-            // Preserva a silhueta alfa do atlas com a cor carmim em toda a sua extensão.
+            // Preserva a silhueta alfa do atlas com a cor carmim em toda a sua extensÃ£o.
             material.onBeforeCompile = shader => {
               shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
                 '#include <map_fragment>\ndiffuseColor.rgb = diffuse;');
