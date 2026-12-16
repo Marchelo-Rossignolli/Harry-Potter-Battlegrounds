@@ -300,6 +300,7 @@
         this.acelerar(eixoX, eixoZ, dt);
         if (this.atual.x || this.atual.z) this.andar(this.atual.x, this.atual.z, dt);
       }
+      if (this.el.sceneEl.renderer.xr.isPresenting) this.conterCabeca();
       this.atualizarVinheta(dt);
     },
 
@@ -406,8 +407,34 @@
     },
 
     posicaoCabeca(alvo) {
+      const scene = this.el.sceneEl;
+      const xr = scene.renderer?.xr;
+      const space = xr?.isPresenting && xr.getReferenceSpace();
+      let pose = null;
+      if (space && scene.frame?.getViewerPose) {
+        try { pose = scene.frame.getViewerPose(space); } catch (erro) { /* fora do quadro XR */ }
+      }
+      if (pose) {
+        const {x, y, z} = pose.transform.position;
+        this.el.object3D.updateWorldMatrix(true, false);
+        return alvo.set(x, y, z).applyMatrix4(this.el.object3D.matrixWorld);
+      }
       this.head.object3D.updateWorldMatrix(true, false);
       return this.head.object3D.getWorldPosition(alvo);
+    },
+
+    // Impede que o deslocamento físico (roomscale) leve a cabeça para dentro de paredes ou obstáculos,
+    // empurrando o rig de volta pelos mesmos limites da locomoção.
+    conterCabeca() {
+      const cabeca = this.posicaoCabeca(this.cabeca);
+      const [nx, nz] = this.resolver(cabeca.x, cabeca.z);
+      const dx = nx - cabeca.x;
+      const dz = nz - cabeca.z;
+      if (Math.hypot(dx, dz) > 1e-5) {
+        this.el.object3D.position.x += dx;
+        this.el.object3D.position.z += dz;
+        this.el.object3D.updateWorldMatrix(true, false);
+      }
     },
 
     // Gira o rig em torno da cabeça, para que o jogador não seja arrastado de lado.
