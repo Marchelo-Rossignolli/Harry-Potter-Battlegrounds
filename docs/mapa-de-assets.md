@@ -16,7 +16,7 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | Ícones de estado de voz (`src/assets/textures/voz/`) | 3 | `.png` (256 × 256 px) | 3 ativas em `reforco-voz.js` |
 | Brasões das casas (`src/assets/textures/brasoes/`) | 8 | 4 `.svg` (vetorial) + 4 `.png` (512 × 512 px RGBA) | 4 `.png` ativos em `estandarte-casa.js` (tribuna e aba Casa do painel); 4 `.svg` de origem |
 | Estandartes anteriores com iniciais (`src/assets/textures/casas/`) | 4 | `.png` (512 × 1024 px) | Substituídos pela composição com brasões em `estandarte-casa.js` (mantidos como histórico) |
-| Desenhos de conceito (`src/assets/conceito-feitico/`) | 8 | `.tiff` (2304 × 1440 px) | Referência de design (não carregados em execução) |
+| Desenhos de conceito (`docs/assets/conceito-feitico/`) | 8 | `.tiff` (2304 × 1440 px) | Referência de design (não carregados em execução) |
 | Recursos procedurais em código (`src/js/components/` e `src/index.html`) | 11 grupos | Three.js / Canvas 2D / A-Frame | Ativos em tempo de execução |
 
 > **Observação sobre áudio:** até a Entrega 03 não há diretório `src/assets/audio/` nem arquivos sonoros versionados; a interação por voz utiliza exclusivamente a *Web Speech API* (`src/js/components/comando-voz.js`) com retorno visual pelos ícones de estado em `src/assets/textures/voz/`.
@@ -86,18 +86,18 @@ Os quatro brasões heráldicos utilizam o mesmo contorno de escudo, a mesma mold
 
 > **Nota sobre `src/assets/textures/casas/`:** os quatro arquivos anteriores com iniciais (`estandarte-grifinoria.png`, `estandarte-sonserina.png`, `estandarte-corvinal.png` e `estandarte-lufa-lufa.png`, 512 × 1024 px) deixaram de ser carregados em cena após a substituição pelos brasões completos compostos em `src/js/components/estandarte-casa.js`.
 
-### 1.6. Desenhos de conceito dos feitiços (`src/assets/conceito-feitico/`)
+### 1.6. Desenhos de conceito dos feitiços (`docs/assets/conceito-feitico/`)
 
 | Arquivo | Tipo | Onde é usado no jogo |
 | --- | --- | --- |
-| `src/assets/conceito-feitico/ascendio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.559 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` para *Levioso* e convertido em `docs/assets/moodboard/conceito-levioso.png` |
-| `src/assets/conceito-feitico/bombarda.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.819 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-bombarda.png` |
-| `src/assets/conceito-feitico/crucio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.873 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-crucio.png` |
-| `src/assets/conceito-feitico/expelliarmus.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.406 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-expelliarmus.png` |
-| `src/assets/conceito-feitico/WingardiumLeviosa.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.924 KB) | Referência de design (não carregado em execução); base do gesto e do laço de *Wingardium Leviosa* em `tracado-varinha.js` e `efeitos-laco.js` |
-| `src/assets/conceito-feitico/Accio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.016 KB) | Referência de design (não carregado em execução); base do gesto e da puxada de *Accio* em `tracado-varinha.js` e `efeitos-laco.js` |
-| `src/assets/conceito-feitico/Confringo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.364 KB) | Referência de design (não carregado em execução); base do gesto, projétil e queimadura de *Confringo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `queimando.js` |
-| `src/assets/conceito-feitico/Diffindo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.085 KB) | Referência de design (não carregado em execução); base do gesto, orientação e corte de *Diffindo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `alvo-boneco.js` |
+| `docs/assets/conceito-feitico/ascendio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.559 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` para *Levioso* e convertido em `docs/assets/moodboard/conceito-levioso.png` |
+| `docs/assets/conceito-feitico/bombarda.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.819 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-bombarda.png` |
+| `docs/assets/conceito-feitico/crucio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.873 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-crucio.png` |
+| `docs/assets/conceito-feitico/expelliarmus.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.406 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-expelliarmus.png` |
+| `docs/assets/conceito-feitico/WingardiumLeviosa.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.924 KB) | Referência de design (não carregado em execução); base do gesto e do laço de *Wingardium Leviosa* em `tracado-varinha.js` e `efeitos-laco.js` |
+| `docs/assets/conceito-feitico/Accio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.016 KB) | Referência de design (não carregado em execução); base do gesto e da puxada de *Accio* em `tracado-varinha.js` e `efeitos-laco.js` |
+| `docs/assets/conceito-feitico/Confringo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.364 KB) | Referência de design (não carregado em execução); base do gesto, projétil e queimadura de *Confringo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `queimando.js` |
+| `docs/assets/conceito-feitico/Diffindo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.085 KB) | Referência de design (não carregado em execução); base do gesto, orientação e corte de *Diffindo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `alvo-boneco.js` |
 
 ---
 

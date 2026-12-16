@@ -1,7 +1,7 @@
 /**
  * Componente A-Frame: alvo-boneco
  * Controla a vida, a barra de vida, as reações físicas cinemáticas e os efeitos visuais de um boneco,
- * a partir dos conceitos desenhados em src/assets/conceito-feitico/. Cada entidade tem a sua
+ * a partir dos conceitos desenhados em docs/assets/conceito-feitico/. Cada entidade tem a sua
  * instância, sem estado compartilhado: o boneco de palha (#training-dummy), o espantalho do treino
  * do Protego (#lancador-treino) e o da prova (#espantalho).
  *

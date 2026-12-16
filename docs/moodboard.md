@@ -49,7 +49,7 @@ As folhas conceituais aproximam o movimento da varinha da silhueta do efeito. As
 | [![Folha de Confringo com traço em Z e chama selvagem em camadas que estoura e envolve o alvo.](assets/moodboard/conceito-confringo.png)](assets/moodboard/conceito-confringo.png) | [![Folha de Diffindo com gesto em N de dois ângulos agudos e efeito de lâmina cortando o ar conforme a varinha.](assets/moodboard/conceito-diffindo.png)](assets/moodboard/conceito-diffindo.png) |
 | O gesto em `Z` dispara uma chama frenética em camadas quentes que explode no impacto e espalha fogo contínuo pelo alvo. | O gesto em `N` dispara uma lâmina curva azul-safira orientada pelo movimento da varinha, produzindo um corte limpo no alvo. |
 
-A folha de *Levioso* corresponde ao arquivo de origem `ascendio.tiff`. *Diffindo* substitui *Sectumsempra* na Entrega 03; *Sectumsempra* foi descartado do planejamento, e sua textura original permanece preservada sem uso na cena. [Desenhos originais](../src/assets/conceito-feitico/) · [Cores dos traçados](../src/js/components/tracado-varinha.js)
+A folha de *Levioso* corresponde ao arquivo de origem `ascendio.tiff`. *Diffindo* substitui *Sectumsempra* na Entrega 03; *Sectumsempra* foi descartado do planejamento, e sua textura original permanece preservada sem uso na cena. [Desenhos originais](assets/conceito-feitico/) · [Cores dos traçados](../src/js/components/tracado-varinha.js)
 
 ## Paleta dos oito feitiços e duas intensidades
 
