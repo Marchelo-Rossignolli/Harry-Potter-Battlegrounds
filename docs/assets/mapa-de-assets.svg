@@ -462,7 +462,7 @@
         <text x="1726" y="906" class="mono-sm" style="font-size:10px">Diffindo.tiff</text>
         
     <rect x="1300" y="920" width="544" height="30" rx="8" fill="#eef2ea" stroke="#d4dbce" stroke-width="1"/>
-    <text x="1572" y="939" text-anchor="middle" class="item-sub" style="font-size:12.5px">Referência de design em src/assets/conceito-feitico/ (fora do runtime)</text>
+    <text x="1572" y="939" text-anchor="middle" class="item-sub" style="font-size:12.5px">Referência de design em docs/assets/conceito-feitico/ (fora do runtime)</text>
     
     <rect x="56" y="986" width="1808" height="70" rx="12" fill="#1a302f"/>
     <rect x="56" y="986" width="9" height="70" rx="4" fill="#d3ac69"/>
