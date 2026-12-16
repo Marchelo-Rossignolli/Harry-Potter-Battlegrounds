@@ -120,12 +120,19 @@ async function preparar(page) {
         const acertou = await qa.ate(() => acerto, 4000);
         scene.removeEventListener('feitico-acerto', ouvir);
         if (!acertou) return { acertou };
-        await qa.ate(() => fx.transientBursts.some(b => /^spell-impact-/.test(b.group.name) && b.elapsed > 0.1), 400);
+        // O impacto é o desenho procedural ou a peça do modelo de efeito (GLB): `spell-impact-*` em
+        // efeitos-feiticos ou a peça `impacto` que o próprio alvo-boneco desenha (Confringo, Bombarda).
+        await qa.ate(() => fx.transientBursts.some(b => /^spell-impact-/.test(b.group.name) && b.elapsed > 0.1) ||
+          fx.efeitosModelo.some(i => /^spell-impact-/.test(i.raiz.name) && i.tempo > 0.1) ||
+          (alvo.components['alvo-boneco']?.efeitosModelo || []).some(i => i.peca === 'impacto' && i.tempo > 0.1), 400);
         await esperar(60);
         return { acertou, ...qa.medir(() => qa.novas(antes), centro) };
       }
     };
     qa.espantalho.object3D.updateMatrixWorld(true);
+    // O jogador posicionado pelos casos pode ficar sobre a marca da prova; se ela começasse, moveria o
+    // espantalho no meio de um caso e apagaria o fogo do Confringo antes da medida.
+    qa.prova.data.tempoMarca = Infinity;
   });
 }
 

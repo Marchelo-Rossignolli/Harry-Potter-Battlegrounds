@@ -176,7 +176,7 @@ function servir(req, res) {
     await reset();
     await disparar('diffindo', 'completa', { corte: { angulo: 57 } });
     await esperar(500);
-    let corte = await page.evaluate(() => ({ cortes: qa.cortes.map(c => [c.angulo, c.conjuracao, Boolean(c.alvo)]), rasgos: qa.boneco.components['alvo-boneco'].rasgos.length }));
+    let corte = await page.evaluate(() => ({ cortes: qa.cortes.map(c => [c.angulo, c.conjuracao, Boolean(c.alvo)]), rasgos: (b => b.rasgos.length + b.efeitosModelo.filter(i => i.feitico === 'diffindo' && i.peca === 'marca').length)(qa.boneco.components['alvo-boneco']) }));
     console.log('diffindo completo', corte);
     corte.cortes = corte.cortes.map(c => [+c[0].toFixed(3), c[1], c[2]]);
     assert.deepEqual(corte.cortes, [[57, 'completa', true]]); assert.equal(corte.rasgos, 1);

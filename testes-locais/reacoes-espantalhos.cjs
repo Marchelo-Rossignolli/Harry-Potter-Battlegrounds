@@ -66,10 +66,16 @@ ambiente.comNavegador(async (navegador, base) => {
   };
 
   const ESPANTALHOS = ['lancador-treino', 'espantalho'];
-  const marcas = {   // sinal visual próprio do feitiço, no instante da reação
-    levioso: c => c.leviosoAuraGroup.visible, crucio: c => c.crucioAuraGroup.visible,
-    bombarda: c => c.activeBursts.length > 0, confringo: c => c.activeBursts.length > 0 && c.el.components.queimando?.ativo === true,
-    diffindo: c => c.rasgos.length > 0, glacius: c => c.geloGroup.visible,
+  // Sinal visual próprio do feitiço, no instante da reação: o desenho procedural ou a peça do modelo de
+  // efeito (GLB) em cena no boneco. As funções vão como texto para a página: cada uma é completa.
+  const marcas = {
+    levioso: c => c.leviosoAuraGroup.visible,
+    crucio: c => c.crucioAuraGroup.visible || c.efeitosModelo.some(i => i.feitico === 'crucio' && i.peca === 'marca' && i.raiz.parent),
+    bombarda: c => c.activeBursts.length > 0,
+    confringo: c => (c.activeBursts.length > 0 || c.efeitosModelo.some(i => i.feitico === 'confringo' && i.peca === 'impacto' && i.raiz.parent)) &&
+      c.el.components.queimando?.ativo === true,
+    diffindo: c => c.rasgos.length > 0 || c.efeitosModelo.some(i => i.feitico === 'diffindo' && i.peca === 'marca' && i.raiz.parent),
+    glacius: c => c.geloGroup.visible,
     expelliarmus: c => c.expelliarmusState !== null && c.propWandGroup.visible && c.varinhaModelo.length === 2 &&
       c.varinhaModelo.every(m => !m.visible),
     depulso: c => c.empurraoState !== null
@@ -185,6 +191,7 @@ ambiente.comNavegador(async (navegador, base) => {
     const quadros = async n => { while (n--) await new Promise(r => requestAnimationFrame(r)); };
     const limpo = () => !c.leviosoState && !c.crucioState && !c.accioState && !c.congeladoState && !c.recuoState &&
       !c.empurraoState && !c.expelliarmusState && !c.rasgos.length && !c.geloGroup.visible && !c.crucioAuraGroup.visible &&
+      !c.crucioModelo && !c.efeitosModelo.some(i => i.raiz.parent === c.attachedFxGroup) &&
       !c.leviosoAuraGroup.visible && !c.el.components.queimando?.ativo && c.varinhaModelo.every(m => m.visible);
     p.iniciar([['crucio', 'confringo'], ['levioso', 'bombarda', 'diffindo'], ['confringo', 'expelliarmus', 'crucio', 'accio']]);
     await quadros(2);

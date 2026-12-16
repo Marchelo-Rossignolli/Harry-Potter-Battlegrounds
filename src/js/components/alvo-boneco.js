@@ -32,6 +32,10 @@
  * 9. depulso (#e879f9, PROVISÓRIO): quebra o gelo do Glacius na hora, empurra o boneco para longe do
  *    jogador, mais que o Expelliarmus, e desfaz a puxada do Accio. Glacius e Depulso ainda não causam dano (reação mínima).
  *
+ * Modelos de efeito: com o GLB do feitiço pronto (`AFRAME.components['efeitos-feiticos'].modelos`),
+ * a peça `impacto` substitui o estouro do Confringo e a peça `marca` substitui o rasgo do Diffindo e a
+ * marca do Crucio. Sem o modelo, ficam os desenhos procedurais. A reação do corpo não muda.
+ *
  * Eventos recebidos no boneco: `feitico-acerto`, `objeto-impacto` {objeto, dano, conjuracao},
  * `accio-puxada` e `feitico-dano` {dano, feitico, conjuracao, origem}. Na cena: `feitico-conjuracao` com `momento: 'voz'` promove o último
  * acerto simples do feitiço, aplicando a diferença de dano e o bônus da completa.
@@ -177,6 +181,9 @@
       this.congeladoState = null;
       this.activeBursts = [];
       this.rasgos = [];
+      // Peças dos modelos de efeito em cena (ver `instanciarModelo`).
+      this.efeitosModelo = [];
+      this.crucioModelo = null;
 
       // Geometrias compartilhadas
       this.sharedBurstGeos = {
@@ -240,6 +247,8 @@
       this.el.removeEventListener('accio-puxada', this.onAccioPuxada);
       this.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
       this.resetDummyImmediate();
+      this.efeitosModelo.forEach(instancia => instancia.remover());
+      this.efeitosModelo = [];
       for (const explosao of this.activeBursts) this.worldFxGroup.add(explosao.group);
       for (const grupo of [this.worldFxGroup, this.attachedFxGroup, this.barra?.grupo]) {
         if (!grupo) continue;
@@ -349,6 +358,9 @@
       this.basePos.copy(o.position);
       this.baseRot.copy(o.rotation);
       for (const explosao of this.activeBursts) this.sceneEl.object3D.attach(explosao.group);
+      for (const instancia of this.efeitosModelo) {
+        if (instancia.raiz.parent === this.worldFxGroup) this.sceneEl.object3D.attach(instancia.raiz);
+      }
       this.worldFxGroup.position.copy(this.basePos);
       this.worldFxGroup.rotation.y = this.baseRot.y;
       this.descongelar();
@@ -625,6 +637,7 @@
       this.danosContinuos = [];
       this.leviosoAuraGroup.visible = false;
       this.crucioAuraGroup.visible = false;
+      this.encerrarModeloCrucio();
       this.dummyEl.components?.queimando?.apagar?.();
       // Puxado pelo Accio, cai onde está e só volta à base depois de se levantar.
       if (this.accioState) this.accioState.fase = 'caido';
@@ -761,7 +774,7 @@
       } else if (key === 'bombarda') {
         this.triggerBombarda(hitPoint, completa);
       } else if (key === 'crucio') {
-        this.triggerCrucio(completa, opcoes.promocao);
+        this.triggerCrucio(completa, opcoes.promocao, direcao);
       } else if (key === 'expelliarmus') {
         this.triggerExpelliarmus(direcao, completa, opcoes.promocao);
       } else if (key === 'confringo') {
@@ -1084,9 +1097,83 @@
      * CRUCIO: contrações enquanto o feixe dura (~2 s) e marca verde até o fim do dano contínuo.
      * Na promoção, o estado em andamento passa a completo e a marca dura até o novo fim.
      */
-    triggerCrucio(completa, promocao) {
+    /**
+     * Clona a peça do modelo de efeito do feitiço em `opcoes.pai` ({pai, posicao, quaternion ou
+     * direcao, escala, completa}) e a guarda para o tick. Sem o modelo pronto, devolve null e quem
+     * chama desenha o efeito procedural.
+     */
+    instanciarModelo(feitico, peca, opcoes) {
+      const modelos = AFRAME.components['efeitos-feiticos']?.modelos;
+      if (!modelos) return null;
+      const quaternion = opcoes.quaternion || (opcoes.direcao ? modelos.orientacao(opcoes.direcao) : null);
+      const instancia = modelos.instanciar(feitico, peca, { ...opcoes, quaternion });
+      if (instancia) this.efeitosModelo.push(instancia);
+      return instancia;
+    },
+
+    /**
+     * Tronco do boneco no espaço do próprio elemento, para efeitos presos ao corpo (o fogo do
+     * `queimando`): {x, z (centro), meiaLargura, meiaProfundidade, quadril, cintura, ombro, topo}.
+     * Medido uma vez nos vértices do modelo; a largura vem da cintura, sem os braços. Null sem o modelo.
+     */
+    troncoLocal() {
+      const malha = this.el.getObject3D('mesh');
+      if (!malha) return null;
+      if (this.tronco && this.troncoMalha === malha) return this.tronco;
+      const objeto = this.el.object3D;
+      objeto.updateWorldMatrix(true, true);
+      const inversa = objeto.matrixWorld.clone().invert();
+      const matriz = new THREE.Matrix4();
+      const v = new THREE.Vector3();
+      const pontos = [];
+      malha.traverse(n => {
+        const posicoes = n.isMesh && n.geometry?.attributes?.position;
+        if (!posicoes) return;
+        matriz.multiplyMatrices(inversa, n.matrixWorld);
+        for (let i = 0; i < posicoes.count; i++) {
+          v.fromBufferAttribute(posicoes, i).applyMatrix4(matriz);
+          pontos.push(v.x, v.y, v.z);
+        }
+      });
+      if (!pontos.length) return null;
+      let base = Infinity;
+      let topo = -Infinity;
+      for (let i = 1; i < pontos.length; i += 3) {
+        base = Math.min(base, pontos[i]);
+        topo = Math.max(topo, pontos[i]);
+      }
+      const altura = topo - base;
+      // Cintura: faixa de 46 % a 54 % da altura, abaixo das mãos pendentes.
+      const faixa = new THREE.Box3();
+      for (let i = 0; i < pontos.length; i += 3) {
+        const y = pontos[i + 1];
+        if (y >= base + 0.46 * altura && y <= base + 0.54 * altura) faixa.expandByPoint(v.set(pontos[i], y, pontos[i + 2]));
+      }
+      if (faixa.isEmpty()) return null;
+      this.troncoMalha = malha;
+      this.tronco = {
+        x: (faixa.min.x + faixa.max.x) / 2,
+        z: (faixa.min.z + faixa.max.z) / 2,
+        meiaLargura: (faixa.max.x - faixa.min.x) / 2,
+        meiaProfundidade: (faixa.max.z - faixa.min.z) / 2,
+        quadril: base + 0.42 * altura,
+        cintura: base + 0.54 * altura,
+        ombro: base + 0.7 * altura,
+        topo
+      };
+      return this.tronco;
+    },
+
+    /** A marca do Crucio em modelo começa a sumir. */
+    encerrarModeloCrucio() {
+      if (this.crucioModelo) this.crucioModelo.encerrar();
+      this.crucioModelo = null;
+    },
+
+    triggerCrucio(completa, promocao, direcao) {
       if (promocao && this.crucioState) {
         this.crucioState.completa = true;
+        if (this.crucioModelo) this.crucioModelo.escala.setScalar(1.3);
         return;
       }
       this.crucioState = {
@@ -1095,7 +1182,20 @@
         residualDuration: 2.0,
         completa
       };
-      this.crucioAuraGroup.visible = true;
+      this.encerrarModeloCrucio();
+      // Peito aberto (+Z da peça) voltado para quem lançou, só no giro em Y.
+      let quaternion = null;
+      if (direcao && Math.hypot(direcao.x, direcao.z) > 1e-6) {
+        const mundo = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-direcao.x, -direcao.z));
+        quaternion = this.dummyEl.object3D.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mundo);
+      }
+      // Arcos 6 cm à frente (+Z da peça, para quem lançou), para não sumirem atrás do corpo.
+      const posicao = this.crucioAuraGroup.position.clone()
+        .add(new THREE.Vector3(0, 0, 0.06).applyQuaternion(quaternion || new THREE.Quaternion()));
+      this.crucioModelo = this.instanciarModelo('crucio', 'marca', {
+        pai: this.attachedFxGroup, posicao, quaternion, escala: completa ? 1.3 : 1, completa
+      });
+      this.crucioAuraGroup.visible = !this.crucioModelo;
     },
 
     /**
@@ -1147,6 +1247,9 @@
       const escala = completa ? 1.35 : 0.85;
       // O grupo de efeitos acompanha o giro da base; a direção vem no mundo.
       const direcaoLocal = direcao.clone().applyQuaternion(this.worldFxGroup.quaternion.clone().invert());
+      if (this.instanciarModelo('confringo', 'impacto', {
+        pai: this.worldFxGroup, posicao: grupo.position, direcao: direcaoLocal, escala, completa
+      })) return;
 
       const flashMat = new THREE.MeshBasicMaterial({ color: '#ff7b00', transparent: true, opacity: 0.85, depthWrite: false });
       const flash = new THREE.Mesh(this.sharedBurstGeos.flash, flashMat);
@@ -1209,6 +1312,21 @@
       grupo.quaternion.copy(quaternionBoneco.invert().multiply(quaternionMundo));
       grupo.rotateZ(angulo);
       const comprimento = completa ? 0.75 : 0.3;
+      // A marca simples fica 1,3× mais espessa (Y) para o fio claro não se partir de longe.
+      const marca = this.instanciarModelo('diffindo', 'marca', {
+        pai: this.attachedFxGroup, posicao: ponto, quaternion: grupo.quaternion,
+        escala: [comprimento, comprimento * (completa ? 1 : 1.3), comprimento], completa
+      });
+      if (marca) {
+        const marcas = this.efeitosModelo.filter(i => i.feitico === 'diffindo' && i.peca === 'marca');
+        while (marcas.length > 6) {
+          const antiga = marcas.shift();
+          antiga.remover();
+          this.efeitosModelo.splice(this.efeitosModelo.indexOf(antiga), 1);
+        }
+        this.estourarPalha(worldHitPoint, completa ? 12 : 6);
+        return;
+      }
       grupo.scale.set(0.05, comprimento * (completa ? 0.16 : 0.12), 1);
 
       const camada = (cor, sx, sy, z, opacidade) => {
@@ -1259,6 +1377,13 @@
         this.barra.fantasmaTempo = 1;
       }
       while (this.rasgos?.length) this.removerRasgo(0);
+      this.crucioModelo = null;
+      for (let i = (this.efeitosModelo?.length || 0) - 1; i >= 0; i--) {
+        const instancia = this.efeitosModelo[i];
+        if (instancia.raiz.parent !== this.attachedFxGroup) continue;
+        instancia.remover();
+        this.efeitosModelo.splice(i, 1);
+      }
 
       if (this.dummyEl && this.dummyEl.object3D) {
         this.dummyEl.object3D.position.copy(this.basePos);
@@ -1411,7 +1536,18 @@
         } else {
           this.crucioAuraGroup.visible = false;
           this.crucioState = null;
+          this.encerrarModeloCrucio();
           this.el.emit('boneco-reset', { feitico: 'crucio' }, true);
+        }
+      }
+
+      // Marca do Crucio em modelo: some com o dano residual e pulsa a cada parcela.
+      if (this.crucioModelo) {
+        const st = this.crucioState;
+        if (!st) this.encerrarModeloCrucio();
+        else if (st.elapsed > st.activeDuration) {
+          const fade = Math.min(1, Math.max(0, st.activeDuration + st.residualDuration - st.elapsed));
+          this.crucioModelo.fator = (0.5 + 0.5 * (this.pulsoCrucio || 0)) * fade;
         }
       }
 
@@ -1587,6 +1723,9 @@
         r.materiais.forEach((m, k) => { m.opacity = [0.95, 0.98, 1][k] * fade; });
         if (r.elapsed >= r.duracao) this.removerRasgo(i);
       }
+
+      // 9. Peças dos modelos de efeito.
+      AFRAME.components['efeitos-feiticos']?.modelos?.animar(this.efeitosModelo, dt);
 
       // Tremor pedido por fora (retorno de acerto da prova).
       if (this.tremor > 0 && !this.quedaState) {

@@ -13,41 +13,54 @@
  *
  * Um objeto que quebra (`objeto-quebrado` no próprio elemento) apaga as chamas na hora.
  *
+ * Visual: três focos de fogo sólidos, nos dois flancos e no ombro, defasados em profundidade e
+ * ajustados ao volume do alvo; brasas sobem ao acender e a cada pulso de dano. Num boneco
+ * (`alvo-boneco.troncoLocal()`), os focos seguem o tronco: flanco esquerdo na cintura, flanco
+ * direito no quadril e ombro direito à frente, com o peito livre; a ponta da chama, mesmo no
+ * pulso, não passa do topo do boneco. Nos demais alvos, os focos seguem a caixa do objeto. Com o modelo do
+ * Confringo pronto (`AFRAME.components['efeitos-feiticos'].modelos`), focos e brasas usam as
+ * peças `chama` e `brasa`; sem ele, cones e octaedros procedurais. Nenhuma peça se vira para a câmera.
+ *
  * Uso: `el.setAttribute('queimando', '')` e `el.components.queimando.acender('simples' | 'completa')`.
  */
 (() => {
-  const TEXTURA_BRASA = 'assets/textures/efeitos/brasa-confringo.png';
-  // Arte do Design para as chamas; enquanto não existir, as chamas são cones procedurais.
-  const TEXTURA_CHAMA = 'assets/textures/efeitos/chama-queimando.png';
   const PALETA = ['#ff7b00', '#d90467', '#ffb347', '#fff6cc'];
   const PADRAO = {
     simples: { total: 3, duracao: 3, intervalo: 3 },
     completa: { total: 9, duracao: 9, intervalo: 3 }
   };
-  let texturaBrasa = null;
-  let texturaChama = null;
-  let chamaPronta = false;
-  let geometriaChama = null;
-  let geometriaPlanoChama = null;
-  let geometriaBrasa = null;
+  // Focos em frações da caixa do alvo: x e z a partir do centro (meia largura e meia profundidade),
+  // y a partir da base. Dois flancos e o ombro, cada um numa profundidade.
+  const FOCOS = [
+    { x: -0.85, y: 0.42, z: 0.45, fase: 0 },
+    { x: 0.85, y: 0.55, z: -0.35, fase: 2.1 },
+    { x: 0.75, y: 0.8, z: 0.1, fase: 4.3 }
+  ];
+  // Focos num boneco, em frações do tronco (x e z) e na altura indicada (`quadril`, `cintura`, `ombro`).
+  // O modelo olha para +Z: o foco do ombro fica à frente da ombreira (z além da cintura), visível de frente.
+  const FOCOS_TRONCO = [
+    { x: -0.9, altura: 'cintura', z: 0.4, fase: 0 },
+    { x: 0.9, altura: 'quadril', z: -0.4, fase: 2.1 },
+    { x: 0.7, altura: 'ombro', z: 1.25, fase: 4.3 }
+  ];
+  // Maior fator de altura do tremor e do pulso no tick (0,85 + 0,12 + 0,06 + 0,35).
+  const PICO_CHAMA = 1.38;
+  const ALTURA_CHAMA_MODELO = 0.72; // altura da peça `chama` no arquivo, em metros
+  let geometrias = null;
 
   function recursos() {
-    if (!texturaBrasa) {
-      texturaBrasa = new THREE.TextureLoader().load(TEXTURA_BRASA);
-      texturaBrasa.colorSpace = THREE.SRGBColorSpace;
-      texturaBrasa.userData = { shared: true };
-      geometriaChama = new THREE.ConeGeometry(0.045, 0.2, 7, 1, true);
-      geometriaChama.translate(0, 0.1, 0);
-      geometriaChama.userData = { shared: true };
-      geometriaBrasa = new THREE.PlaneGeometry(1, 1);
-      geometriaBrasa.userData = { shared: true };
-      geometriaPlanoChama = new THREE.PlaneGeometry(0.16, 0.24);
-      geometriaPlanoChama.translate(0, 0.12, 0);
-      geometriaPlanoChama.userData = { shared: true };
-      texturaChama = new THREE.TextureLoader().load(TEXTURA_CHAMA, () => { chamaPronta = true; }, undefined, () => {});
-      texturaChama.colorSpace = THREE.SRGBColorSpace;
-      texturaChama.userData = { shared: true };
-    }
+    if (geometrias) return;
+    const externa = new THREE.ConeGeometry(0.07, 0.26, 6);
+    externa.translate(0, 0.13, 0);
+    const interna = new THREE.ConeGeometry(0.035, 0.16, 6);
+    interna.translate(0, 0.08, 0);
+    const brasa = new THREE.OctahedronGeometry(0.018, 0);
+    geometrias = { externa, interna, brasa };
+    Object.values(geometrias).forEach(g => { g.userData = { shared: true }; });
+  }
+
+  function modelos() {
+    return AFRAME.components['efeitos-feiticos']?.modelos || null;
   }
 
   function parametros(conjuracao) {
@@ -156,55 +169,117 @@
 
     limparChamas() {
       for (const item of [...this.chamas, ...this.brasas]) {
-        this.grupo.remove(item.mesh);
-        item.mat.dispose();
+        if (item.modelo) item.modelo.remover();
+        else {
+          this.grupo.remove(item.mesh);
+          item.materiais.forEach(m => m.dispose());
+        }
       }
       this.chamas = [];
       this.brasas = [];
     },
 
-    /** Chamas distribuídas sobre o alvo: poucas na simples, muitas e altas na completa. */
+    /** Três focos de fogo sólidos sobre o alvo, maiores na completa. */
     montarChamas(tipo) {
       this.limparChamas();
       const caixa = this.caixaLocal();
+      this.caixa = caixa;
       const tamanho = caixa.getSize(new THREE.Vector3());
       const centro = caixa.getCenter(new THREE.Vector3());
       const completa = tipo === 'completa';
-      const quantidade = completa ? 16 : 6;
-      const escala = (completa ? 1.25 : 0.8) * THREE.MathUtils.clamp(Math.max(tamanho.x, tamanho.z) / 0.6, 0.6, 1.6);
-      for (let i = 0; i < quantidade; i++) {
-        const angulo = (i / quantidade) * Math.PI * 2 + (i % 2) * 0.4;
-        const altura = caixa.min.y + tamanho.y * (0.25 + 0.7 * ((i * 0.618) % 1));
-        const mat = new THREE.MeshBasicMaterial(chamaPronta
-          ? { map: texturaChama, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }
-          : { color: PALETA[i % PALETA.length], transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-        const mesh = new THREE.Mesh(chamaPronta ? geometriaPlanoChama : geometriaChama, mat);
-        mesh.name = 'spell-ignore-raycast';
-        mesh.position.set(centro.x + Math.cos(angulo) * tamanho.x * 0.5, altura, centro.z + Math.sin(angulo) * tamanho.z * 0.5);
-        mesh.scale.setScalar(escala * (0.7 + 0.5 * ((i * 0.37) % 1)));
-        this.grupo.add(mesh);
-        this.chamas.push({ mesh, mat, base: mesh.scale.x, fase: i * 1.7, plano: chamaPronta });
-      }
-      // Brasas (textura do Design) voltadas para o jogador, que pulsam a cada parcela de dano.
-      const brasas = completa ? 4 : 2;
-      for (let i = 0; i < brasas; i++) {
-        const mat = new THREE.MeshBasicMaterial({
-          map: texturaBrasa, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide
+      const tronco = this.el.components['alvo-boneco']?.troncoLocal?.() || null;
+      let altura;
+      let focos;
+      if (tronco) {
+        // Num boneco: ~0,24 m (simples) e ~0,3 m (completa) num tronco de 0,5 m de largura.
+        altura = (completa ? 0.3 : 0.24) * THREE.MathUtils.clamp(tronco.meiaLargura / 0.25, 0.7, 1.3);
+        focos = FOCOS_TRONCO.map(f => {
+          const y = tronco[f.altura];
+          return {
+            fase: f.fase,
+            posicao: new THREE.Vector3(tronco.x + f.x * tronco.meiaLargura, y, tronco.z + f.z * tronco.meiaProfundidade),
+            // A ponta, no pico do pulso, fica abaixo do topo do boneco.
+            altura: Math.min(altura, Math.max(0.05, (tronco.topo - 0.04 - y) / PICO_CHAMA))
+          };
         });
-        const mesh = new THREE.Mesh(geometriaBrasa, mat);
-        mesh.name = 'spell-ignore-raycast';
-        const angulo = (i / brasas) * Math.PI * 2 + 0.6;
-        mesh.position.set(
-          centro.x + Math.cos(angulo) * tamanho.x * 0.3,
-          caixa.min.y + tamanho.y * (0.45 + 0.3 * (i % 2)),
-          centro.z + Math.sin(angulo) * tamanho.z * 0.3 + tamanho.z * 0.3
-        );
-        const lado = (completa ? 0.26 : 0.18) * escala;
-        mesh.scale.setScalar(lado);
-        this.grupo.add(mesh);
-        this.brasas.push({ mesh, mat, base: lado, fase: i * 2.1 });
+      } else {
+        // Altura de cada foco: ~0,29 m (simples) e ~0,43 m (completa) num alvo de 0,6 m de largura e
+        // profundidade médias.
+        altura = (completa ? 0.43 : 0.29) * THREE.MathUtils.clamp((tamanho.x + tamanho.z) / 2 / 0.6, 0.6, 1.6);
+        focos = FOCOS.map(f => ({
+          fase: f.fase,
+          altura,
+          posicao: new THREE.Vector3(
+            centro.x + f.x * tamanho.x * 0.5,
+            caixa.min.y + f.y * tamanho.y,
+            centro.z + f.z * tamanho.z * 0.5
+          )
+        }));
+      }
+      this.alturaChama = altura;
+      const M = modelos();
+      for (const foco of focos) {
+        const posicao = foco.posicao;
+        const modelo = M?.instanciar('confringo', 'chama', {
+          // O tremor e o pulso ficam com o tick abaixo, dentro do limite de altura.
+          pai: this.grupo, posicao, escala: foco.altura / ALTURA_CHAMA_MODELO, completa, perfil: { pulso: null }
+        });
+        if (modelo) {
+          this.chamas.push({ modelo, base: foco.altura / ALTURA_CHAMA_MODELO, fase: foco.fase });
+          continue;
+        }
+        // Sem o modelo: línguas de fogo em cone, com núcleo claro por dentro.
+        const foco3d = new THREE.Group();
+        foco3d.position.copy(posicao);
+        const materiais = [];
+        const linguas = completa ? 3 : 2;
+        for (let i = 0; i < linguas; i++) {
+          const externa = new THREE.MeshBasicMaterial({ color: PALETA[i % 2], transparent: true, opacity: 0.92, depthWrite: false });
+          const interna = new THREE.MeshBasicMaterial({ color: PALETA[2 + (i % 2)], transparent: true, opacity: 0.95, depthWrite: false });
+          materiais.push(externa, interna);
+          const lingua = new THREE.Group();
+          lingua.add(new THREE.Mesh(geometrias.externa, externa), new THREE.Mesh(geometrias.interna, interna));
+          const a = i * 2.4 + foco.fase;
+          lingua.position.set(Math.cos(a) * 0.04 * i, 0, Math.sin(a) * 0.04 * i);
+          lingua.scale.setScalar(1 - 0.22 * i);
+          lingua.rotation.z = (i - 1) * 0.18;
+          foco3d.add(lingua);
+        }
+        foco3d.traverse(n => { if (n.isMesh) n.name = 'spell-ignore-raycast'; });
+        const base = foco.altura / 0.26;
+        foco3d.scale.setScalar(base);
+        this.grupo.add(foco3d);
+        this.chamas.push({ mesh: foco3d, materiais, base, fase: foco.fase });
       }
       this.pulsoVisual = 1;
+      this.soltarBrasas(completa ? 6 : 3);
+    },
+
+    /** Brasas que sobem a partir dos focos (ao acender e a cada pulso de dano). */
+    soltarBrasas(quantidade) {
+      if (!this.chamas.length) return;
+      const M = modelos();
+      const escala = this.alturaChama / 0.29;
+      for (let i = 0; i < quantidade; i++) {
+        const foco = this.chamas[i % this.chamas.length];
+        const origem = (foco.modelo ? foco.modelo.raiz : foco.mesh).position.clone();
+        origem.y += this.alturaChama * (0.3 + 0.4 * Math.random());
+        const velocidade = [(Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.45, (Math.random() - 0.5) * 0.3];
+        const modelo = M?.instanciar('confringo', 'brasa', {
+          pai: this.grupo, posicao: origem, escala, perfil: { velocidade }
+        });
+        if (modelo) {
+          this.brasas.push({ modelo });
+          continue;
+        }
+        const mat = new THREE.MeshBasicMaterial({ color: PALETA[i % 2 ? 2 : 3], transparent: true, opacity: 0.95, depthWrite: false });
+        const mesh = new THREE.Mesh(geometrias.brasa, mat);
+        mesh.name = 'spell-ignore-raycast';
+        mesh.position.copy(origem);
+        mesh.scale.setScalar(escala);
+        this.grupo.add(mesh);
+        this.brasas.push({ mesh, materiais: [mat], vel: new THREE.Vector3(...velocidade), vida: 0, duracao: 0.9, base: escala });
+      }
     },
 
     tick(time, delta) {
@@ -221,6 +296,7 @@
           e.aplicado = alvo;
           e.pulso++;
           this.pulsoVisual = 1;
+          this.soltarBrasas(e.conjuracao === 'completa' ? 3 : 2);
           this.el.emit('feitico-dano', { dano, feitico: 'confringo', conjuracao: e.conjuracao, origem: 'queimadura' }, true);
           if (!this.ativo) return; // o alvo pode ter apagado as chamas ao quebrar ou cair
         }
@@ -241,19 +317,40 @@
       this.pulsoVisual = Math.max(0, (this.pulsoVisual || 0) - dt * 2.5);
       const t = this.relogio;
       for (const c of this.chamas) {
-        const tremor = 0.75 + 0.35 * Math.sin(t * 17 + c.fase) + 0.15 * Math.sin(t * 31 + c.fase * 2);
-        c.mesh.scale.set(c.base * (0.9 + 0.1 * Math.sin(t * 13 + c.fase)), c.base * (tremor + 0.5 * this.pulsoVisual), c.base);
-        c.mat.opacity = 0.9 * fade;
+        const tremor = 0.85 + 0.12 * Math.sin(t * 17 + c.fase) + 0.06 * Math.sin(t * 31 + c.fase * 2);
+        const alto = c.base * (tremor + 0.35 * this.pulsoVisual);
+        if (c.modelo) {
+          c.modelo.escala.set(c.base * (0.95 + 0.05 * Math.sin(t * 13 + c.fase)), alto, c.base);
+          c.modelo.fator = fade;
+          c.modelo.atualizar(dt);
+          continue;
+        }
+        c.mesh.scale.set(c.base * (0.92 + 0.08 * Math.sin(t * 13 + c.fase)), alto, c.base);
+        c.mesh.children.forEach((lingua, k) => { lingua.rotation.y += dt * (1.5 + k); });
+        c.materiais.forEach((m, k) => { m.opacity = (k % 2 ? 0.95 : 0.92) * fade; });
       }
-      // Planos voltados para a câmera, no espaço local do alvo.
-      const camera = this.el.sceneEl.camera;
-      const voltado = camera ? camera.getWorldQuaternion(new THREE.Quaternion())
-        .premultiply(this.el.object3D.getWorldQuaternion(new THREE.Quaternion()).invert()) : null;
-      if (voltado) for (const c of this.chamas) if (c.plano) c.mesh.quaternion.copy(voltado);
-      for (const b of this.brasas) {
-        if (voltado) b.mesh.quaternion.copy(voltado);
-        b.mesh.scale.setScalar(b.base * (1 + 0.45 * this.pulsoVisual + 0.06 * Math.sin(t * 9 + b.fase)));
-        b.mat.opacity = 0.95 * fade;
+      for (let i = this.brasas.length - 1; i >= 0; i--) {
+        const b = this.brasas[i];
+        let viva;
+        if (b.modelo) {
+          b.modelo.fator = fade;
+          viva = b.modelo.atualizar(dt);
+          if (!viva) b.modelo.remover();
+        } else {
+          b.vida += dt;
+          b.mesh.position.addScaledVector(b.vel, dt);
+          b.mesh.rotation.x += dt * 3;
+          b.mesh.rotation.y += dt * 4;
+          const resto = 1 - b.vida / b.duracao;
+          b.mesh.scale.setScalar(b.base * (0.4 + 0.6 * Math.max(0, resto)));
+          b.materiais[0].opacity = 0.95 * Math.min(1, Math.max(0, resto) * 2.5) * fade;
+          viva = b.vida < b.duracao;
+          if (!viva) {
+            this.grupo.remove(b.mesh);
+            b.materiais[0].dispose();
+          }
+        }
+        if (!viva) this.brasas.splice(i, 1);
       }
     }
   });
