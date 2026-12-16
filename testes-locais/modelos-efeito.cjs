@@ -71,6 +71,8 @@ ambiente.comNavegador(async (navegador, base) => {
     pedidos++;
     return rota.fulfill({ status: 200, contentType: 'model/gltf-binary', body: glb });
   });
+  // Exercita o modelo e a geometria de reserva quando o atlas de chama falta.
+  await page.route('**/confringo-chama.webp', rota => rota.fulfill({ status: 404 }));
   await page.route('**/ensaio-ausente.glb', rota => rota.fulfill({ status: 404, body: '' }));
   await page.goto(base);
   await page.waitForFunction(() => document.querySelector('a-scene')?.renderStarted &&

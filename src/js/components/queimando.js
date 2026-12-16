@@ -13,13 +13,8 @@
  *
  * Um objeto que quebra (`objeto-quebrado` no próprio elemento) apaga as chamas na hora.
  *
- * Visual: três focos de fogo sólidos, nos dois flancos e no ombro, defasados em profundidade e
- * ajustados ao volume do alvo; brasas sobem ao acender e a cada pulso de dano. Num boneco
- * (`alvo-boneco.troncoLocal()`), os focos seguem o tronco: flanco esquerdo na cintura, flanco
- * direito no quadril e ombro direito à frente, com o peito livre; a ponta da chama, mesmo no
- * pulso, não passa do topo do boneco. Nos demais alvos, os focos seguem a caixa do objeto. Com o modelo do
- * Confringo pronto (`AFRAME.components['efeitos-feiticos'].modelos`), focos e brasas usam as
- * peças `chama` e `brasa`; sem ele, cones e octaedros procedurais. Nenhuma peça se vira para a câmera.
+ * Chama, fumaça e faíscas usam atlas em sprites orientados à câmera. Enquanto os atlas
+ * carregam ou se um deles faltar, os focos usam o modelo do Confringo ou a geometria procedural.
  *
  * Uso: `el.setAttribute('queimando', '')` e `el.components.queimando.acender('simples' | 'completa')`.
  */
@@ -47,6 +42,38 @@
   const PICO_CHAMA = 1.38;
   const ALTURA_CHAMA_MODELO = 0.72; // altura da peça `chama` no arquivo, em metros
   let geometrias = null;
+
+  const CARVAO = new THREE.Color('#1c140e');
+  const BRILHO = new THREE.Color('#ff7b00');
+  const CAMADAS = [
+    { nome: 'chama', fps: 16, escala: 1, y: 0, opacidade: 1 },
+    { nome: 'fumaca', fps: 12, escala: 1.25, y: 0.55, opacidade: 0.48 },
+    { nome: 'brasa', fps: 16, escala: 1.25, y: 0.25, opacidade: 0.9 },
+    { nome: 'coroa', fps: 16, escala: 1.22, y: 0, opacidade: 0.94 }
+  ];
+  const COLUNAS = 4, LINHAS = 4;
+  let carregamento;
+  let atlas;
+
+  function carregarAtlas() {
+    if (carregamento) return;
+    const loader = new THREE.TextureLoader();
+    carregamento = Promise.allSettled(['chama', 'fumaca', 'brasa'].map(nome =>
+      loader.loadAsync('assets/textures/efeitos/confringo-' + nome + '.webp')
+    )).then(resultados => {
+      if (resultados.some(r => r.status === 'rejected')) {
+        resultados.forEach(r => r.value?.dispose());
+        return;
+      }
+      atlas = resultados.map(r => {
+        const textura = r.value;
+        textura.colorSpace = THREE.SRGBColorSpace;
+        textura.generateMipmaps = false;
+        textura.minFilter = THREE.LinearFilter;
+        return textura;
+      });
+    });
+  }
 
   function recursos() {
     if (geometrias) return;
@@ -76,6 +103,8 @@
 
     init() {
       recursos();
+      carregarAtlas();
+      this.materiaisAlvo = [];
       this.ativo = false;
       this.relogio = 0;
       this.grupo = new THREE.Group();
@@ -93,7 +122,7 @@
     remove() {
       this.el.sceneEl.removeEventListener('feitico-conjuracao', this.onConjuracao);
       this.el.removeEventListener('objeto-quebrado', this.onQuebrado);
-      this.limparChamas();
+      this.apagar();
       if (this.grupo.parent) this.grupo.parent.remove(this.grupo);
     },
 
@@ -103,6 +132,9 @@
       this.estado = { conjuracao: tipo, ...parametros(tipo), elapsed: 0, aplicado: 0, pulso: 1, inicio: this.relogio, disparo };
       this.ativo = true;
       this.apagando = 0;
+      this.restaurarAlvo();
+      this.carbonizacao = 0;
+      this.prepararAlvo();
       this.montarChamas(tipo);
       this.grupo.visible = true;
       this.el.emit('queimando-inicio', { conjuracao: tipo }, false);
@@ -120,6 +152,8 @@
     apagar() {
       this.ativo = false;
       this.estado = null;
+      this.apagando = 0;
+      this.restaurarAlvo();
       this.grupo.visible = false;
       this.limparChamas();
     },
@@ -167,9 +201,76 @@
       return caixa;
     },
 
+    prepararAlvo() {
+      const raiz = this.el.getObject3D('mesh') || this.el.object3D;
+      const copias = new Map();
+      raiz.traverse(no => {
+        if (!no.isMesh || no.name === 'spell-ignore-raycast') return;
+        for (let pai = no; pai; pai = pai.parent) if (pai === this.grupo) return;
+        const original = no.material;
+        const copiar = material => {
+          if (!material?.color) return material;
+          if (!copias.has(material)) copias.set(material, material.clone());
+          return copias.get(material);
+        };
+        const copia = Array.isArray(original) ? original.map(copiar) : copiar(original);
+        no.material = copia;
+        this.materiaisAlvo.push({ no, original, copia });
+      });
+      this.cores = copias;
+    },
+
+    restaurarAlvo() {
+      for (const { no, original, copia } of this.materiaisAlvo) {
+        if (no.material === copia) no.material = original;
+      }
+      this.cores?.forEach(copia => copia.dispose());
+      this.cores = null;
+      this.materiaisAlvo.length = 0;
+    },
+
+    montarSprites(focos) {
+      for (const foco of focos) {
+        const camadas = CAMADAS.map((c, i) => {
+          const coroa = c.nome === 'coroa';
+          const mapa = atlas[coroa ? 0 : i].clone();
+          mapa.repeat.set(1 / COLUNAS, 1 / LINHAS);
+          mapa.needsUpdate = true;
+          const material = new THREE.SpriteMaterial({
+            map: mapa, transparent: true, depthWrite: false,
+            blending: c.nome === 'brasa' ? THREE.AdditiveBlending : THREE.NormalBlending
+          });
+          if (coroa) {
+            material.color.set('#d90467');
+            // Preserva a silhueta alfa do atlas com a cor carmim em toda a sua extens�o.
+            material.onBeforeCompile = shader => {
+              shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+                '#include <map_fragment>\ndiffuseColor.rgb = diffuse;');
+            };
+          }
+          const sprite = new THREE.Sprite(material);
+          if (coroa) sprite.renderOrder = -1;
+          sprite.name = 'spell-ignore-raycast';
+          sprite.center.set(0.5, 0);
+          sprite.position.copy(foco.posicao);
+          sprite.position.y += foco.altura * c.y;
+          sprite.scale.setScalar(foco.altura * c.escala);
+          this.grupo.add(sprite);
+          return sprite;
+        });
+        this.chamas.push({ camadas, fase: foco.fase });
+      }
+    },
+
     limparChamas() {
       for (const item of [...this.chamas, ...this.brasas]) {
-        if (item.modelo) item.modelo.remover();
+        if (item.camadas) {
+          for (const sprite of item.camadas) {
+            this.grupo.remove(sprite);
+            sprite.material.map.dispose();
+            sprite.material.dispose();
+          }
+        } else if (item.modelo) item.modelo.remover();
         else {
           this.grupo.remove(item.mesh);
           item.materiais.forEach(m => m.dispose());
@@ -217,6 +318,13 @@
         }));
       }
       this.alturaChama = altura;
+      if (atlas) {
+        if (!tronco) {
+          for (const foco of focos) foco.posicao.y = caixa.max.y + 0.005;
+        }
+        this.montarSprites(focos);
+        return;
+      }
       const M = modelos();
       for (const foco of focos) {
         const posicao = foco.posicao;
@@ -257,7 +365,7 @@
 
     /** Brasas que sobem a partir dos focos (ao acender e a cada pulso de dano). */
     soltarBrasas(quantidade) {
-      if (!this.chamas.length) return;
+      if (!this.chamas.length || this.chamas[0].camadas) return;
       const M = modelos();
       const escala = this.alturaChama / 0.29;
       for (let i = 0; i < quantidade; i++) {
@@ -302,7 +410,7 @@
         }
         if (e.elapsed >= e.duracao) {
           this.ativo = false;
-          this.apagando = 0.5;
+          this.apagando = 1.5;
           this.el.emit('queimando-fim', { conjuracao: e.conjuracao }, false);
         }
       } else {
@@ -313,10 +421,39 @@
         }
       }
 
-      const fade = this.ativo ? 1 : this.apagando / 0.5;
+      const fade = this.ativo ? 1 : THREE.MathUtils.clamp((this.apagando - 1) / 0.5, 0, 1);
       this.pulsoVisual = Math.max(0, (this.pulsoVisual || 0) - dt * 2.5);
       const t = this.relogio;
+      if (this.ativo) this.carbonizacao = Math.min(1, this.carbonizacao + dt / this.estado.duracao);
+      const k = 0.72 * Math.expm1(-3 * this.carbonizacao) / Math.expm1(-3);
+      const peso = k * (this.ativo ? 1 : Math.min(1, this.apagando));
+      const brilho = 0.18 * (1 - this.carbonizacao) * (0.7 + 0.3 * this.pulsoVisual) * fade;
+      const lancador = this.el.components['lancador-treino'];
+      this.cores?.forEach((copia, original) => {
+        copia.color.copy(original.color).lerp(CARVAO, peso);
+        if (original.emissive) {
+          copia.emissive.copy(original.emissive);
+          if (!lancador) {
+            copia.emissive.r += BRILHO.r * brilho;
+            copia.emissive.g += BRILHO.g * brilho;
+            copia.emissive.b += BRILHO.b * brilho;
+          }
+        }
+        if (original.emissiveIntensity !== undefined) copia.emissiveIntensity = original.emissiveIntensity;
+      });
+      if (atlas && this.ativo && !this.chamas[0]?.camadas) this.montarChamas(this.estado.conjuracao);
       for (const c of this.chamas) {
+        if (c.camadas) {
+          c.camadas.forEach((sprite, i) => {
+            const camada = CAMADAS[i];
+            const quadro = Math.floor(t * camada.fps + c.fase) % (COLUNAS * LINHAS);
+            sprite.material.map.offset.set((quadro % COLUNAS) / COLUNAS,
+              1 - (Math.floor(quadro / COLUNAS) + 1) / LINHAS);
+            const simples = this.estado.conjuracao === 'simples';
+            sprite.material.opacity = camada.opacidade * fade * (simples && camada.nome === 'coroa' ? 0.72 : 1);
+          });
+          continue;
+        }
         const tremor = 0.85 + 0.12 * Math.sin(t * 17 + c.fase) + 0.06 * Math.sin(t * 31 + c.fase * 2);
         const alto = c.base * (tremor + 0.35 * this.pulsoVisual);
         if (c.modelo) {
