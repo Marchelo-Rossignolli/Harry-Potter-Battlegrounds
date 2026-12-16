@@ -14,9 +14,10 @@
 // não lê botões: o mapa dos controles fica concentrado aqui.
 //
 // Mapa (ação → botão `lado:índice`), igual para destros e canhotos e salvo em
-// localStorage['hpb.controles']. Padrão: Aparato no A, Protego no X, menu no ☰ e correr no clique
-// do analógico esquerdo. Ficam fixos o gatilho e o Grip (varinha, grimório e painel, conforme a
-// mão da varinha) e o clique no analógico direito, que sempre abre o painel.
+// localStorage['hpb.controles']. Padrão: Aparato no A, Protego no B (ambas as ações de combate no
+// controle direito, livres do analógico de andar), menu no ☰ e correr no clique do analógico
+// esquerdo. Ficam fixos o gatilho e o Grip (varinha, grimório e painel, conforme a mão da varinha)
+// e o clique no analógico direito, que sempre abre o painel.
 // API: AFRAME.components['entrada-controles'].mapa — botao(acao), nome(acao), frase(acao),
 //   atribuir(acao, botao), restaurar(). No componente: capturar(acao), cancelarCaptura().
 // Eventos na cena:
@@ -34,7 +35,7 @@
 (() => {
   const CHAVE = 'hpb.controles';
   const TEMPO_CAPTURA = 10; // s sem botão até a captura ser cancelada
-  const PADRAO = {aparato: 'right:4', protego: 'left:4', menu: 'left:12', correr: 'left:3'};
+  const PADRAO = {aparato: 'right:4', protego: 'right:5', menu: 'left:12', correr: 'left:3'};
   const ACOES = Object.keys(PADRAO);
   const MENU_FIXO = 'right:3';
   // Botões configuráveis: nome curto (tabelas) e nome em frase (instruções).

@@ -17,7 +17,12 @@
  * O pano da tribuna (toldo, faixas, flâmulas do topo e painel atrás dos estandartes) é verde no
  * modelo, pintado por cor de vértice na malha "Tribuna da Sonserina". Os vértices de tom verde são
  * repintados com as cores `pano` e `faixa` da casa, mantendo a variação de luminosidade original;
- * madeira, pedra e letras não mudam. Com a Sonserina ou sem casa escolhida, as cores originais voltam.
+ * madeira e pedra não mudam. Com a Sonserina ou sem casa escolhida, as cores originais voltam.
+ *
+ * A face do painel trazia em relevo as iniciais e o emblema antigos (cor creme e dourada), apenas
+ * 4 cm atrás das flâmulas. Embora o relevo tenha sido removido do GLB, na carga quaisquer
+ * triângulos não verdes remanescentes dentro da caixa do painel ainda são colapsados no índice da
+ * malha como proteção, garantindo que só o brasão das flâmulas da casa escolhida fique visível.
  */
 (() => {
   const CHAVE = 'hpb.casa';
@@ -54,6 +59,8 @@
   const REF_PANO = luminancia(9 / 255, 44 / 255, 28 / 255);
   const REF_FAIXA = luminancia(121 / 255, 141 / 255, 99 / 255);
   const ehVerde = (r, g, b) => g > r * 1.15 && g >= b;
+  // Caixa (coordenadas do mundo, em metros) do relevo à frente da face do painel da tribuna.
+  const RELEVO = {min: {x: 5.5, y: 1.45, z: -12.75}, max: {x: 10.8, y: 3.7, z: -12.5}};
 
   function tracarFlamula(ctx, margem, pontaY) {
     const w = ESTANDARTE_TEX.w;
@@ -221,7 +228,33 @@
         vertices.push({i, faixa, fator: luminancia(r, g, b) / (faixa ? REF_FAIXA : REF_PANO)});
       }
       this.pano = {cor, original: cor.array.slice(), vertices};
+      this.relevo = this.removerRelevo(malha);
       this.pintarPano();
+    },
+
+    // Colapsa os triângulos das iniciais e do emblema antigos na face do painel: vértices que não
+    // são do pano verde dentro da caixa RELEVO. Devolve quantos triângulos foram descartados.
+    removerRelevo(malha) {
+      const {position, color} = malha.geometry.attributes;
+      const indice = malha.geometry.index;
+      if (!indice) return 0;
+      malha.updateWorldMatrix(true, false);
+      const caixa = new THREE.Box3(new THREE.Vector3().copy(RELEVO.min), new THREE.Vector3().copy(RELEVO.max));
+      const v = new THREE.Vector3();
+      const doRelevo = new Uint8Array(position.count);
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(malha.matrixWorld);
+        doRelevo[i] = caixa.containsPoint(v) && !ehVerde(color.getX(i), color.getY(i), color.getZ(i)) ? 1 : 0;
+      }
+      let removidos = 0;
+      const a = indice.array;
+      for (let t = 0; t < a.length; t += 3) {
+        if (!(doRelevo[a[t]] && doRelevo[a[t + 1]] && doRelevo[a[t + 2]])) continue;
+        a[t + 1] = a[t + 2] = a[t];
+        removidos++;
+      }
+      if (removidos) indice.needsUpdate = true;
+      return removidos;
     },
 
     pintarPano() {

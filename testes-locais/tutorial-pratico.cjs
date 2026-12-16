@@ -423,13 +423,15 @@ comNavegador(async (browser, url) => {
       r.sinal = qa.sinal();
       qa.posicionar(4, 0.5);
       r.estupefaca = await ate('estupefaca');
-      const x = (v) => device.controllers.left.updateButtonValue('x-button', v);
-      r.contraAtaque = await qa.tentar('certo', () => x(1), () => x(0));
+      const protego = (v) => device.controllers.right.updateButtonValue('b-button', v);
+      r.dicaProtego = qa.livro().licao.dica;
+      r.contraAtaque = await qa.tentar('certo', () => protego(1), () => protego(0));
       return r;
     }, mao);
     assert.deepEqual(passos, {
       painelSegue: [0, 20, 0, 0, 0], painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Analógico esquerdo',
       dicaAparato: 'Aperte o botão A: salto rápido',
+      dicaProtego: 'Deixe o tiro chegar perto. Aí segure o botão B e não solte',
       girar: 'girar', correr: 'correr', aparato: 'aparato', grimorio: 'grimorio', varinha: 'varinha',
       levioso: 'levioso', naMao: true, recusado: null, preparado: 'levioso', expelliarmus: 'expelliarmus',
       sinal: true, estupefaca: 'estupefaca', contraAtaque: '✓ Estupefaça! Alvo atordoado',

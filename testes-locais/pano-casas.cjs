@@ -5,7 +5,9 @@ const { comNavegador } = require('./ambiente.cjs');
 
 // Ensaio do pano da tribuna com a cor da casa escolhida no painel. Confere que só os vértices
 // verdes da malha "Tribuna da Sonserina" mudam, que a troca acontece ao vivo, que a casa salva
-// é aplicada na carga e que a Sonserina ou nenhuma casa restauram as cores originais.
+// é aplicada na carga e que a Sonserina ou nenhuma casa restauram as cores originais. Confere
+// também que as iniciais e o emblema antigos em relevo na face do painel foram descartados, para
+// que só o brasão da casa escolhida apareça.
 // Com CAPTURAS=<pasta>, grava a tribuna de frente para cada casa.
 const capturas = process.env.CAPTURAS;
 
@@ -91,6 +93,34 @@ comNavegador(async (browser, url) => {
   await enquadrar();
   await capturar('pano-padrao');
 
+  // ------------------------------------------------ relevo antigo descartado
+  const relevo = await pagina.evaluate(() => {
+    const comp = document.querySelector('a-scene').components['estandarte-casa'];
+    let malha = null;
+    document.querySelector('a-scene').object3D.traverse((o) => {
+      if (!malha && o.isMesh && /^Tribuna[ _]da[ _]Sonserina$/.test(o.name)) malha = o;
+    });
+    const { position, color } = malha.geometry.attributes;
+    const a = malha.geometry.index.array;
+    const v = new THREE.Vector3();
+    // Triângulos visíveis (não colapsados) com algum vértice claro à frente da face do painel.
+    let claros = 0;
+    for (let t = 0; t < a.length; t += 3) {
+      if (a[t] === a[t + 1] && a[t] === a[t + 2]) continue;
+      for (let k = 0; k < 3; k++) {
+        const i = a[t + k];
+        v.fromBufferAttribute(position, i).applyMatrix4(malha.matrixWorld);
+        const dentro = v.x > 5.5 && v.x < 10.8 && v.y > 1.45 && v.y < 3.7 && v.z > -12.75 && v.z < -12.5;
+        if (dentro && color.getX(i) > 0.5 && color.getY(i) > 0.5) {
+          claros++;
+          break;
+        }
+      }
+    }
+    return { removidos: comp.relevo, claros };
+  });
+  assert.equal(relevo.claros, 0, 'nenhuma letra ou emblema antigo visível na face do painel');
+
   // ------------------------------------------------ troca ao vivo
   const esperado = { grifinoria: 'r', corvinal: 'b', 'lufa-lufa': 'r' };
   for (const casa of ['grifinoria', 'corvinal', 'lufa-lufa']) {
@@ -128,5 +158,8 @@ comNavegador(async (browser, url) => {
   await escolher(null);
 
   assert.deepEqual(erros, []);
-  console.log(`pano-casas: ${inicial.pano} vértices do pano (${inicial.faixas} de faixa) em ${inicial.total}; ok`);
+  console.log(
+    `pano-casas: ${inicial.pano} vértices do pano (${inicial.faixas} de faixa) em ${inicial.total}; ` +
+      `${relevo.removidos} triângulos do relevo antigo descartados; ok`,
+  );
 });
