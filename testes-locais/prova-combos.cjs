@@ -30,9 +30,15 @@ comNavegador(async (navegador, base) => {
     const LACO = new Set(['wingardium-leviosa', 'accio']);
     window.qa = { scene, prova, espantalho, rig, tentativas: [], eventos: [], proximo: 1 };
     scene.addEventListener('prova-tentativa', e => qa.tentativas.push(e.detail));
+    qa.fases = [];
+    scene.addEventListener('prova-estado', e => {
+      if (qa.fases[qa.fases.length - 1] !== e.detail.fase) qa.fases.push(e.detail.fase);
+    });
+    qa.travas = () => rig.components['locomocao-jogador'].travas ? [...rig.components['locomocao-jogador'].travas.keys()] : [];
     for (const nome of ['prova-iniciada', 'prova-rodada-iniciada', 'prova-rodada-concluida', 'prova-concluida',
-      'prova-cancelada']) scene.addEventListener(nome, e => qa.eventos.push({ nome, ...e.detail }));
-    qa.placar = () => scene.components['placar-prova']?.estado() || null;
+      'prova-cancelada', 'prova-contagem']) scene.addEventListener(nome, e => qa.eventos.push({ nome, ...e.detail }));
+    // A contagem da prova fica em pontuacao-prova (a tela de resultado só mostra `prova-pontuacao`).
+    qa.placar = () => scene.components['pontuacao-prova']?.estado() || null;
     qa.limpar = () => { qa.tentativas.length = 0; qa.eventos.length = 0; };
     qa.posicionar = (x, z) => { rig.object3D.position.set(x, 0, z); rig.object3D.rotation.set(0, Math.PI, 0); };
     qa.cabeca = () => document.querySelector('#head').object3D.getWorldPosition(new THREE.Vector3());
@@ -152,8 +158,21 @@ comNavegador(async (navegador, base) => {
 
   // 1. Espera e início pela marca; rodadas de 2, 3 e 4 sem repetição, entre os 8 feitiços.
   assert.equal((await estado()).estado, 'espera');
-  await page.evaluate(() => qa.posicionar(0, qa.prova.data.marca.z));
+  await page.evaluate(() => { qa.limpar(); qa.fases.length = 0; qa.posicionar(0, qa.prova.data.marca.z); });
+  await page.waitForFunction(() => qa.prova.estado === 'contagem');
+  // Contagem: o jogador fica travado (sem andar), o giro continua; 3, 2, 1 e 0 antes da fase 'prova'.
+  assert.deepEqual(await page.evaluate(() => qa.travas()), ['prova'], 'trava na contagem');
   await page.waitForFunction(() => qa.prova.estado === 'prova');
+  const inicio = await page.evaluate(() => ({
+    contagem: qa.eventos.filter(e => e.nome === 'prova-contagem').map(e => e.segundos),
+    ordem: qa.eventos.map(e => e.nome), fases: qa.fases.slice(), hud: qa.prova.estadoHud(), travas: qa.travas()
+  }));
+  assert.deepEqual(inicio.contagem, [3, 2, 1, 0]);
+  assert.ok(inicio.ordem.indexOf('prova-contagem') < inicio.ordem.indexOf('prova-iniciada'));
+  assert.deepEqual(inicio.fases.slice(0, 2), ['contagem', 'prova']);
+  assert.equal(inicio.hud.fase, 'prova');
+  assert.deepEqual(inicio.travas, ['prova']);
+  assert.equal(await page.evaluate(() => Boolean(qa.prova.placa)), false, 'placa antiga ainda existe');
   const sorteio = await page.evaluate(() => ({
     rodadas: qa.prova.rodadas, feiticos: AFRAME.components['prova-combos'].FEITICOS,
     distancia: qa.distanciaMarca(), posicao: qa.prova.posicao
@@ -172,6 +191,7 @@ comNavegador(async (navegador, base) => {
   await page.evaluate(() => { qa.limpar(); qa.posicionar(0, 9.5); });
   await page.waitForFunction(() => qa.prova.estado === 'espera');
   assert.ok(await page.evaluate(() => qa.eventos.some(e => e.nome === 'prova-cancelada')));
+  assert.deepEqual(await page.evaluate(() => qa.travas()), [], 'trava após cancelar');
 
   // 3. Prova com rodadas fixas, cobrindo cada tipo de tentativa.
   await page.evaluate(() => {
@@ -259,7 +279,8 @@ comNavegador(async (navegador, base) => {
   // 4. Cinco provas seguidas pelo "jogar de novo", com rodadas sorteadas e todos os feitiços.
   for (let n = 1; n <= 5; n++) {
     await page.evaluate(() => { qa.limpar(); qa.scene.emit('prova-jogar-de-novo', {}, false); });
-    assert.equal((await estado()).estado, 'prova', `prova ${n} não reiniciou`);
+    assert.equal((await estado()).estado, 'contagem', `prova ${n} não reiniciou`);
+    await page.waitForFunction(() => qa.prova.estado === 'prova');
     let feitos = 0;
     while (true) {
       await foraDaPausa();
@@ -375,7 +396,8 @@ comNavegador(async (navegador, base) => {
     [['Acertou! Rodada concluída', 'prova', 19], ['Acertou! Prova concluída', 'resultado', 15.5]]);
   if (pausas.placar) {
     assert.deepEqual([pausas.placar.tentativas, pausas.placar.acertos], [2, 2]);
-    proximoA(pausas.placar.tempoTotal, pausas.soma, 0.05, 'tempo total sem as pausas');
+    // Na conclusão, o tempo total respeita o mínimo do placar global (5 s).
+    proximoA(pausas.placar.tempoTotal, Math.max(5, pausas.soma), 0.05, 'tempo total sem as pausas');
   }
 
   // 6d. Tutorial em andamento: iniciar a prova chama pular() do tutorial-pratico. Sem o componente na
@@ -434,9 +456,33 @@ comNavegador(async (navegador, base) => {
   assert.deepEqual([espantalho.perto.x, espantalho.perto.z, espantalho.longe.x, espantalho.longe.z], [0, 15.5, 0, 19]);
   proximoA(Math.abs(espantalho.perto.giro), Math.PI, 1e-6, 'espantalho girado 180°');
 
+  // 8. Voz tardia: a 2ª `prova-pontuacao` da mesma prova (promoção depois de salvar ou pular as iniciais)
+  //    atualiza os números, mas não trava o jogador de novo. Uma prova nova volta a travar.
+  const tardia = await page.evaluate(() => {
+    const emitir = (nome, d = {}) => qa.scene.emit(nome, d, false);
+    const pontuacao = { pontos: 1000, tempoTotal: 20, tentativas: 3, acertos: 3, completos: 1 };
+    const r = {};
+    for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+      emitir('prova-iniciada', { rodadas: [] });
+      emitir('prova-pontuacao', pontuacao);
+      const primeira = qa.travas().includes('iniciais');
+      emitir(fim, fim === 'placar-salvo' ? { registro: {}, posicao: 1, top: [], origem: 'local' } : {});
+      const liberada = !qa.travas().includes('iniciais');
+      emitir('prova-pontuacao', { ...pontuacao, pontos: 2000, completos: 2 });
+      r[fim] = { primeira, liberada, depoisDaVoz: qa.travas().includes('iniciais') };
+    }
+    emitir('prova-cancelada');
+    r.final = qa.travas();
+    return r;
+  });
+  for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+    assert.deepEqual(tardia[fim], { primeira: true, liberada: true, depoisDaVoz: false }, `voz tardia após ${fim}`);
+  }
+  assert.deepEqual(tardia.final, []);
+
   assert.deepEqual(erros, []);
   console.log('prova-combos: ok (marca, sorteio 2/3/4, cancelamento, não reconhecido, feitiço errado, erro de mira, ' +
-    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites)');
+    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites, voz tardia sem nova trava)');
 }).catch(erro => {
   console.error(erro);
   process.exit(1);

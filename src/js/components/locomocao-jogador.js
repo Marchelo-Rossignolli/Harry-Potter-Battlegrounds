@@ -7,7 +7,10 @@
 // 2 m em 0,15 s na direção pedida, no referencial do olhar, com recarga de 1 s, sem atravessar
 // obstáculos nem limites e com a vinheta mais forte durante o deslocamento.
 // Eventos emitidos na cena: `corrida-estado` {ativa}; `dash-inicio` {direcao, origem};
-// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso'}.
+// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso' | 'travado'}.
+// Travas (API `travar(motivo, {girar})` / `liberar(motivo)`, usada por trava-prova.js): enquanto houver
+// alguma, o jogador não anda, não corre nem usa o Aparato; o giro em passos continua só se todas as
+// travas o permitirem.
 (() => {
   // Raios de bloqueio em XZ, em metros, medidos a partir do centro da cabeça.
   const OBSTACULOS = [
@@ -87,6 +90,7 @@
       this.dash = null;         // {dx, dz, restante, tempo, percorrido} durante o Aparato
       this.recarga = 0;         // s até o próximo Aparato
       this.direcaoDash = new THREE.Vector3();
+      this.travas = new Map();  // motivo → {girar}
       this.criarVinheta();
       this.onCorrida = event => {
         const ativa = event.detail?.ativa;
@@ -285,6 +289,9 @@
       if (this.bloqueado()) {
         this.parar();
         this.encerrarDash();
+      } else if (this.travas.size) {
+        this.parar();
+        if (giro && [...this.travas.values()].every(t => t.girar)) this.girar(giro);
       } else if (this.dash) {
         // Durante o Aparato, o analógico não soma ao deslocamento; o giro também espera.
         this.avancarDash(dt);
@@ -301,7 +308,23 @@
       return this.correndo ? this.data.velocidadeCorrida : this.data.velocidade;
     },
 
+    travar(motivo, {girar = true} = {}) {
+      this.travas.set(motivo, {girar});
+      this.parar();
+      this.definirCorrida(false);
+      this.encerrarDash();
+    },
+
+    liberar(motivo) {
+      this.travas.delete(motivo);
+    },
+
+    travado() {
+      return this.travas.size > 0;
+    },
+
     definirCorrida(ativa) {
+      if (ativa && this.travas.size) return;
       if (ativa === this.correndo) return;
       this.correndo = ativa;
       this.tempoParado = 0;
@@ -311,6 +334,10 @@
     // `direcao` = {x, z} no referencial do olhar (x > 0 direita, z > 0 frente).
     iniciarDash({direcao, origem} = {}) {
       const cena = this.el.sceneEl;
+      if (this.travas.size) {
+        cena.emit('dash-recusado', {motivo: 'travado'});
+        return false;
+      }
       if (this.dash) {
         cena.emit('dash-recusado', {motivo: 'em-curso'});
         return false;

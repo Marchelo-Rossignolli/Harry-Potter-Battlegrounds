@@ -1,35 +1,27 @@
 /* global AFRAME, THREE */
 /**
- * Placar da prova de combos e tela de resultado. Fica na a-scene (`placar-prova`).
+ * Tela de resultado da prova de combos. Fica na a-scene (`placar-prova`).
  *
- * Conta tentativas, acertos, precisão (acertos/tentativas), conjurações simples × completas e o
- * tempo de cada rodada e da prova inteira. Quem julga cada tentativa é prova-combos.js; o placar só
- * conta. Ao fim da prova, mostra o resultado num painel diante do jogador, com os botões
- * "Jogar de novo" e "Fechar".
+ * Não conta nada: quem conta e calcula os pontos é pontuacao-prova.js. A tela lê `prova-pontuacao`
+ * {pontos, tempoTotal, tentativas, acertos, precisao, simples, completos, rodadas, parcelas} e mostra,
+ * num painel diante do jogador, os pontos totais, as três parcelas (velocidade, precisão e
+ * conjurações completas), o tempo, os acertos, a precisão, simples × completas e cada rodada, com os
+ * botões "Jogar de novo" e "Fechar". A tela de iniciais (iniciais-prova) abre ao lado, à direita.
  *
- * Eventos ouvidos na cena (emitidos por prova-combos.js):
- * - `prova-iniciada` {rodadas}: zera o placar e inicia o relógio total;
- * - `prova-rodada-iniciada` {rodada, passos, posicao: 'perto' | 'longe'}: inicia o relógio da rodada;
- * - `prova-tentativa` {rodada, passo, pedido, feitico, disparo, resultado, posicao, conjuracao}, com
- *   `resultado` 'acerto' | 'feitico-errado' | 'erro-mira' | 'nao-reconhecido'. `disparo` é uma chave
- *   opaca (número ou texto): tentativas e acertos com a mesma chave contam uma única vez;
- * - `prova-rodada-concluida` {rodada}: fecha o tempo da rodada; o intervalo até a próxima rodada ou até
- *   a conclusão não entra no tempo total;
- * - `prova-concluida` {}: fecha o tempo total e mostra o resultado;
+ * Eventos ouvidos na cena:
+ * - `prova-iniciada` {}: esconde a tela e marca a prova como ativa;
+ * - `prova-pontuacao` {...}: guarda a pontuação; na primeira de cada prova abre a tela, e nas
+ *   seguintes (voz tardia que promove um acerto) só redesenha;
  * - `prova-cancelada` {}: esconde a tela e zera, sem resultado.
- * E, de reforco-voz.js, `feitico-conjuracao` {disparo, tipo, momento}: o tipo de cada disparo. A
- * confirmação tardia da voz (`momento: 'voz'`) transforma em completo um acerto simples já contado
- * do mesmo disparo, uma única vez, sem nova tentativa nem novo acerto. Sem `feitico-conjuracao`,
- * vale o campo `conjuracao` da tentativa e, na falta dele, a simples.
  *
  * Eventos emitidos na cena:
- * - `prova-resultado` {...estado()}: na conclusão e de novo quando a voz tardia promove um acerto;
+ * - `prova-resultado` {...estado()}: a cada `prova-pontuacao` (compatibilidade com quem já ouvia);
  * - `prova-jogar-de-novo` {}: botão "Jogar de novo" (ou Enter no computador, com a tela aberta);
  * - `placar-fechado` {}: botão "Fechar".
  *
- * API: `estado()` devolve {ativo, concluida, tempoTotal, rodadas: [{rodada, posicao, tempo,
- * tentativas, acertos, simples, completos}], tentativas, acertos, precisao, simples, completos},
- * com tempos em segundos e precisão de 0 a 1; `mostrarResultado()`, `esconder()` e `visivel()`.
+ * API: `estado()` devolve {ativo, concluida, pontos, tempoTotal, rodadas, tentativas, acertos,
+ * precisao, simples, completos, parcelas}, com tempos em segundos e precisão de 0 a 1;
+ * `mostrarResultado()`, `esconder()` e `visivel()`.
  */
 (() => {
   const LARGURA = 0.9;
@@ -53,8 +45,7 @@
       input.targetRayMode === 'tracked-pointer' && input.gamepad && !input.hand;
   }
 
-  const chave = disparo => (disparo === null || disparo === undefined ? null : String(disparo));
-  const tipo = conjuracao => (conjuracao === 'completa' ? 'completa' : 'simples');
+  const milhar = n => Math.round(n || 0).toLocaleString('pt-BR');
 
   function formatarTempo(segundos) {
     const s = Math.max(0, segundos || 0);
@@ -75,12 +66,8 @@
       this.gatilhos = {left: false, right: false};
       this.handlers = {
         'prova-iniciada': () => this.iniciar(),
-        'prova-rodada-iniciada': e => this.iniciarRodada(e.detail || {}),
-        'prova-tentativa': e => this.registrarTentativa(e.detail || {}),
-        'prova-rodada-concluida': e => this.concluirRodada(e.detail || {}),
-        'prova-concluida': () => this.concluir(),
-        'prova-cancelada': () => this.cancelar(),
-        'feitico-conjuracao': e => this.registrarConjuracao(e.detail || {})
+        'prova-pontuacao': e => this.aoPontuar(e.detail || {}),
+        'prova-cancelada': () => this.cancelar()
       };
       this.onMouseDown = event => {
         if (event.button === 0) this.mouse = {x: event.clientX, y: event.clientY};
@@ -123,90 +110,25 @@
       this.textura.dispose();
     },
 
-    // ------------------------------------------------------------------ Contagem
+    // ------------------------------------------------------------------ Pontuação
 
     zerar() {
       this.ativo = false;
-      this.concluida = false;
-      this.inicio = 0;
-      this.fim = 0;
-      this.pausaDesde = null;   // início do intervalo entre rodadas em curso
-      this.pausado = 0;         // s de intervalos já encerrados
-      this.rodadas = [];
-      // Chave do disparo → {resultado, rodada}; acertos: chave → {conjuracao, rodada}.
-      this.tentativas = new Map();
-      this.acertos = new Map();
-      // Chave do disparo → 'simples' | 'completa', conforme reforco-voz.
-      this.conjuracoes = new Map();
-      this.semChave = 0;
+      this.pontuacao = null;
     },
-
-    agora() { return performance.now() / 1000; },
 
     iniciar() {
       this.zerar();
       this.ativo = true;
-      this.inicio = this.agora();
       this.esconder();
     },
 
-    // Encerra o intervalo entre rodadas, se houver.
-    retomar() {
-      if (this.pausaDesde === null) return;
-      this.pausado += this.agora() - this.pausaDesde;
-      this.pausaDesde = null;
-    },
-
-    rodadaAtual() { return this.rodadas[this.rodadas.length - 1] || null; },
-
-    iniciarRodada({rodada, posicao}) {
-      if (!this.ativo) return;
-      this.retomar();
-      const atual = this.rodadaAtual();
-      if (atual && atual.fim === null) atual.fim = this.agora();
-      this.rodadas.push({rodada: rodada ?? this.rodadas.length, posicao: posicao || null, inicio: this.agora(), fim: null});
-    },
-
-    concluirRodada({rodada}) {
-      if (!this.ativo) return;
-      const r = this.rodadas.find(x => x.rodada === rodada) || this.rodadaAtual();
-      if (!r || r.fim !== null) return;
-      r.fim = this.agora();
-      this.pausaDesde = r.fim;
-    },
-
-    registrarTentativa(d) {
-      if (!this.ativo) return;
-      const k = chave(d.disparo) ?? `sem-chave-${++this.semChave}`;
-      const rodada = d.rodada ?? this.rodadaAtual()?.rodada ?? 0;
-      if (!this.tentativas.has(k)) this.tentativas.set(k, {resultado: d.resultado, rodada});
-      if (d.resultado !== 'acerto' || this.acertos.has(k)) return;
-      this.tentativas.get(k).resultado = 'acerto';
-      this.acertos.set(k, {conjuracao: this.conjuracoes.get(k) ?? tipo(d.conjuracao), rodada});
-    },
-
-    registrarConjuracao({disparo, tipo: t}) {
-      const k = chave(disparo);
-      if (k === null) return;
-      const novo = tipo(t);
-      if (this.conjuracoes.get(k) !== 'completa') this.conjuracoes.set(k, novo);
-      const acerto = this.acertos.get(k);
-      if (!acerto || acerto.conjuracao === 'completa' || novo !== 'completa') return;
-      acerto.conjuracao = 'completa';
-      if (this.concluida) {
-        this.desenhar();
-        this.el.emit('prova-resultado', this.estado(), false);
-      }
-    },
-
-    concluir() {
-      if (!this.ativo) return;
-      const fim = this.pausaDesde ?? this.agora();
-      for (const r of this.rodadas) if (r.fim === null) r.fim = fim;
-      this.fim = fim;
+    aoPontuar(p) {
+      const primeira = !this.pontuacao;
       this.ativo = false;
-      this.concluida = true;
-      this.mostrarResultado();
+      this.pontuacao = p;
+      if (primeira) this.mostrarResultado();
+      else if (this.visivel()) this.desenhar();
       this.el.emit('prova-resultado', this.estado(), false);
     },
 
@@ -216,31 +138,19 @@
     },
 
     estado() {
-      const fimTotal = this.concluida ? this.fim : this.pausaDesde ?? this.agora();
-      const tentativas = [...this.tentativas.values()];
-      const acertos = [...this.acertos.values()];
-      const contar = (lista, rodada, f = () => true) => lista.filter(x => (rodada === undefined || x.rodada === rodada) && f(x)).length;
-      const completa = x => x.conjuracao === 'completa';
-      const nAcertos = acertos.length;
-      const completos = contar(acertos, undefined, completa);
+      const p = this.pontuacao || {};
       return {
         ativo: this.ativo,
-        concluida: this.concluida,
-        tempoTotal: this.inicio ? +(fimTotal - this.inicio - this.pausado).toFixed(3) : 0,
-        rodadas: this.rodadas.map(r => ({
-          rodada: r.rodada,
-          posicao: r.posicao,
-          tempo: +(((r.fim ?? fimTotal) - r.inicio)).toFixed(3),
-          tentativas: contar(tentativas, r.rodada),
-          acertos: contar(acertos, r.rodada),
-          simples: contar(acertos, r.rodada, x => !completa(x)),
-          completos: contar(acertos, r.rodada, completa)
-        })),
-        tentativas: tentativas.length,
-        acertos: nAcertos,
-        precisao: tentativas.length ? +(nAcertos / tentativas.length).toFixed(4) : 0,
-        simples: nAcertos - completos,
-        completos
+        concluida: Boolean(this.pontuacao),
+        pontos: p.pontos ?? 0,
+        tempoTotal: p.tempoTotal ?? 0,
+        rodadas: (p.rodadas || []).map(r => ({...r})),
+        tentativas: p.tentativas ?? 0,
+        acertos: p.acertos ?? 0,
+        precisao: p.precisao ?? 0,
+        simples: p.simples ?? 0,
+        completos: p.completos ?? 0,
+        parcelas: {velocidade: 0, precisao: 0, completos: 0, ...(p.parcelas || {})}
       };
     },
 
@@ -313,42 +223,61 @@
         ctx.font = `${peso} ${tamanho}px ${fonte}`.trim();
         ctx.fillStyle = cor;
         ctx.textAlign = alinhar;
-        ctx.textBaseline = 'alphabetic';
+        ctx.textBaseline = 'middle';
         ctx.fillText(t, x, y);
       };
+      const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
       caixa(8, 8, w - 16, h - 16, 36, CORES.moldura, CORES.latao, 8);
       caixa(36, 36, w - 72, h - 72, 24, CORES.fundo, CORES.borda, 4);
-      texto('Prova concluída', w / 2, 120, {tamanho: 60, fonte: SERIFA, peso: 'bold', alinhar: 'center'});
 
-      const blocos = [
-        ['Tempo', formatarTempo(e.tempoTotal), ''],
-        ['Precisão', `${Math.round(e.precisao * 100)} %`, `${e.acertos} ${e.acertos === 1 ? 'acerto' : 'acertos'} em ${e.tentativas} ${e.tentativas === 1 ? 'tentativa' : 'tentativas'}`],
-        ['Conjurações', `${e.simples} × ${e.completos}`, 'simples × completas']
+      // Pontos totais em destaque.
+      texto('Prova concluída', 72, 92, {tamanho: 44, fonte: SERIFA, peso: 'bold'});
+      texto(`${milhar(e.pontos)} pts`, w - 72, 96, {tamanho: 76, fonte: SERIFA, peso: 'bold', cor: CORES.acento, alinhar: 'right'});
+
+      // Parcelas da pontuação.
+      const parcelas = [
+        ['Velocidade', e.parcelas.velocidade, 'acertos rápidos'],
+        ['Precisão', e.parcelas.precisao, 'acertos ÷ tentativas'],
+        ['Completas', e.parcelas.completos, 'gesto + voz']
       ];
-      const larg = 330;
-      blocos.forEach(([titulo, valor, nota], i) => {
-        const x = 64 + i * (larg + 25);
-        caixa(x, 160, larg, 200, 20, CORES.cartao, CORES.borda, 3);
-        texto(titulo, x + larg / 2, 210, {tamanho: 30, cor: CORES.suave, alinhar: 'center'});
-        texto(valor, x + larg / 2, 290, {tamanho: 58, fonte: SERIFA, peso: 'bold',
+      const larg = 340;
+      parcelas.forEach(([titulo, valor, nota], i) => {
+        const x = 64 + i * (larg + 26);
+        caixa(x, 150, larg, 150, 20, CORES.cartao, CORES.borda, 3);
+        texto(titulo, x + larg / 2, 182, {tamanho: 28, cor: CORES.suave, alinhar: 'center'});
+        texto(`+${milhar(valor)}`, x + larg / 2, 236, {tamanho: 54, fonte: SERIFA, peso: 'bold',
           cor: i === 2 ? CORES.completo : CORES.acento, alinhar: 'center'});
-        if (nota) texto(nota, x + larg / 2, 338, {tamanho: 22, cor: CORES.suave, alinhar: 'center'});
+        texto(nota, x + larg / 2, 278, {tamanho: 22, cor: CORES.suave, alinhar: 'center'});
       });
 
-      let y = 420;
-      for (const r of e.rodadas.slice(0, 5)) {
+      // Números da prova.
+      const linha = [
+        ['Tempo', formatarTempo(e.tempoTotal)],
+        ['Acertos', `${e.acertos}/${e.tentativas} · ${Math.round(e.precisao * 100)} %`],
+        ['Simples × completas', `${e.simples} × ${e.completos}`]
+      ];
+      linha.forEach(([titulo, valor], i) => {
+        const x = 64 + i * (larg + 26) + larg / 2;
+        texto(titulo, x, 336, {tamanho: 24, cor: CORES.suave, alinhar: 'center'});
+        texto(valor, x, 376, {tamanho: 38, peso: 'bold', alinhar: 'center'});
+      });
+
+      // Rodadas.
+      let y = 438;
+      caixa(64, 408, w - 128, 222, 16, 'rgba(255, 255, 255, 0.35)', CORES.borda, 2);
+      e.rodadas.slice(0, 4).forEach((r, i) => {
         const lugar = r.posicao === 'longe' ? ' · longe' : r.posicao === 'perto' ? ' · perto' : '';
-        texto(`Rodada ${r.rodada + 1}${lugar}`, 90, y, {tamanho: 30, peso: 'bold'});
-        texto(`${formatarTempo(r.tempo)}  ·  ${r.acertos}/${r.tentativas} acertos  ·  ${r.completos} ${r.completos === 1 ? 'completa' : 'completas'}`,
-          w - 90, y, {tamanho: 30, cor: CORES.suave, alinhar: 'right'});
-        y += 46;
-      }
+        texto(`Rodada ${i + 1}${lugar}`, 96, y + 8, {tamanho: 30, peso: 'bold'});
+        texto(`${formatarTempo(r.tempo)}  ·  ${r.acertos}/${r.tentativas} acertos  ·  ${plural(r.completos, 'completa', 'completas')}`,
+          w - 96, y + 8, {tamanho: 28, cor: CORES.suave, alinhar: 'right'});
+        y += 50;
+      });
 
       this.regioes = BOTOES;
       for (const b of BOTOES) {
         const ativo = this.hover === b.id;
         caixa(b.x, b.y, b.w, b.h, 22, b.principal ? CORES.acento : CORES.cartao, ativo ? CORES.latao : CORES.borda, ativo ? 7 : 3);
-        texto(b.rotulo, b.x + b.w / 2, b.y + 62, {tamanho: 38, peso: 'bold',
+        texto(b.rotulo, b.x + b.w / 2, b.y + b.h / 2 + 2, {tamanho: 38, peso: 'bold',
           cor: b.principal ? '#f6edd7' : CORES.texto, alinhar: 'center'});
       }
       this.textura.needsUpdate = true;
