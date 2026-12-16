@@ -196,7 +196,8 @@ comNavegador(async (navegador, base) => {
       const ver = () => laco.argola.visible || puxou || performance.now() - t > 3000 ? r(true) : setTimeout(ver, 5);
       ver();
     }, { once: true }));
-    qa.scene.emit('feitico-disparado', { feitico: 'accio', disparo: 'qa-accio', laco: true, origem: { x: 0, y: 1.2, z: 10 }, direcao: { x: 0, y: 0, z: 1 } }, false);
+    const marcaZ = qa.prova.data.marca.z;
+    qa.scene.emit('feitico-disparado', { feitico: 'accio', disparo: 'qa-accio', laco: true, origem: { x: 0, y: 1.2, z: marcaZ }, direcao: { x: 0, y: 0, z: 1 } }, false);
     acertou = await Promise.race([preso, qa.esperar(4000)]);
     const argola = { distancia: laco.argola.visible ? laco.argola.position.distanceTo(centro) : null,
       ...qa.medir(() => [laco.argola], centro) };
@@ -211,12 +212,18 @@ comNavegador(async (navegador, base) => {
   // Wingardium: o objeto arremessado que acerta o espantalho mostra o impacto.
   conferir('mesa wingardium-leviosa', await mesa.evaluate(async () => {
     await qa.limpar();
+    // O Accio deixou o espantalho puxado; ele volta à pose de base antes do arremesso.
+    const boneco = qa.espantalho.components['alvo-boneco'];
+    boneco.descongelar?.();
+    boneco.resetDummyImmediate();
+    await qa.esperar(100);
+    const marcaZ = qa.prova.data.marca.z;
     const objeto = document.querySelector('#objetos-prova .objeto-lancavel').components['objeto-lancavel'];
     const centro = qa.espantalho.object3D.getWorldPosition(new THREE.Vector3()).setY(1.2);
     let acertou = false;
     qa.espantalho.addEventListener('objeto-impacto', () => { acertou = true; }, { once: true });
     qa.scene.emit('feitico-disparado', { feitico: 'wingardium-leviosa', disparo: 'qa-wing', laco: true,
-      origem: { x: 0, y: 1.2, z: 10 }, direcao: { ...objeto.centro(new THREE.Vector3()).sub(new THREE.Vector3(0, 1.2, 10)).normalize() } }, false);
+      origem: { x: 0, y: 1.2, z: marcaZ }, direcao: { ...objeto.centro(new THREE.Vector3()).sub(new THREE.Vector3(0, 1.2, marcaZ)).normalize() } }, false);
     await qa.esperar(700);
     const v = centro.clone().sub(objeto.centro(new THREE.Vector3())).divideScalar(0.55);
     v.y += 0.5 * 9.81 * 0.55;

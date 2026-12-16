@@ -4,17 +4,17 @@
 (() => {
   // Posições medidas no modelo patio-de-treino.glb, em metros.
   const LANTERNAS = [
-    {x: -6.5, y: 1.9, z: -10.4}, {x: 6.5, y: 1.9, z: -10.4},
-    {x: -6.5, y: 1.9, z: -2.6}, {x: 6.5, y: 1.9, z: -2.6},
-    {x: -6.5, y: 1.9, z: 5.2}, {x: 6.5, y: 1.9, z: 5.2}
+    {x: -4, y: 1.94, z: -11.9}, {x: 4, y: 1.94, z: -11.9},
+    {x: -8, y: 1.94, z: -2.6}, {x: 8, y: 1.94, z: -2.6},
+    {x: -8, y: 1.94, z: 6.7}, {x: 8, y: 1.94, z: 6.7}
   ];
-  const ESTANDARTES = {x: 6.65, y: 2.55, z: -11.05};  // centro dos estandartes da tribuna
+  const ESTANDARTES = {x: 8.15, y: 2.55, z: -12.55};  // centro dos estandartes da tribuna
   const PASSAROS = [
-    {x: 10.2, y: 5.5, z: -8.6},   // sorveira do pátio
-    {x: 8.4, y: 4.2, z: -6.2},    // sorveira, lado do pátio
-    {x: -9.0, y: 3.0, z: -5.0},   // jardins da estufa
-    {x: -4.0, y: 3.5, z: 8.5},    // jardins do pórtico
-    {x: 4.5, y: 3.5, z: 8.5}
+    {x: 11.7, y: 5.5, z: -8.6},   // sorveira do pátio
+    {x: 9.9, y: 4.2, z: -6.2},    // sorveira, lado do pátio
+    {x: -10.5, y: 3.0, z: -5.0},   // jardins da estufa
+    {x: -4.0, y: 3.5, z: 10.0},    // jardins do pórtico
+    {x: 4.5, y: 3.5, z: 10.0}
   ];
 
   // Crepitar: base grave e estalos curtos irregulares (cerca de 9 por segundo).

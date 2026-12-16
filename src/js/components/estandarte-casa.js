@@ -2,8 +2,8 @@
 /**
  * Aba Casa do painel (`menu-painel`) e estandartes da casa na Tribuna do pátio.
  *
- * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 4,14 a 9,16 m,
- * y de 1,6 a 3,61 m, face em z ≈ −11,09 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
+ * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 5,64 a 10,66 m,
+ * y de 1,6 a 3,61 m, face em z ≈ −12,59 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
  * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, o estado
  * permanece `null` (nenhuma casa selecionada no painel), mas o conjunto padrão da Sonserina
  * permanece visível para cobrir as iniciais embutidas na tribuna; com uma casa escolhida, só o
@@ -13,6 +13,11 @@
  * `casa-escolhida` {casa: 'grifinoria' | 'sonserina' | 'corvinal' | 'lufa-lufa' | null}.
  * Cada flâmula (512 × 1024, fundo transparente) é composta em canvas com o brasão completo da casa
  * carregado de `assets/textures/brasoes/brasao-<casa>.png`.
+ *
+ * O pano da tribuna (toldo, faixas, flâmulas do topo e painel atrás dos estandartes) é verde no
+ * modelo, pintado por cor de vértice na malha "Tribuna da Sonserina". Os vértices de tom verde são
+ * repintados com as cores `pano` e `faixa` da casa, mantendo a variação de luminosidade original;
+ * madeira, pedra e letras não mudam. Com a Sonserina ou sem casa escolhida, as cores originais voltam.
  */
 (() => {
   const CHAVE = 'hpb.casa';
@@ -22,7 +27,8 @@
   const CASAS = [
     {
       id: 'grifinoria', nome: 'Grifinória', cor: '#7f0909', lema: 'Coragem e ousadia',
-      tecido: '#741317', tecidoCentro: '#8b191e', borda: '#f2c14e', sombra: 'rgba(20, 4, 5, 0.45)'
+      tecido: '#741317', tecidoCentro: '#8b191e', borda: '#f2c14e', sombra: 'rgba(20, 4, 5, 0.45)',
+      pano: '#9b2329', faixa: '#e0b453'
     },
     {
       id: 'sonserina', nome: 'Sonserina', cor: '#1a472a', lema: 'Ambição e astúcia',
@@ -30,14 +36,24 @@
     },
     {
       id: 'corvinal', nome: 'Corvinal', cor: '#0e1a40', lema: 'Sabedoria e criatividade',
-      tecido: '#10234d', tecidoCentro: '#193570', borda: '#cd9153', sombra: 'rgba(4, 10, 24, 0.48)'
+      tecido: '#10234d', tecidoCentro: '#193570', borda: '#cd9153', sombra: 'rgba(4, 10, 24, 0.48)',
+      pano: '#2a4787', faixa: '#c99257'
     },
     {
       id: 'lufa-lufa', nome: 'Lufa-Lufa', cor: '#a07800', lema: 'Lealdade e dedicação',
-      tecido: '#d9a41d', tecidoCentro: '#ebb82d', borda: '#1c1a17', sombra: 'rgba(28, 22, 6, 0.34)'
+      tecido: '#d9a41d', tecidoCentro: '#ebb82d', borda: '#1c1a17', sombra: 'rgba(28, 22, 6, 0.34)',
+      pano: '#e0ab24', faixa: '#2b2620'
     }
   ];
   const ids = new Set(CASAS.map(c => c.id));
+
+  // Malha da tribuna no GLB (o GLTFLoader troca espaços por sublinhados) e tons de referência do
+  // pano verde em cor de vértice linear: o verde principal do toldo e a faixa clara.
+  const TRIBUNA = /^Tribuna[ _]da[ _]Sonserina$/;
+  const luminancia = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const REF_PANO = luminancia(9 / 255, 44 / 255, 28 / 255);
+  const REF_FAIXA = luminancia(121 / 255, 141 / 255, 99 / 255);
+  const ehVerde = (r, g, b) => g > r * 1.15 && g >= b;
 
   function tracarFlamula(ctx, margem, pontaY) {
     const w = ESTANDARTE_TEX.w;
@@ -115,7 +131,7 @@
   AFRAME.registerComponent('estandarte-casa', {
     schema: {
       // Centro do painel da tribuna e afastamento à frente dele, em metros.
-      centro: {type: 'vec3', default: {x: 6.65, y: 2.55, z: -11.05}},
+      centro: {type: 'vec3', default: {x: 8.15, y: 2.55, z: -12.55}},
       largura: {default: 1.2},
       altura: {default: 2.4},
       quantidade: {default: 4},
@@ -132,11 +148,15 @@
       const salva = localStorage.getItem(CHAVE);
       this.casa = ids.has(salva) ? salva : null;
       this.criarEstandartes();
+      this.onModelo = () => this.prepararPano();
+      this.el.addEventListener('model-loaded', this.onModelo);
+      this.prepararPano();
       this.aplicar(false);
       this.registrar();
     },
 
     remove() {
+      this.el.removeEventListener('model-loaded', this.onModelo);
       this.raiz.traverse(o => {
         o.geometry?.dispose();
         o.material?.map?.dispose();
@@ -184,6 +204,44 @@
       }
     },
 
+    // Localiza a malha da tribuna e guarda as cores originais e os vértices verdes do pano.
+    prepararPano() {
+      if (this.pano) return;
+      let malha = null;
+      this.el.object3D.traverse(o => {
+        if (!malha && o.isMesh && TRIBUNA.test(o.name)) malha = o;
+      });
+      const cor = malha?.geometry?.attributes.color;
+      if (!cor) return;
+      const vertices = [];
+      for (let i = 0; i < cor.count; i++) {
+        const r = cor.getX(i), g = cor.getY(i), b = cor.getZ(i);
+        if (!ehVerde(r, g, b)) continue;
+        const faixa = Math.max(r, g, b) > 0.3;
+        vertices.push({i, faixa, fator: luminancia(r, g, b) / (faixa ? REF_FAIXA : REF_PANO)});
+      }
+      this.pano = {cor, original: cor.array.slice(), vertices};
+      this.pintarPano();
+    },
+
+    pintarPano() {
+      if (!this.pano) return;
+      const {cor, original, vertices} = this.pano;
+      const casa = CASAS.find(c => c.id === (this.casa ?? CASA_PADRAO));
+      if (casa.id === CASA_PADRAO) {
+        cor.array.set(original);
+      } else {
+        const pano = new THREE.Color(casa.pano);
+        const faixa = new THREE.Color(casa.faixa);
+        for (const v of vertices) {
+          const base = v.faixa ? faixa : pano;
+          cor.setXYZ(v.i, Math.min(1, base.r * v.fator), Math.min(1, base.g * v.fator),
+            Math.min(1, base.b * v.fator));
+        }
+      }
+      cor.needsUpdate = true;
+    },
+
     painel() {
       return this.el.querySelector('[menu-painel]')?.components['menu-painel'];
     },
@@ -198,6 +256,7 @@
     aplicar(anunciar) {
       const visivel = this.casa ?? CASA_PADRAO;
       for (const [id, grupo] of this.grupos) grupo.visible = id === visivel;
+      this.pintarPano();
       if (anunciar) this.el.emit('casa-escolhida', {casa: this.casa}, false);
       this.painel()?.invalidar();
     },

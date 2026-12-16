@@ -186,7 +186,7 @@ ambiente.comNavegador(async (navegador, base) => {
   // Prova: a reação em andamento termina na troca de rodada e no cancelamento, com a pose restaurada.
   const prova = await page.evaluate(async () => {
     const rig = qa.el('player-rig').object3D;
-    rig.position.set(0, 0, 10); rig.rotation.set(0, Math.PI, 0);
+    rig.position.set(0, 0, 11.5); rig.rotation.set(0, Math.PI, 0);
     const p = qa.scene.components['prova-combos'], c = qa.boneco('espantalho'), el = qa.el('espantalho');
     const quadros = async n => { while (n--) await new Promise(r => requestAnimationFrame(r)); };
     const limpo = () => !c.leviosoState && !c.crucioState && !c.accioState && !c.congeladoState && !c.recuoState &&
@@ -209,7 +209,7 @@ ambiente.comNavegador(async (navegador, base) => {
     r.trocou = limpo();
     r.longe = c.basePos.z;
     await new Promise(s => setTimeout(s, 1500));
-    r.noLugar = qa.naBase('espantalho') && Math.abs(el.object3D.position.z - 17.5) < 1e-6;
+    r.noLugar = qa.naBase('espantalho') && Math.abs(el.object3D.position.z - 19) < 1e-6;
     r.sobras = qa.scene.object3D.children.some(o => c.activeBursts.includes(o));
     el.emit('feitico-acerto', { feitico: 'levioso' }, true);
     el.emit('feitico-acerto', { feitico: 'crucio' }, true);
@@ -218,10 +218,10 @@ ambiente.comNavegador(async (navegador, base) => {
     await quadros(2);
     r.cancelado = limpo();
     await new Promise(s => setTimeout(s, 800));
-    r.inicio = qa.naBase('espantalho') && el.object3D.position.z === 14;
+    r.inicio = qa.naBase('espantalho') && el.object3D.position.z === 15.5;
     return r;
   });
-  assert.deepEqual(prova, { reagindo: true, rodada: 2, trocou: true, longe: 17.5, noLugar: true, sobras: false, cancelado: true, inicio: true });
+  assert.deepEqual(prova, { reagindo: true, rodada: 2, trocou: true, longe: 19, noLugar: true, sobras: false, cancelado: true, inicio: true });
 
   // Espantalho erguido pelo Levioso continua atingível onde está: mirando nele, o passo da prova conclui.
   const erguido = await page.evaluate(async () => {

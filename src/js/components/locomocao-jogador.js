@@ -20,8 +20,8 @@
   // arco do pórtico) e a área da prova de combos, no nível do pátio. Os valores já descontam a folga do
   // corpo. objeto-lancavel usa a mesma tabela, alargada, como piso dos objetos.
   const PISO_EXTRA = [
-    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 4.7, maxZ: 9.2},
-    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 9.2, maxZ: 19.7}
+    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 6.2, maxZ: 10.7},
+    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 10.7, maxZ: 21.2}
   ];
   const TECLAS = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
   // Subpasso máximo do Aparato, em metros: bem abaixo do menor raio de bloqueio (0,4 m).
@@ -65,8 +65,8 @@
       zonaMorta: {default: 0.2},
       limiarGiro: {default: 0.7},
       rearmeGiro: {default: 0.3},
-      minX: {default: -6}, maxX: {default: 6},
-      minZ: {default: -9.6}, maxZ: {default: 4.7},
+      minX: {default: -7.5}, maxX: {default: 7.5},
+      minZ: {default: -11.1}, maxZ: {default: 6.2},
       pisoExtra: {default: true}    // ponte e área da prova além do pátio
     },
 
