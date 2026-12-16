@@ -299,10 +299,10 @@ const check = (nome, ok, info = '') => results.push([ok ? 'PASSA' : 'FALHA', nom
 
     // 11. Arremesso forte contra o muro não sai do campo.
     s = await ev(async () => {
-      const o = obj(1); o.el.object3D.position.set(4.5, 0, -6); o.arremessar({x: 14, y: 2, z: 0}, {conjuracao: 'simples'});
+      const o = obj(1); o.el.object3D.position.set(6, 0, -6); o.arremessar({x: 14, y: 2, z: 0}, {conjuracao: 'simples'});
       let maxX = -Infinity;
       for (let i = 0; i < 50; i++) { await new Promise(r => setTimeout(r, 30)); maxX = Math.max(maxX, o.el.object3D.position.x); }
-      return {maxX, lim: 6.5 - o.colisao};
+      return {maxX, lim: 8 - o.colisao};
     });
     check('Arremesso contra o muro fica dentro do pátio', s.maxX <= s.lim + 1e-6, `maxX=${s.maxX.toFixed(3)} limite=${s.lim}`);
 

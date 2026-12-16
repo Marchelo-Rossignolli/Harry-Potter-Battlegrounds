@@ -84,12 +84,12 @@
 
   AFRAME.registerComponent('prova-combos', {
     schema: {
-      marca: {type: 'vec3', default: {x: 0, y: 0, z: 10}},
+      marca: {type: 'vec3', default: {x: 0, y: 0, z: 11.5}},
       raioMarca: {default: 0.6},
       tempoMarca: {default: 0.8},          // s sobre a marca para começar
-      perto: {type: 'vec3', default: {x: 0, y: 0, z: 14}},     // 4,0 m da marca
-      longe: {type: 'vec3', default: {x: 0, y: 0, z: 17.5}},   // 7,5 m da marca
-      inicioArea: {default: 9.2},          // z em que a área da prova começa
+      perto: {type: 'vec3', default: {x: 0, y: 0, z: 15.5}},     // 4,0 m da marca
+      longe: {type: 'vec3', default: {x: 0, y: 0, z: 19}},   // 7,5 m da marca
+      inicioArea: {default: 10.7},          // z em que a área da prova começa
       prazoProjetil: {default: 3},         // s até um disparo sem resolução contar como erro de mira
       prazoLaco: {default: 6},             // s para o Accio puxar ou o Wingardium arremessar
       pausaRodada: {default: 1.5},         // s com o espantalho no lugar depois do acerto que fecha a rodada

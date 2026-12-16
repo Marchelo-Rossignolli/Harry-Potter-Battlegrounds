@@ -19,7 +19,7 @@
     balde: {vida: 20, raio: 0.16, colisao: 0.16, altura: 0.32, pesado: false, cores: [0x764e2e, 0xd3ac69]}
   };
   const GRAVIDADE = 9.81;
-  const PISO = {minX: -6.5, maxX: 6.5, minZ: -10.4, maxZ: 5.2};
+  const PISO = {minX: -8, maxX: 8, minZ: -11.9, maxZ: 6.7};
   const BALIZAS = [{x: -1.5, z: -4, r: 0.12, h: 1.32}, {x: 1.5, z: -4, r: 0.12, h: 1.32}];
   // `h` cobre o topo dos dois modelos (1,78 m). `rLaco` inclui parte dos braços: barra o objeto levitado
   // e, com `folga`, define o contato do objeto solto pelo Wingardium, mesmo encostado.

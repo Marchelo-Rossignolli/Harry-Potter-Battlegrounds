@@ -2,8 +2,8 @@
 /**
  * Aba Casa do painel (`menu-painel`) e estandartes da casa na Tribuna do pátio.
  *
- * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 4,14 a 9,16 m,
- * y de 1,6 a 3,61 m, face em z ≈ −11,09 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
+ * A tribuna do `patio-de-treino.glb` traz o painel verde da Sonserina (x de 5,64 a 10,66 m,
+ * y de 1,6 a 3,61 m, face em z ≈ −12,59 m). Sobre ele ficam quatro conjuntos de flâmulas, um por
  * casa, cada um com quatro flâmulas de 1,2 × 2,4 m lado a lado. Sem casa escolhida, o estado
  * permanece `null` (nenhuma casa selecionada no painel), mas o conjunto padrão da Sonserina
  * permanece visível para cobrir as iniciais embutidas na tribuna; com uma casa escolhida, só o
@@ -131,7 +131,7 @@
   AFRAME.registerComponent('estandarte-casa', {
     schema: {
       // Centro do painel da tribuna e afastamento à frente dele, em metros.
-      centro: {type: 'vec3', default: {x: 6.65, y: 2.55, z: -11.05}},
+      centro: {type: 'vec3', default: {x: 8.15, y: 2.55, z: -12.55}},
       largura: {default: 1.2},
       altura: {default: 2.4},
       quantidade: {default: 4},
