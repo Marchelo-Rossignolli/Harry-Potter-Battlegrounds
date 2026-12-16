@@ -481,6 +481,22 @@ No ensaio de 11/12/2026 no Quest, depois de girar o jogador pelo analógico, o t
 
 Seguem pendentes no visor a confirmação vocal, a ampliação e a revisão da qualidade da arena e a revisão dos efeitos de *Confringo*, *Diffindo* e *Crucio*.
 
+### Pontuação da prova
+
+A pontuação é a soma de três parcelas inteiras, com limite total de 100.000 pontos.
+
+| Parcela | Cálculo |
+| --- | --- |
+| Velocidade | Cada passo concluído rende `máx(0, 2000 − arred(100 × segundos do passo))`. A soma tem teto de 60.000 pontos. |
+| Precisão | `arred(10000 × acertos / tentativas)`, ou zero quando não há tentativas. |
+| Conjurações completas | 1.000 pontos por acerto completo, até 30.000 pontos. |
+
+O relógio de cada passo começa no início da rodada ou no acerto anterior. Uma tentativa incorreta consome tempo e reduz a precisão. Cada identificador de disparo conta uma vez. A confirmação tardia da voz promove o acerto simples a completo e atualiza o resultado. O arredondamento usa o inteiro mais próximo, com metades arredondadas para cima.
+
+Por exemplo, três acertos em quatro tentativas, após 2, 4 e 3 segundos, com uma conjuração completa, rendem 5.100 pontos de velocidade, 7.500 de precisão e 1.000 de conjuração, totalizando **13.600 pontos**. O tempo das rodadas soma 9 segundos, mesmo que haja uma pausa entre elas.
+
+O placar ordena por maior pontuação, menor tempo, maior número de acertos e maior número de conjurações completas, nessa ordem. O tempo oficial soma apenas as durações das rodadas, arredondado ao centésimo de segundo e limitado ao intervalo de 5 a 3.600 segundos.
+
 ## Conclusão
 
 A Entrega 02 verificou a separação entre desenho e disparo, a direção da varinha e a interrupção das magias no primeiro contato. A Entrega 03 ampliou o campo de treino para oito feitiços, cada um com duas formas de conjuração, e acrescentou vida, objetos e retorno audiovisual. A Entrega 04 reuniu o tutorial no grimório, a defesa com *Protego* e Estupefaça e a prova de combos contra o espantalho, aprovados em fluxo completo no Quest físico. A próxima verificação no visor deve confirmar a voz e avaliar a arena ampliada e os efeitos revisados.

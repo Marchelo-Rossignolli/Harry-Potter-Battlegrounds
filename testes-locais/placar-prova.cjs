@@ -1,7 +1,8 @@
-// Ensaio do placar da prova de combos e da tela de resultado (placar-prova.js).
-// A prova é simulada pelos eventos do contrato com prova-combos.js: `prova-iniciada`,
-// `prova-rodada-iniciada`, `prova-tentativa`, `prova-rodada-concluida`, `prova-concluida` e
-// `prova-cancelada`, além de `feitico-conjuracao` do reforco-voz. Confere:
+// Ensaio da tela de resultado da prova de combos (placar-prova.js) com a contagem real de
+// pontuacao-prova.js: a tela só lê `prova-pontuacao`. A prova é simulada pelos eventos do contrato
+// com prova-combos.js: `prova-iniciada`, `prova-rodada-iniciada`, `prova-tentativa`,
+// `prova-rodada-concluida`, `prova-concluida` e `prova-cancelada`, além de `feitico-conjuracao` do
+// reforco-voz. Confere:
 // 1. contagem de tentativas, acertos, precisão e simples × completas, por rodada e no total;
 // 2. deduplicação pelo ID do disparo (tentativa repetida, área da Bombarda, chave opaca `nr-<n>`);
 // 3. voz tardia: promove o acerto simples do mesmo disparo uma vez só, mesmo depois da conclusão;
@@ -100,7 +101,11 @@ comNavegador(async (navegador, base) => {
     [['perto', 4, 2, 1, 1], ['longe', 4, 3, 2, 1]]);
   assert(e.rodadas[0].tempo >= 0.28, `tempo da rodada 1: ${e.rodadas[0].tempo}`);
   assert(e.rodadas[1].tempo >= 0.18, `tempo da rodada 2: ${e.rodadas[1].tempo}`);
-  assert(Math.abs(e.tempoTotal - (e.rodadas[0].tempo + e.rodadas[1].tempo)) < 0.05, 'tempo total = soma das rodadas');
+  // O tempo total é a soma das rodadas, com o piso de 5 s das regras do placar.
+  const soma = e.rodadas[0].tempo + e.rodadas[1].tempo;
+  assert(Math.abs(e.tempoTotal - Math.max(5, soma)) < 0.05, `tempo total = soma das rodadas (piso de 5 s): ${e.tempoTotal}`);
+  assert(e.pontos > 0 && e.pontos === e.parcelas.velocidade + e.parcelas.precisao + e.parcelas.completos,
+    'pontos = soma das parcelas');
   assert.equal(await page.evaluate(() => qa.resultados.length), 1, 'um prova-resultado na conclusão');
   const tempoFechado = e.tempoTotal;
   await esperar(200);

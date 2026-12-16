@@ -116,12 +116,20 @@
       return true;
     },
 
-    /** Apaga imediatamente, sem novos pulsos (por exemplo, quando o alvo quebra ou cai). */
-    apagar() {
+    /**
+     * Apaga imediatamente, sem novos pulsos (alvo que quebra, cai ou volta ao posto, como na prova).
+     * Uma queimadura ainda acesa emite `queimando-fim` {conjuracao, motivo}, para quem a acompanha
+     * (o laço de som do som-alvos) também parar.
+     */
+    apagar(motivo = 'apagado') {
+      const acesa = this.ativo;
+      const conjuracao = this.estado?.conjuracao || null;
       this.ativo = false;
+      this.apagando = 0;
       this.estado = null;
       this.grupo.visible = false;
       this.limparChamas();
+      if (acesa) this.el.emit('queimando-fim', { conjuracao, motivo }, false);
     },
 
     /** O objeto quebrou: sem novos pulsos nem chamas (o evento borbulha de filhos; só vale o próprio). */
@@ -129,9 +137,10 @@
       if (event.target !== this.el && event.detail?.objeto !== this.el) return;
       if (!this.ativo && !this.apagando) return;
       const conjuracao = this.estado?.conjuracao || null;
-      this.apagar();
-      this.apagando = 0;
-      this.el.emit('queimando-fim', { conjuracao, motivo: 'quebrado' }, false);
+      const acesa = this.ativo;
+      this.apagar('quebrado');
+      // Já em fade, o `queimando-fim` saiu no fim natural.
+      if (!acesa) this.el.emit('queimando-fim', { conjuracao, motivo: 'quebrado' }, false);
     },
 
     onConjuracao(event) {
