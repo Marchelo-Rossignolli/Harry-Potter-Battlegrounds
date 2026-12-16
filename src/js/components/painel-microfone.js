@@ -13,8 +13,8 @@
  *   de falha, o código cru do erro com a ação recomendada.
  * Cada teste também é registrado no console como `[hpb-microfone]`, para a depuração remota.
  *
- * Na página 2D, um botão `#permitir-microfone` (opcional) pede a permissão antes de entrar em VR
- * e escreve o resultado em `#microfone-status`.
+ * Na página 2D, um botão `#permitir-microfone` (opcional) pede a permissão antes de entrar em VR,
+ * aquece a escuta do jogo (`comando-voz.aquecer`) e escreve o resultado em `#microfone-status`.
  */
 (() => {
   const CHAVE_DISPOSITIVO = 'hpb.microfone';
@@ -123,8 +123,10 @@
       if (!botao) return;
       botao.addEventListener('click', async () => {
         const ok = await this.permitir(false);
+        // Com a permissão dada, a escuta do jogo já fica aquecida antes de entrar em VR.
+        if (ok) this.vozJogo()?.aquecer?.();
         if (status) {
-          status.textContent = ok ? 'Microfone permitido.'
+          status.textContent = ok ? 'Microfone ativado: fale o feitiço enquanto desenha.'
             : `Microfone indisponível: ${mensagemErro(this.estado.erroCaptura?.nome || 'api-ausente')}`;
         }
       });
@@ -470,7 +472,7 @@
           onClick: () => this.permitir(true)});
         y2 += 80;
         if (e.permissao === 'prompt') {
-          y2 = ui.texto('Se o pedido não aparecer no visor, saia do VR e toque em "Testar microfone" na página.',
+          y2 = ui.texto('Se o pedido não aparecer no visor, saia do VR e toque em "Ativar microfone" na página.',
             x2, y2, {tamanho: 22, cor: cores.suave, largura: w2}) + 10;
         }
       } else {
