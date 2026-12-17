@@ -68,8 +68,8 @@
       input.targetRayMode === 'tracked-pointer' && input.gamepad && !input.hand;
   }
 
-  const formatarTempo = s => AFRAME.components['visual-prova']?.formatarCronometro?.(s) ??
-    `${(Math.max(0, s || 0)).toFixed(1).replace('.', ',')} s`;
+  const numero = n => Math.round(Number(n) || 0).toLocaleString('pt-BR');
+  const segundos = s => `${(Number(s) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})} s`;
 
   AFRAME.registerComponent('iniciais-prova', {
     init() {
@@ -353,7 +353,7 @@
       caixa(8, 8, w - 16, h - 16, 36, CORES.moldura, CORES.latao, 8);
       caixa(36, 36, w - 72, h - 72, 24, CORES.fundo, CORES.borda, 4);
       const p = this.pontuacao || {};
-      const pontos = `${p.pontos ?? 0} pontos`;
+      const pontos = `${numero(p.pontos)} pontos`;
 
       if (this.fase === 'letras' || this.fase === 'salvando') {
         texto('Grave suas iniciais', w / 2, 100, {tamanho: 56, fonte: SERIFA, peso: 'bold', alinhar: 'center'});
@@ -386,18 +386,43 @@
         texto(pos ? `Você ficou em ${pos}º lugar!` : 'Resultado salvo', w / 2, 96, {tamanho: 52, fonte: SERIFA, peso: 'bold', alinhar: 'center'});
         texto(`${d.registro?.iniciais ?? this.letras.join('')} · ${pontos}`, w / 2, 160, {tamanho: 34, alinhar: 'center', cor: CORES.acento, peso: 'bold'});
         texto(d.origem === 'remoto' ? 'Placar global' : 'Placar neste aparelho', w / 2, 206, {tamanho: 26, alinhar: 'center', cor: CORES.suave});
-        const cols = [{t: '#', x: 96, a: 'left'}, {t: 'Iniciais', x: 170, a: 'left'}, {t: 'Pontos', x: 520, a: 'right'},
-          {t: 'Tempo', x: 700, a: 'right'}, {t: 'Acertos', x: 820, a: 'right'}, {t: 'Compl.', x: 930, a: 'right'}];
-        cols.forEach(c => texto(c.t, c.x, 256, {tamanho: 24, peso: 'bold', alinhar: c.a, cor: CORES.suave}));
-        (d.top || []).slice(0, 10).forEach((r, i) => {
-          const y = 300 + i * 46;
-          const meu = pos === i + 1;
-          if (meu) caixa(70, y - 22, w - 140, 44, 10, CORES.realce, CORES.latao, 2);
-          const v = [`${i + 1}º`, r.iniciais, String(r.pontos ?? 0), formatarTempo(r.tempo), String(r.acertos ?? 0), String(r.completos ?? 0)];
-          cols.forEach((c, k) => texto(v[k], c.x, y, {tamanho: k === 1 ? 30 : 28, fonte: k === 1 ? MONO : SANS,
-            peso: meu || k === 1 ? 'bold' : '', alinhar: c.a}));
-        });
-        if (this.aviso) texto(this.aviso, w / 2, 766, {tamanho: 24, alinhar: 'center', cor: CORES.erro});
+        // Tabela de largura fixa: cada coluna tem limite e o texto encolhe até caber.
+        const cols = [
+          {t: '#', x: 136, a: 'right', larg: 80},
+          {t: 'Iniciais', x: 164, a: 'left', larg: 120, mono: true},
+          {t: 'Pontos', x: 452, a: 'right', larg: 150},
+          {t: 'Tempo', x: 664, a: 'right', larg: 190},
+          {t: 'Acertos', x: 806, a: 'right', larg: 120},
+          {t: 'Compl.', x: 940, a: 'right', larg: 120}
+        ];
+        const celula = (t, c, y, {tamanho = 28, peso = '', cor = CORES.texto} = {}) => {
+          const fonte = c.mono ? MONO : SANS;
+          let corpo = tamanho;
+          ctx.font = `${peso} ${corpo}px ${fonte}`.trim();
+          while (corpo > 16 && ctx.measureText(t).width > c.larg) {
+            corpo -= 2;
+            ctx.font = `${peso} ${corpo}px ${fonte}`.trim();
+          }
+          texto(t, c.x, y, {tamanho: corpo, fonte, peso, alinhar: c.a, cor});
+        };
+        const valores = (r, posicao) => [`${posicao}º`, String(r.iniciais ?? '???'), numero(r.pontos), segundos(r.tempo),
+          numero(r.acertos), numero(r.completos)];
+        const linha = (r, posicao, y, meu, par) => {
+          if (meu) caixa(64, y - 19, w - 128, 38, 10, CORES.realce, CORES.latao, 2);
+          else if (par) caixa(64, y - 19, w - 128, 38, 8, 'rgba(155, 122, 74, 0.12)');
+          valores(r, posicao).forEach((v, k) => celula(v, cols[k], y, {tamanho: k === 1 ? 30 : 28,
+            peso: meu || k <= 1 ? 'bold' : ''}));
+        };
+        cols.forEach(c => celula(c.t, c, 252, {tamanho: 24, peso: 'bold', cor: CORES.suave}));
+        const top = (d.top || []).slice(0, 10);
+        if (!top.length) texto('Nenhum registro no placar ainda.', w / 2, 380, {tamanho: 30, alinhar: 'center', cor: CORES.suave});
+        top.forEach((r, i) => linha(r, i + 1, 290 + i * 40, pos === i + 1, i % 2 === 1));
+        // Fora do top 10: separador e 11ª linha com a posição real do jogador.
+        if (pos > 10 && d.registro) {
+          texto('· · ·', w / 2, 682, {tamanho: 26, alinhar: 'center', cor: CORES.suave});
+          linha(d.registro, pos, 714, true, false);
+        }
+        if (this.aviso) texto(this.aviso, w / 2, 760, {tamanho: 22, alinhar: 'center', cor: CORES.erro});
         this.regioes = REGIOES.top;
         for (const b of this.regioes) this.botao(caixa, texto, b);
       }
