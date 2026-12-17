@@ -17,6 +17,9 @@
  * ouvida, sem esperar o serviço iniciar. O estado `ouvindo` continua restrito à conjuração; fora dela,
  * a escuta aquecida fica em `inativo`. Encerramentos muito rápidos em sequência (5 abaixo de 1 s)
  * desligam o aquecimento até o próximo traço; a página oculta também o desliga.
+ * Repouso (`repouso`, ms): no Quest, cada `start()` do reconhecedor toca um bipe do sistema. Sem
+ * traço, preparo ou disparo há mais de `repouso`, a escuta aquecida deixa de reabrir quando o serviço
+ * a encerra e volta a abrir no próximo traço. Assim, com o jogador parado, não há bipes periódicos.
  * Latência: cada confirmação leva `latencia` (ms do fim da fala, `speechend`, até a confirmação; 0
  * quando a confirmação chega com a fala ainda em curso) e `aquecida` (se a escuta já estava aberta no
  * início do traço). As últimas medições ficam em `medicoes` e no console (`[hpb-voz]`).
@@ -292,7 +295,8 @@
       // Tempo sem conjuração até a escuta fechar (ou, na escuta contínua, voltar a `inativo`).
       ocioso: {default: 4000},
       // Mantém a escuta aberta durante a sessão, reabrindo no `end`.
-      continua: {default: true}
+      continua: {default: true},
+      repouso: {default: 20000}
     },
 
     init() {
@@ -366,6 +370,7 @@
       if (!this.data.continua || !this.Reconhecimento) return;
       this.aquecida = true;
       this.falhasRapidas = 0;
+      this.ultimaAcao = performance.now();
       this.abrir(false);
     },
 
@@ -411,11 +416,17 @@
         .then(() => this.localDisponivel);
     },
 
+    // Sem ação do jogador há mais de `repouso`: a escuta aquecida espera o próximo traço.
+    emRepouso() {
+      return performance.now() - (this.ultimaAcao ?? 0) >= this.data.repouso;
+    },
+
     // Ciclo da conjuração -------------------------------------------------------
 
     iniciarTraco() {
       clearTimeout(this.timerOcioso);
       this.inicioTraco = performance.now();
+      this.ultimaAcao = this.inicioTraco;
       this.tracoAquecido = Boolean(this.reconhecimento);
       if (this.data.continua && this.Reconhecimento) {
         this.aquecida = true;
@@ -444,6 +455,7 @@
       clearTimeout(this.timerGraca);
       this.alvo = feitico;
       this.armado = true;
+      this.ultimaAcao = performance.now();
       this.confirmado = false;
       this.reinicios = 0;
       this.abrir();
@@ -452,6 +464,7 @@
 
     disparar() {
       this.armado = false;
+      this.ultimaAcao = performance.now();
       if (this.confirmado || !this.alvo) {
         this.alvo = null;
         this.agendarFechamento();
@@ -645,7 +658,7 @@
         if (this.estado === 'indisponivel') return;
         if (conjurando && this.reinicios++ < 3) {
           this.abrir();
-        } else if (this.aquecida) {
+        } else if (this.aquecida && (conjurando || !this.emRepouso())) {
           this.abrir(conjurando || this.estado === 'ouvindo');
         } else if (this.estado === 'ouvindo') {
           this.definirEstado('inativo');
