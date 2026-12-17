@@ -789,9 +789,12 @@
       this.tipCoreMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.92,
+        depthWrite: false,
+        depthTest: true
       });
       this.tipCoreMesh = new THREE.Mesh(coreGeo, this.tipCoreMat);
+      this.tipCoreMesh.renderOrder = 1;
       this.tipChargeGroup.add(this.tipCoreMesh);
 
       // Halo externo pulsante
@@ -801,9 +804,11 @@
         transparent: true,
         opacity: 0.42,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        depthTest: true
       });
       this.tipHaloMesh = new THREE.Mesh(haloGeo, this.tipHaloMat);
+      this.tipHaloMesh.renderOrder = 0;
       this.tipChargeGroup.add(this.tipHaloMesh);
 
       // Anel orbital na ponta
@@ -811,9 +816,12 @@
       this.tipRingMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.75
+        opacity: 0.75,
+        depthWrite: false,
+        depthTest: true
       });
       this.tipRingMesh = new THREE.Mesh(ringGeo, this.tipRingMat);
+      this.tipRingMesh.renderOrder = 1;
       this.tipChargeGroup.add(this.tipRingMesh);
 
       // Partículas orbitando a ponta
@@ -825,9 +833,12 @@
         const pMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: 0.85
+          opacity: 0.85,
+          depthWrite: false,
+          depthTest: true
         });
         const pMesh = new THREE.Mesh(partGeo, pMat);
+        pMesh.renderOrder = 1;
         const angle = (i / 8) * Math.PI * 2;
         this.tipParticles.push({
           mesh: pMesh,
@@ -856,7 +867,7 @@
           const bg = document.createElement('a-plane');
           bg.setAttribute('width', '0.22');
           bg.setAttribute('height', '0.052');
-          bg.setAttribute('material', 'shader: flat; color: #162423; opacity: 0.86; transparent: true; fog: false; side: double');
+          bg.setAttribute('material', 'shader: flat; color: #162423; opacity: 0.86; transparent: true; depthWrite: false; fog: false; side: double');
           badge.appendChild(bg);
 
           const border = document.createElement('a-plane');
@@ -864,7 +875,7 @@
           border.setAttribute('width', '0.228');
           border.setAttribute('height', '0.058');
           border.setAttribute('position', '0 0 -0.002');
-          border.setAttribute('material', 'shader: flat; color: #fff1ac; opacity: 0.7; transparent: true; fog: false; side: double');
+          border.setAttribute('material', 'shader: flat; color: #fff1ac; opacity: 0.7; transparent: true; depthWrite: false; fog: false; side: double');
           badge.appendChild(border);
 
           const txt = document.createElement('a-text');

@@ -17,7 +17,7 @@ comNavegador(async (browser, url) => {
 
   // 2. Primeiro gesto (traço com o botão direito) libera o áudio; os ambientes começam.
   await page.evaluate(() => document.querySelector('a-scene')
-    .setAttribute('som-ambiente', { intervaloMin: 0.2, intervaloMax: 0.4 }));
+    .setAttribute('som-ambiente', { passaros: true, intervaloMin: 0.2, intervaloMax: 0.4 }));
   await draw('bombarda');
   await page.waitForFunction(() => document.querySelector('a-scene').systems.som.pronto);
   assert.equal(await page.evaluate(() => document.querySelector('a-scene').systems.som.ctx.state), 'running');

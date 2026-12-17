@@ -145,8 +145,11 @@
           falhaRemota = e;
         }
       }
-      const top = await this.top(10, origem === 'remoto');
-      const posicao = top.findIndex(r => r.iniciais === registro.iniciais &&
+      // `top` tem os 10 primeiros; `posicao` procura o registro entre os 100 primeiros, para a tela
+      // destacar o jogador também fora do top 10 (null além de 100).
+      const lista = await this.top(100, origem === 'remoto');
+      const top = lista.slice(0, 10);
+      const posicao = lista.findIndex(r => r.iniciais === registro.iniciais &&
         r.pontos === registro.pontos && r.tempo === registro.tempo) + 1 || null;
       return {registro, origem, top, posicao, falhaRemota};
     },
