@@ -1,6 +1,8 @@
-// Ambiente sonoro do pátio (sound map): vento estéreo contínuo, pássaros na sorveira e nos jardins,
-// crepitar das seis lanternas das muralhas e estandartes da tribuna. Volumes baixos; os sons
-// começam no primeiro gesto do usuário (evento som-pronto do sistema som).
+// Ambiente sonoro do pátio (sound map): vento estéreo contínuo, crepitar das seis lanternas das
+// muralhas e estandartes da tribuna. Volumes baixos; os sons começam no primeiro gesto do usuário
+// (evento som-pronto do sistema som). O canto dos pássaros (notas agudas curtas a cada 6–15 s)
+// fica desligado por padrão: com o jogador parado, ele soava como o retorno de um acerto. Liga com
+// `som-ambiente="passaros: true"`.
 (() => {
   // Posições medidas no modelo patio-de-treino.glb, em metros.
   const LANTERNAS = [
@@ -47,7 +49,7 @@
 
   AFRAME.registerComponent('som-ambiente', {
     schema: {
-      passaros: {default: true},
+      passaros: {default: false},
       intervaloMin: {default: 6},
       intervaloMax: {default: 15}
     },
