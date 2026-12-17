@@ -10,7 +10,7 @@
  *    abre a tela; as seguintes (voz tardia) só atualizam os pontos mostrados.
  * 2. O jogador escolhe letra a letra (A–Z) e confirma: emite `placar-iniciais` {iniciais} e mostra
  *    "Salvando…". "Pular" emite `placar-iniciais-cancelado` {} e fecha.
- * 3. `placar-salvo` {registro, posicao, top, origem}: mostra a posição do jogador e o top 10, com a linha
+ * 3. `placar-salvo` {registro, posicao, top, lista, origem}: mostra a posição do jogador e o placar, com a linha
  *    dele em destaque e a origem do placar (global ou neste aparelho).
  *    `placar-erro` {mensagem}: avisa que o placar global falhou e que o registro ficou neste aparelho.
  * `prova-iniciada`, `prova-cancelada`, `prova-jogar-de-novo` e `placar-fechado` fecham a tela.
@@ -19,7 +19,12 @@
  * - VR: raio de qualquer controle + gatilho nas setas ▲▼ de cada letra e nos botões; analógico
  *   ▲▼ troca a letra, ◀▶ troca a posição; A/X avança (na última letra, confirma); B/Y volta.
  * - Computador: digitar as letras, setas, Backspace, Enter confirma, Esc pula; clique nas setas e botões.
- * Enquanto a tela de letras está aberta, as teclas não chegam aos outros componentes (andar, atalhos).
+ * - Top: a lista (até 200 registros, lida de `HPBPlacar.top`) rola dentro da moldura, em linhas
+ *   inteiras, com a faixa mostrada ("12–22 de 200") e uma barra com setas. VR: analógico ▲▼ (segurado,
+ *   acelera), gatilho nas setas e no trilho; A/X ou o botão "Ir para Nº" centraliza a linha do jogador.
+ *   Computador: roda do mouse, setas, PageUp/PageDown, Home/End e M (minha posição). Se o jogador está
+ *   além da lista carregada, uma linha fixa no fim mostra a posição real dele.
+ * Enquanto a tela está aberta, as teclas que ela usa não chegam aos outros componentes (andar, atalhos).
  * As últimas iniciais usadas ficam em `localStorage['hpb.iniciais']` e voltam como sugestão.
  *
  * API: `abrir(pontuacao)`, `fechar()`, `estadoIniciais()` → {fase, iniciais, cursor, visivel, posicao}.
@@ -42,6 +47,10 @@
     texto: '#2b1d10', suave: '#6b5434', acento: '#1e5643', realce: '#f6d98a', erro: '#9b2323'
   };
   const SLOT = {y: 330, w: 190, h: 230, gap: 46};
+  // Lista do placar com rolagem: área recortada dentro da moldura, em linhas inteiras.
+  const LISTA = {x0: 64, x1: 930, y0: 272, y1: 712, linha: 40};
+  const BARRA = {x: 946, w: 26, seta: 40};
+  const MAX_LISTA = 200;
   const slotX = i => TEX.w / 2 - (3 * SLOT.w + 2 * SLOT.gap) / 2 + i * (SLOT.w + SLOT.gap);
 
   function regioesLetras() {
@@ -58,7 +67,7 @@
   }
   const REGIOES = {
     letras: regioesLetras(),
-    top: [{id: 'fechar', rotulo: 'Fechar', x: 352, y: 790, w: 320, h: 86, principal: true}],
+    top: [],
     salvando: [],
     fechada: []
   };
@@ -79,6 +88,8 @@
       this.cursor = 0;
       this.pontuacao = null;
       this.resultado = null;
+      this.lista = [];
+      this.rolagem = 0;
       this.aviso = '';
       this.hover = null;
       this.painel = null;
@@ -110,6 +121,12 @@
         if (hit) this.clicarUv(hit.uv);
       };
       this.onTecla = ev => this.tecla(ev);
+      // Roda do mouse sobre a tela do top: três linhas por passo.
+      this.onRoda = ev => {
+        if (!this.visivel() || this.fase !== 'top' || !this.intersecaoMouse(ev)) return;
+        ev.preventDefault();
+        this.rolar(Math.sign(ev.deltaY) * 3);
+      };
     },
 
     play() {
@@ -117,6 +134,7 @@
       const ligar = () => {
         this.el.canvas.addEventListener('mousedown', this.onMouseDown);
         this.el.canvas.addEventListener('mouseup', this.onMouseUp);
+        this.el.canvas.addEventListener('wheel', this.onRoda, {passive: false});
       };
       if (this.el.canvas) ligar();
       else this.el.addEventListener('render-target-loaded', ligar, {once: true});
@@ -128,6 +146,7 @@
       for (const [nome, fn] of Object.entries(this.handlers)) this.el.removeEventListener(nome, fn);
       this.el.canvas?.removeEventListener('mousedown', this.onMouseDown);
       this.el.canvas?.removeEventListener('mouseup', this.onMouseUp);
+      this.el.canvas?.removeEventListener('wheel', this.onRoda);
       window.removeEventListener('keydown', this.onTecla, true);
     },
 
@@ -214,7 +233,51 @@
     aoSalvo(d) {
       if (this.fase === 'fechada') return;
       this.resultado = d;
+      this.lista = (Array.isArray(d.lista) ? d.lista : Array.isArray(d.top) ? d.top : []).slice(0, MAX_LISTA);
+      this.rolagem = 0;
       this.fase = 'top';
+      this.desenhar();
+      this.carregarLista();
+    },
+
+    // O `placar-salvo` já traz `lista` (até MAX_LISTA, da mesma origem da posição). Só sem ela a tela
+    // busca a lista, na mesma origem do registro, para o destaque cair na linha certa.
+    async carregarLista() {
+      const resultado = this.resultado;
+      if (Array.isArray(resultado?.lista)) return;
+      let lista = null;
+      try { lista = await window.HPBPlacar?.top?.(MAX_LISTA, resultado?.origem === 'remoto'); } catch (e) { /* fica o top 10 */ }
+      if (this.resultado !== resultado || this.fase !== 'top' || !Array.isArray(lista)) return;
+      if (lista.length <= this.lista.length) return;
+      this.lista = lista.slice(0, MAX_LISTA);
+      this.desenhar();
+    },
+
+    // ------------------------------------------------------------------ rolagem
+
+    // Linhas visíveis; com o jogador fora da lista carregada, duas linhas dão lugar à linha fixa dele.
+    geometriaLista() {
+      const pos = this.resultado?.posicao;
+      const fixa = Boolean(pos && pos > this.lista.length && this.resultado?.registro);
+      const visiveis = Math.floor((LISTA.y1 - LISTA.y0) / LISTA.linha) - (fixa ? 2 : 0);
+      const max = Math.max(0, this.lista.length - visiveis);
+      return {pos, fixa, visiveis, max};
+    },
+
+    rolar(passo) {
+      const {max} = this.geometriaLista();
+      const nova = Math.max(0, Math.min(max, (this.rolagem || 0) + passo));
+      if (nova === this.rolagem) return false;
+      this.rolagem = nova;
+      this.desenhar();
+      return true;
+    },
+
+    // Centraliza a linha do jogador (ou vai ao fim, se ele está na linha fixa abaixo da lista).
+    irParaMinha() {
+      const {pos, fixa, visiveis, max} = this.geometriaLista();
+      if (!pos) return;
+      this.rolagem = fixa ? max : Math.max(0, Math.min(max, pos - 1 - Math.floor(visiveis / 2)));
       this.desenhar();
     },
 
@@ -244,8 +307,14 @@
         else if (tipo === 'slot') this.moverCursor(+n - this.cursor);
         else if (id === 'confirmar') this.confirmar();
         else if (id === 'pular') this.pular();
-      } else if (this.fase === 'top' && id === 'fechar') {
-        this.fechar();
+      } else if (this.fase === 'top') {
+        const {visiveis} = this.geometriaLista();
+        if (id === 'fechar') this.fechar();
+        else if (id === 'minha') this.irParaMinha();
+        else if (id === 'rolar-cima') this.rolar(-1);
+        else if (id === 'rolar-baixo') this.rolar(1);
+        else if (id === 'pagina-cima') this.rolar(-visiveis);
+        else if (id === 'pagina-baixo') this.rolar(visiveis);
       }
     },
 
@@ -259,7 +328,23 @@
         return;
       }
       if (this.fase === 'top') {
-        if (ev.code === 'Escape') { this.fechar(); ev.stopImmediatePropagation(); }
+        const {visiveis, max} = this.geometriaLista();
+        const acoes = {
+          Escape: () => this.fechar(),
+          ArrowUp: () => this.rolar(-1),
+          ArrowDown: () => this.rolar(1),
+          PageUp: () => this.rolar(-visiveis),
+          PageDown: () => this.rolar(visiveis),
+          Home: () => this.rolar(-max),
+          End: () => this.rolar(max),
+          KeyM: () => this.irParaMinha()
+        };
+        const acao = acoes[ev.code];
+        if (acao) {
+          acao();
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+        }
         return;
       }
       const letra = ev.key?.length === 1 ? ev.key.toUpperCase() : '';
@@ -390,10 +475,10 @@
         const cols = [
           {t: '#', x: 136, a: 'right', larg: 80},
           {t: 'Iniciais', x: 164, a: 'left', larg: 120, mono: true},
-          {t: 'Pontos', x: 452, a: 'right', larg: 150},
-          {t: 'Tempo', x: 664, a: 'right', larg: 190},
-          {t: 'Acertos', x: 806, a: 'right', larg: 120},
-          {t: 'Compl.', x: 940, a: 'right', larg: 120}
+          {t: 'Pontos', x: 440, a: 'right', larg: 150},
+          {t: 'Tempo', x: 648, a: 'right', larg: 190},
+          {t: 'Acertos', x: 786, a: 'right', larg: 110},
+          {t: 'Compl.', x: 916, a: 'right', larg: 110}
         ];
         const celula = (t, c, y, {tamanho = 28, peso = '', cor = CORES.texto} = {}) => {
           const fonte = c.mono ? MONO : SANS;
@@ -408,23 +493,63 @@
         const valores = (r, posicao) => [`${posicao}º`, String(r.iniciais ?? '???'), numero(r.pontos), segundos(r.tempo),
           numero(r.acertos), numero(r.completos)];
         const linha = (r, posicao, y, meu, par) => {
-          if (meu) caixa(64, y - 19, w - 128, 38, 10, CORES.realce, CORES.latao, 2);
-          else if (par) caixa(64, y - 19, w - 128, 38, 8, 'rgba(155, 122, 74, 0.12)');
+          if (meu) caixa(LISTA.x0 + 2, y - 18, LISTA.x1 - LISTA.x0 - 4, 36, 10, CORES.realce, CORES.latao, 2);
+          else if (par) caixa(LISTA.x0 + 2, y - 18, LISTA.x1 - LISTA.x0 - 4, 36, 8, 'rgba(155, 122, 74, 0.12)');
           valores(r, posicao).forEach((v, k) => celula(v, cols[k], y, {tamanho: k === 1 ? 30 : 28,
             peso: meu || k <= 1 ? 'bold' : ''}));
         };
         cols.forEach(c => celula(c.t, c, 252, {tamanho: 24, peso: 'bold', cor: CORES.suave}));
-        const top = (d.top || []).slice(0, 10);
-        if (!top.length) texto('Nenhum registro no placar ainda.', w / 2, 380, {tamanho: 30, alinhar: 'center', cor: CORES.suave});
-        top.forEach((r, i) => linha(r, i + 1, 290 + i * 40, pos === i + 1, i % 2 === 1));
-        // Fora do top 10: separador e 11ª linha com a posição real do jogador.
-        if (pos > 10 && d.registro) {
-          texto('· · ·', w / 2, 682, {tamanho: 26, alinhar: 'center', cor: CORES.suave});
-          linha(d.registro, pos, 714, true, false);
+        const {fixa, visiveis, max} = this.geometriaLista();
+        this.rolagem = Math.max(0, Math.min(max, this.rolagem || 0));
+        const total = this.lista.length;
+        if (!total) texto('Nenhum registro no placar ainda.', w / 2, 380, {tamanho: 30, alinhar: 'center', cor: CORES.suave});
+        // Só linhas inteiras, e o recorte garante que nada passe da área da lista.
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(LISTA.x0, LISTA.y0, LISTA.x1 - LISTA.x0, LISTA.y1 - LISTA.y0);
+        ctx.clip();
+        const ultima = Math.min(total, this.rolagem + visiveis);
+        for (let i = this.rolagem; i < ultima; i++) {
+          linha(this.lista[i], i + 1, LISTA.y0 + LISTA.linha / 2 + (i - this.rolagem) * LISTA.linha, pos === i + 1, i % 2 === 1);
         }
-        if (this.aviso) texto(this.aviso, w / 2, 760, {tamanho: 22, alinhar: 'center', cor: CORES.erro});
-        this.regioes = REGIOES.top;
-        for (const b of this.regioes) this.botao(caixa, texto, b);
+        // Jogador fora da lista carregada: separador e linha fixa com a posição real.
+        if (fixa) {
+          const y = LISTA.y1 - LISTA.linha / 2;
+          texto('· · ·', (LISTA.x0 + LISTA.x1) / 2, y - LISTA.linha, {tamanho: 26, alinhar: 'center', cor: CORES.suave});
+          linha(d.registro, pos, y, true, false);
+        }
+        ctx.restore();
+
+        // Indicador: faixa mostrada e barra de rolagem com setas, dentro da moldura.
+        const regioes = [];
+        if (total) {
+          texto(`${this.rolagem + 1}–${ultima} de ${total}`, LISTA.x1, 206, {tamanho: 24, alinhar: 'right', cor: CORES.suave});
+        }
+        if (max > 0) {
+          const bx = BARRA.x;
+          const trilho = {y: LISTA.y0 + BARRA.seta + 4, h: LISTA.y1 - LISTA.y0 - 2 * (BARRA.seta + 4)};
+          const alt = Math.max(36, trilho.h * visiveis / total);
+          const yPol = trilho.y + (trilho.h - alt) * (this.rolagem / max);
+          for (const [id, rot, y, ativa] of [['rolar-cima', '▲', LISTA.y0, this.rolagem > 0],
+            ['rolar-baixo', '▼', LISTA.y1 - BARRA.seta, this.rolagem < max]]) {
+            const sobre = this.hover === id;
+            caixa(bx, y, BARRA.w, BARRA.seta, 8, sobre ? CORES.realce : CORES.cartao, sobre ? CORES.latao : CORES.borda, 2);
+            texto(rot, bx + BARRA.w / 2, y + BARRA.seta / 2 + 1, {tamanho: 20, alinhar: 'center', cor: ativa ? CORES.acento : CORES.borda});
+            regioes.push({id, x: bx - 8, y, w: BARRA.w + 14, h: BARRA.seta});
+          }
+          caixa(bx, trilho.y, BARRA.w, trilho.h, 10, 'rgba(155, 122, 74, 0.18)');
+          caixa(bx + 3, yPol, BARRA.w - 6, alt, 8, CORES.acento);
+          regioes.push({id: 'pagina-cima', x: bx - 8, y: trilho.y, w: BARRA.w + 14, h: yPol - trilho.y});
+          regioes.push({id: 'pagina-baixo', x: bx - 8, y: yPol + alt, w: BARRA.w + 14, h: trilho.y + trilho.h - yPol - alt});
+        }
+        const temMinha = Boolean(pos) && (fixa || max > 0);
+        const botoes = temMinha
+          ? [{id: 'fechar', rotulo: 'Fechar', x: 192, y: 790, w: 300, h: 86, principal: true},
+            {id: 'minha', rotulo: `Ir para ${pos}º`, x: 532, y: 790, w: 300, h: 86}]
+          : [{id: 'fechar', rotulo: 'Fechar', x: 352, y: 790, w: 320, h: 86, principal: true}];
+        if (this.aviso) texto(this.aviso, w / 2, 748, {tamanho: 22, alinhar: 'center', cor: CORES.erro});
+        for (const b of botoes) this.botao(caixa, texto, b);
+        this.regioes = [...botoes, ...regioes];
       }
       this.textura.needsUpdate = true;
     },
@@ -476,6 +601,20 @@
       e.y = dirY;
     },
 
+    // No top, o analógico rola a lista: um toque, uma linha; segurado, repete e acelera.
+    rolagemAnalogico(lado, gp, agora) {
+      const ay = gp.axes[3] ?? gp.axes[1] ?? 0;
+      const e = this.eixo[lado];
+      const dir = Math.abs(ay) > 0.5 ? Math.sign(ay) : 0;
+      if (dir && (dir !== e.y || agora > e.ate)) {
+        const segurando = dir === e.y;
+        this.rolar(dir * (segurando && Math.abs(ay) > 0.9 ? 3 : 1));
+        e.ate = agora + (segurando ? 0.12 : 0.35);
+      }
+      e.y = dir;
+      e.x = 0;
+    },
+
     tick() {
       if (!this.visivel()) return;
       const xr = this.el.renderer?.xr;
@@ -495,6 +634,10 @@
         const antes = this.botoes[lado];
         const agoraB = gp.buttons.map(b => Boolean(b?.pressed));
         this.botoes[lado] = agoraB;
+        if (this.fase === 'top') {
+          this.rolagemAnalogico(lado, gp, agora);
+          if (agoraB[4] && !antes[4]) this.irParaMinha();
+        }
         if (this.fase === 'letras') {
           this.analogico(lado, gp, agora);
           if (agoraB[4] && !antes[4]) this.avancar();
@@ -538,6 +681,9 @@
         cursor: this.cursor,
         visivel: this.visivel(),
         posicao: this.resultado?.posicao ?? null,
+        total: this.lista?.length ?? 0,
+        rolagem: this.rolagem ?? 0,
+        visiveis: this.fase === 'top' ? this.geometriaLista().visiveis : 0,
         aviso: this.aviso
       };
     }

@@ -16,6 +16,8 @@
 // {lado: 'left'|'right', botao, rotulo, modo}, com `botao` em gatilho, grip, analogico,
 // analogico-clique, a, b, x, y ou menu e `modo` 'perfil' (gatilho e grip) ou 'topo'. O grimório
 // desenha o controle com esses botões em destaque. Mão trocada ou botão remapeado redesenham a lição.
+// `window.HPBControles` (paraFeitico, paraAcao, maos) resolve a mesma lista para as páginas de
+// feitiço do grimório, fora do tutorial.
 (() => {
   const ESPERA_AVANCO = 1.6; // s de confirmação até o próximo passo
   const TENTATIVAS = 5;      // sem acerto no Estupefaça, até oferecer seguir adiante
@@ -62,6 +64,25 @@
     protego: () => [daAcao('protego')],
     estacao: () => [item('left', 'analogico')],
     estupefaca: () => [daAcao('protego')]
+  };
+
+  // Lados das mãos: a varinha segue o #handedness; o livro fica na outra mão.
+  const maos = () => {
+    const varinha = document.getElementById('handedness')?.value === 'left' ? 'left' : 'right';
+    return {varinha, livro: varinha === 'left' ? 'right' : 'left'};
+  };
+  // Feitiços de laço (Accio e Wingardium) agem com o gatilho mantido; os demais disparam no Grip.
+  const DE_LACO = new Set(['accio', 'wingardium-leviosa']);
+
+  // Resolvedor compartilhado com o grimório (páginas de feitiço fora do tutorial). Devolve a mesma
+  // lista {lado, botao, rotulo, modo} de `licao.controle`.
+  window.HPBControles = {
+    maos,
+    paraAcao: acao => [daAcao(acao)].filter(Boolean),
+    paraFeitico(feitico) {
+      const {varinha} = maos();
+      return DE_LACO.has(feitico) ? [item(varinha, 'gatilho')] : [item(varinha, 'gatilho'), item(varinha, 'grip')];
+    }
   };
 
   // `vr` e `pc` são as instruções de cada plataforma (texto ou função); `ok` é a confirmação curta.
@@ -200,6 +221,7 @@
         'laco-arremesso': e => { if (this.etapa('wingardium-leviosa') && e.detail?.objeto) this.concluir(); },
         'laco-puxada': () => { if (this.etapa('accio')) this.concluir(); },
         'controles-alterados': () => { this.sujo = true; },
+        'mao-trocada': () => { this.sujo = true; },
         'enter-vr': () => { this.sujo = true; },
         'exit-vr': () => { this.sujo = true; }
       };
@@ -426,9 +448,7 @@
       const etapa = this.ativo && ETAPAS[this.indice];
       const resolver = etapa && CONTROLES[etapa.id];
       if (!resolver) return [];
-      const varinha = document.getElementById('handedness')?.value === 'left' ? 'left' : 'right';
-      const lista = resolver({varinha, livro: varinha === 'left' ? 'right' : 'left'});
-      return lista.filter(Boolean);
+      return resolver(maos()).filter(Boolean);
     },
 
     emVR() {
@@ -449,6 +469,15 @@
 
     tick(time, delta) {
       const dt = Math.min(delta || 0, 100) / 1000;
+      // O desenho do controle depende do VR e da mão da varinha: qualquer mudança (inclusive sem
+      // evento, como isPresenting virando depois do enter-vr) redesenha a lição.
+      const vr = this.emVR();
+      const mao = document.getElementById('handedness')?.value;
+      if (vr !== this.vrDesenhado || mao !== this.maoDesenhada) {
+        this.vrDesenhado = vr;
+        this.maoDesenhada = mao;
+        this.sujo = true;
+      }
       if (this.fim > 0) {
         this.fim -= dt;
         if (this.fim <= 0) this.livro()?.definirLicao(null);
