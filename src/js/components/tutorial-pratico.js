@@ -9,7 +9,13 @@
 //
 // Eventos emitidos na cena (sem sons próprios; servem de gancho):
 //   tutorial-inicio {}, tutorial-etapa {indice, total, id, concluida}, tutorial-fim {pulado}.
-// API: iniciar(), pular(), refazer(); `ativo`, `indice`, `etapaAtual()`.
+// API: iniciar(), pular(), refazer(); `ativo`, `indice`, `etapaAtual()`, `controleDestacado()`.
+//
+// No VR, cada lição leva `controle`: a lista dos botões da vez, já resolvidos pela mão da varinha
+// (#handedness) e pelo mapa de Controles › Configurar botões. Cada item é
+// {lado: 'left'|'right', botao, rotulo, modo}, com `botao` em gatilho, grip, analogico,
+// analogico-clique, a, b, x, y ou menu e `modo` 'perfil' (gatilho e grip) ou 'topo'. O grimório
+// desenha o controle com esses botões em destaque. Mão trocada ou botão remapeado redesenham a lição.
 (() => {
   const ESPERA_AVANCO = 1.6; // s de confirmação até o próximo passo
   const TENTATIVAS = 5;      // sem acerto no Estupefaça, até oferecer seguir adiante
@@ -27,27 +33,58 @@
   const comBotao = (verbo, acao, resto) => () =>
     `${verbo} ${AFRAME.components['entrada-controles'].mapa.frase(acao)}${resto}`;
 
+  // Botão físico (`lado:índice` do xr-standard) → item do desenho do controle.
+  const ROTULOS = {gatilho: 'Gatilho', grip: 'Grip', analogico: 'Analógico', 'analogico-clique': 'Clique do analógico',
+    a: 'A', b: 'B', x: 'X', y: 'Y', menu: '☰'};
+  const item = (lado, botao) => ({lado, botao, rotulo: ROTULOS[botao],
+    modo: botao === 'gatilho' || botao === 'grip' ? 'perfil' : 'topo'});
+  const fisico = chave => {
+    const [lado, indice] = String(chave).split(':');
+    const n = Number(indice);
+    const botao = n === 0 ? 'gatilho' : n === 1 ? 'grip' : n === 3 ? 'analogico-clique' : n === 12 ? 'menu'
+      : n === 4 ? (lado === 'left' ? 'x' : 'a') : n === 5 ? (lado === 'left' ? 'y' : 'b') : null;
+    return botao ? item(lado, botao) : null;
+  };
+  const daAcao = acao => fisico(AFRAME.components['entrada-controles']?.mapa.botao(acao));
+  // `m` = {varinha, livro}: lados das mãos. Andar fica sempre no analógico esquerdo e girar no
+  // direito (locomocao-jogador), qualquer que seja a mão da varinha.
+  const CONTROLES = {
+    andar: () => [item('left', 'analogico')],
+    girar: () => [item('right', 'analogico')],
+    correr: () => [item('left', 'analogico'), daAcao('correr')],
+    aparato: () => [daAcao('aparato')],
+    grimorio: m => [item(m.livro, 'gatilho')],
+    varinha: () => [item('left', 'analogico')],
+    levioso: m => [item(m.varinha, 'gatilho'), item(m.varinha, 'grip')],
+    expelliarmus: m => [item(m.varinha, 'gatilho'), item(m.varinha, 'grip')],
+    accio: m => [item(m.varinha, 'gatilho')],
+    'wingardium-leviosa': m => [item(m.varinha, 'gatilho')],
+    protego: () => [daAcao('protego')],
+    estacao: () => [item('left', 'analogico')],
+    estupefaca: () => [daAcao('protego')]
+  };
+
   // `vr` e `pc` são as instruções de cada plataforma (texto ou função); `ok` é a confirmação curta.
   // `feitico` marca os passos em que só aquele feitiço prepara e dispara.
   const ETAPAS = [
-    {id: 'andar', titulo: 'Ande', vr: 'Analógico esquerdo', pc: 'Teclas WASD', ok: 'Muito bem!'},
-    {id: 'girar', titulo: 'Gire', vr: 'Analógico direito, para o lado', pc: 'Arraste o mouse', ok: 'Muito bem!'},
+    {id: 'andar', titulo: 'Ande', vr: 'Empurre o analógico esquerdo', pc: 'Teclas WASD', ok: 'Muito bem!'},
+    {id: 'girar', titulo: 'Gire', vr: 'Empurre o analógico direito para o lado', pc: 'Arraste o mouse', ok: 'Muito bem!'},
     {id: 'correr', titulo: 'Corra', vr: comBotao('Ande e aperte', 'correr', ''), pc: 'Segure Shift e ande', ok: 'Muito bem!'},
     {id: 'aparato', titulo: 'Aparato', vr: comBotao('Aperte', 'aparato', ': salto rápido'), pc: 'Tecla R: salto rápido', ok: 'Muito bem!'},
-    {id: 'grimorio', titulo: 'Vire a página', vr: 'Gatilho da mão do livro', pc: 'Tecla E', ok: 'Muito bem!'},
-    {id: 'varinha', titulo: 'Pegue a varinha', vr: 'Vá até o pedestal brilhante', pc: 'Vá até o pedestal brilhante',
+    {id: 'grimorio', titulo: 'Vire a página', vr: 'Aperte o gatilho da mão do livro', pc: 'Tecla E', ok: 'Muito bem!'},
+    {id: 'varinha', titulo: 'Pegue a varinha', vr: 'Ande até o pedestal brilhante', pc: 'Ande até o pedestal brilhante',
       ok: 'A varinha é sua!'},
-    {id: 'levioso', feitico: 'levioso', vr: 'Segure o gatilho, desenhe e solte. Mire no boneco: Grip',
+    {id: 'levioso', feitico: 'levioso', vr: 'Segure o gatilho, desenhe e solte. Mire no boneco e aperte o Grip',
       pc: 'Botão direito: desenhe. Mire no boneco: Espaço', ok: 'Levioso aprendido!'},
-    {id: 'expelliarmus', feitico: 'expelliarmus', vr: 'Segure o gatilho, desenhe e solte. Mire no boneco: Grip',
+    {id: 'expelliarmus', feitico: 'expelliarmus', vr: 'Segure o gatilho, desenhe e solte. Mire no boneco e aperte o Grip',
       pc: 'Botão direito: desenhe. Mire no boneco: Espaço', ok: 'Expelliarmus aprendido!'},
-    {id: 'accio', feitico: 'accio', vr: 'Desenhe. Mire, segure o gatilho e puxe',
+    {id: 'accio', feitico: 'accio', vr: 'Desenhe com o gatilho. Mire, segure o gatilho e puxe',
       pc: 'Desenhe. Mire e segure Espaço', ok: 'Accio aprendido!'},
     {id: 'wingardium-leviosa', feitico: 'wingardium-leviosa',
-      vr: 'Desenhe. Mire num caixote, segure o gatilho, erga e solte',
+      vr: 'Desenhe com o gatilho. Mire num caixote, segure o gatilho, erga e solte',
       pc: 'Desenhe. Mire num caixote, segure Espaço e solte', ok: 'Wingardium aprendido!'},
     {id: 'protego', titulo: 'Protego', vr: comBotao('Segure', 'protego', ': escudo'), pc: 'Segure F: escudo', ok: 'Escudo erguido!'},
-    {id: 'estacao', titulo: 'Vá à estação', vr: 'Entre no círculo de luz, à direita do pátio',
+    {id: 'estacao', titulo: 'Vá à estação', vr: 'Ande até o círculo de luz, à direita do pátio',
       pc: 'Entre no círculo de luz, à direita do pátio', ok: 'Muito bem!'},
     {id: 'estupefaca', titulo: 'Estupefaça', vr: comBotao('Deixe o tiro chegar perto. Aí segure', 'protego', ' e não solte'),
       pc: 'Deixe o tiro chegar perto. Aí segure F e não solte', ok: 'Estupefaça! Alvo atordoado'}
@@ -98,6 +135,7 @@
         },
         // No VR, a escolha da mão inicia o tutorial; o painel sai da frente do grimório.
         'mao-escolhida': () => {
+          this.sujo = true;
           if (!this.ativo && !this.encerrado && this.data.autoIniciar) this.iniciar();
           if (this.ativo) this.el.sceneEl.querySelector('#vr-menu')?.components['menu-painel']?.fechar();
         },
@@ -171,6 +209,11 @@
 
     play() {
       for (const [nome, fn] of this.ouvintes) this.el.sceneEl.addEventListener(nome, fn);
+      // A mão da varinha muda pelo seletor #handedness (painel ou escolha do primeiro uso).
+      this.maoSelect = document.getElementById('handedness');
+      this.onMao = this.onMao || (() => { this.sujo = true; });
+      this.maoSelect?.removeEventListener('change', this.onMao);
+      this.maoSelect?.addEventListener('change', this.onMao);
       if (this.data.autoIniciar && !this.iniciado) {
         this.iniciado = true;
         if (this.el.sceneEl.hasLoaded) this.iniciar();
@@ -188,6 +231,7 @@
 
     pause() {
       for (const [nome, fn] of this.ouvintes) this.el.sceneEl.removeEventListener(nome, fn);
+      this.maoSelect?.removeEventListener('change', this.onMao);
     },
 
     // ---------------------------------------------------------------- fluxo
@@ -377,6 +421,16 @@
 
     // ---------------------------------------------------------------- medidas
 
+    /** Botões em destaque no passo atual (lista vazia fora do tutorial ou sem botão). */
+    controleDestacado() {
+      const etapa = this.ativo && ETAPAS[this.indice];
+      const resolver = etapa && CONTROLES[etapa.id];
+      if (!resolver) return [];
+      const varinha = document.getElementById('handedness')?.value === 'left' ? 'left' : 'right';
+      const lista = resolver({varinha, livro: varinha === 'left' ? 'right' : 'left'});
+      return lista.filter(Boolean);
+    },
+
     emVR() {
       return Boolean(this.el.sceneEl.renderer?.xr?.isPresenting);
     },
@@ -464,7 +518,8 @@
         tipo: this.estado?.tipo,
         rodape: folha ? `Dizer “${folha.nome}” reforça o feitiço (opcional)` : null,
         pontos: folha?.pontos,
-        cor: folha?.cor
+        cor: folha?.cor,
+        controle: this.emVR() ? this.controleDestacado() : []
       });
     },
 
