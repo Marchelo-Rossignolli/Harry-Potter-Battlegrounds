@@ -41,6 +41,9 @@
 (function () {
   const DEFAULT_AIM_COLOR = '#fff1ac';
   const MAX_RAY_DISTANCE = 14.0;
+  // Feixe contínuo: segue a ponta só se o disparo saiu dela (até esta distância, em metros).
+  const SEGUIR_PONTA_MAX = 0.3;
+  const EIXO_FEIXE = new THREE.Vector3(0, 0, -1);
   const ANGULO_CORTE_PADRAO = THREE.MathUtils.degToRad(35);
   const RAIO_BOMBARDA_PADRAO = 1.5;
   const UP = new THREE.Vector3(0, 1, 0);
@@ -674,9 +677,23 @@
       this.sceneEl.addEventListener('feitico-orientado', this.onOrientado);
       this.sceneEl.addEventListener('laco-puxada', this.onLacoPuxada);
       this.sceneEl.addEventListener('objeto-impacto', this.onObjetoImpacto);
+
+      // Atualiza a origem dos feixes logo antes do desenho do quadro, depois que locomoção e
+      // controle da varinha já moveram `#player-rig` e `#wand-hand` no tick.
+      const cena3D = this.sceneEl.object3D;
+      this.prevBeforeRender = cena3D.onBeforeRender;
+      this.onSceneBeforeRender = (...args) => {
+        if (this.prevBeforeRender) this.prevBeforeRender.apply(cena3D, args);
+        this.atualizarOrigemFeixes();
+      };
+      cena3D.onBeforeRender = this.onSceneBeforeRender;
     },
 
     remove() {
+      const cena3D = this.sceneEl.object3D;
+      if (cena3D && cena3D.onBeforeRender === this.onSceneBeforeRender) {
+        cena3D.onBeforeRender = this.prevBeforeRender || (() => {});
+      }
       this.sceneEl.removeEventListener('feitico-reconhecido', this.onSpellRecognized);
       this.sceneEl.removeEventListener('feitico-cancelado', this.onSpellCancelled);
       this.sceneEl.removeEventListener('feitico-falhou', this.onSpellFailed);
@@ -695,6 +712,12 @@
       if (this.badgeEl && this.badgeEl.parentNode) {
         this.badgeEl.parentNode.removeChild(this.badgeEl);
       }
+      (this.activeBeams || []).forEach(beam => {
+        beam.modelo?.remover();
+        if (beam.group?.parent) beam.group.parent.remove(beam.group);
+        disposeObject3D(beam.group);
+      });
+      this.activeBeams = [];
       (this.efeitosModelo || []).forEach(instancia => instancia.remover());
       this.efeitosModelo = [];
       if (this.effectsRoot) {
@@ -1778,8 +1801,10 @@
     /**
      * Lança feixe contínuo para Crucio (verde #2be84a com espinhos/raios laterais verdes por ~2s)
      * ou Expelliarmus (raio vermelho contínuo crepitante #e6192e até o alvo).
-     * O feixe preserva a pose exata (origem e direção) do momento do disparo, não seguindo
-     * movimentos posteriores da mão.
+     * O acerto, o dano e o ponto final do feixe são decididos no disparo. Enquanto o feixe dura, a
+     * origem acompanha a ponta da varinha a cada quadro (mão, andar, giro e Aparato) e o feixe é
+     * reorientado e esticado até o ponto final, que fica fixo. Um disparo cuja origem não estava na
+     * ponta (a mais de `SEGUIR_PONTA_MAX` m dela, como nos ensaios) mantém a pose do disparo.
      */
     launchContinuousBeam(spellKey, meta, color, origin, direction, hitResult) {
       const group = new THREE.Group();
@@ -1911,9 +1936,11 @@
         if (hitResult.obstacle) this.spawnImpact(spellKey, endPoint, hitResult.obstacle.normal);
       }
 
+      const ponta = this.getWandTipWorldRay().origin;
       this.activeBeams.push({
         spellKey,
         disparo: this.disparoAtual,
+        segue: ponta.distanceTo(origin) <= SEGUIR_PONTA_MAX,
         group,
         coreMesh,
         coreMat,
@@ -1929,6 +1956,31 @@
         elapsed: 0,
         duration: meta.duration
       });
+    },
+
+    /** Leva a origem do feixe (procedural e GLB) à ponta da varinha até o ponto final fixo. */
+    seguirPonta(beam) {
+      const tipEl = this.getWandTipEl();
+      if (!tipEl?.object3D) return;
+      const origem = this._origemFeixe || (this._origemFeixe = new THREE.Vector3());
+      const eixo = this._eixoFeixe || (this._eixoFeixe = new THREE.Vector3());
+      tipEl.object3D.updateWorldMatrix(true, false);
+      tipEl.object3D.getWorldPosition(origem);
+      eixo.subVectors(beam.hitPoint, origem);
+      const comprimento = eixo.length();
+      if (comprimento < 0.05) return;
+      eixo.divideScalar(comprimento);
+      beam.group.position.copy(origem);
+      beam.group.quaternion.setFromUnitVectors(EIXO_FEIXE, eixo);
+      // A geometria (e o GLB `feixe`, filho do grupo) tem o comprimento do disparo: escala em Z ajusta à distância atual.
+      beam.group.scale.set(1, 1, comprimento / beam.beamLength);
+      beam.group.updateMatrixWorld(true);
+    },
+
+    atualizarOrigemFeixes() {
+      for (let i = 0; i < this.activeBeams.length; i++) {
+        if (this.activeBeams[i].segue) this.seguirPonta(this.activeBeams[i]);
+      }
     },
 
     /** Projétil chegou ao destino: acerto no alvo, impacto no cenário e área da Bombarda completa. */
@@ -2033,10 +2085,11 @@
         }
       }
 
-      // 3. Atualiza feixes contínuos (Crucio / Expelliarmus) fixos na trajetória disparada
+      // 3. Atualiza feixes contínuos (Crucio / Expelliarmus): origem segue a ponta, alvo fica fixo
       for (let i = this.activeBeams.length - 1; i >= 0; i--) {
         const beam = this.activeBeams[i];
         beam.elapsed += dt;
+        if (beam.segue) this.seguirPonta(beam);
         const progress = beam.elapsed / beam.duration;
         const completa = tipoConjuracao(beam.conjuracao) === 'completa';
         if (beam.visualTipo !== (completa ? 'completa' : 'simples')) {
@@ -2080,6 +2133,7 @@
         }
 
         if (beam.elapsed >= beam.duration) {
+          beam.modelo?.remover();
           if (beam.group.parent) beam.group.parent.remove(beam.group);
           disposeObject3D(beam.group);
           this.activeBeams.splice(i, 1);
