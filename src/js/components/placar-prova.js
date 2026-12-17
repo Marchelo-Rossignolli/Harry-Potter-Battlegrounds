@@ -57,7 +57,9 @@
   AFRAME.registerComponent('placar-prova', {
     init() {
       this.zerar();
-      this.criarPainel();
+      this.painel = null;
+      this.mesh = null;
+      this.textura = null;
       this.raycaster = new THREE.Raycaster();
       this.tmp = {
         origem: new THREE.Vector3(), direcao: new THREE.Vector3(), cabeca: new THREE.Vector3(),
@@ -104,10 +106,12 @@
     },
 
     remove() {
+      if (!this.painel) return;
       this.painel.removeFromParent();
       this.mesh.geometry.dispose();
       this.mesh.material.dispose();
       this.textura.dispose();
+      this.painel = null;
     },
 
     // ------------------------------------------------------------------ Pontuação
@@ -157,12 +161,15 @@
     // ------------------------------------------------------------------ Tela
 
     criarPainel() {
+      if (this.painel) return;
       this.canvas = document.createElement('canvas');
       this.canvas.width = TEX.w;
       this.canvas.height = TEX.h;
       this.ctx = this.canvas.getContext('2d');
       this.textura = new THREE.CanvasTexture(this.canvas);
       this.textura.colorSpace = THREE.SRGBColorSpace;
+      this.textura.generateMipmaps = false;
+      this.textura.minFilter = THREE.LinearFilter;
       this.mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(LARGURA, ALTURA),
         new THREE.MeshBasicMaterial({map: this.textura, transparent: true, toneMapped: false, depthTest: false})
@@ -177,16 +184,17 @@
       this.el.object3D.add(this.painel);
     },
 
-    visivel() { return this.painel.visible; },
+    visivel() { return Boolean(this.painel?.visible); },
 
     mostrarResultado() {
+      this.criarPainel();
       this.posicionarDiante();
       this.desenhar();
       this.painel.visible = true;
     },
 
     esconder() {
-      this.painel.visible = false;
+      if (this.painel) this.painel.visible = false;
       this.hover = null;
     },
 

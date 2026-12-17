@@ -88,6 +88,8 @@
     canvas.height = tex.h;
     const textura = new THREE.CanvasTexture(canvas);
     textura.colorSpace = THREE.SRGBColorSpace;
+    textura.generateMipmaps = false;
+    textura.minFilter = THREE.LinearFilter;
     textura.anisotropy = 4;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(largura, largura * tex.h / tex.w),
       new THREE.MeshBasicMaterial({map: textura, transparent: true, toneMapped: false, fog: false, depthTest: false}));

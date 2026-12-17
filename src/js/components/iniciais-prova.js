@@ -81,7 +81,9 @@
       this.resultado = null;
       this.aviso = '';
       this.hover = null;
-      this.criarPainel();
+      this.painel = null;
+      this.mesh = null;
+      this.textura = null;
       this.raycaster = new THREE.Raycaster();
       this.tmp = {origem: new THREE.Vector3(), direcao: new THREE.Vector3(), cabeca: new THREE.Vector3(),
         quat: new THREE.Quaternion()};
@@ -130,10 +132,12 @@
     },
 
     remove() {
+      if (!this.painel) return;
       this.painel.removeFromParent();
       this.mesh.geometry.dispose();
       this.mesh.material.dispose();
       this.textura.dispose();
+      this.painel = null;
     },
 
     // ------------------------------------------------------------------ estado
@@ -144,7 +148,7 @@
       return /^[A-Z]{3}$/.test(salva) ? salva.split('') : ['A', 'A', 'A'];
     },
 
-    visivel() { return this.painel.visible; },
+    visivel() { return Boolean(this.painel?.visible); },
 
     aoPontuar(p) {
       if (this.fase === 'fechada') {
@@ -156,6 +160,7 @@
     },
 
     abrir(pontuacao) {
+      this.criarPainel();
       this.abertaNaProva = true;
       this.pontuacao = pontuacao || {};
       this.resultado = null;
@@ -170,7 +175,7 @@
 
     fechar() {
       this.fase = 'fechada';
-      this.painel.visible = false;
+      if (this.painel) this.painel.visible = false;
       this.hover = null;
     },
 
@@ -279,12 +284,15 @@
     // ------------------------------------------------------------------ tela
 
     criarPainel() {
+      if (this.painel) return;
       this.canvas = document.createElement('canvas');
       this.canvas.width = TEX.w;
       this.canvas.height = TEX.h;
       this.ctx = this.canvas.getContext('2d');
       this.textura = new THREE.CanvasTexture(this.canvas);
       this.textura.colorSpace = THREE.SRGBColorSpace;
+      this.textura.generateMipmaps = false;
+      this.textura.minFilter = THREE.LinearFilter;
       this.textura.anisotropy = 4;
       this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(LARGURA, LARGURA * TEX.h / TEX.w),
         new THREE.MeshBasicMaterial({map: this.textura, transparent: true, toneMapped: false, fog: false, depthTest: false}));

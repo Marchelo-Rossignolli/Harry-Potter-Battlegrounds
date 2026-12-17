@@ -24,21 +24,10 @@
     },
 
     init() {
-      this.canvas = document.createElement('canvas');
-      this.canvas.width = TEX.w;
-      this.canvas.height = TEX.h;
-      this.ctx = this.canvas.getContext('2d');
-      this.textura = new THREE.CanvasTexture(this.canvas);
-      this.textura.colorSpace = THREE.SRGBColorSpace;
-      this.mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(LARGURA, LARGURA * TEX.h / TEX.w),
-        new THREE.MeshBasicMaterial({map: this.textura, transparent: true, depthTest: false, fog: false})
-      );
-      this.mesh.name = 'diagnostico-controles';
-      this.mesh.position.set(0, -0.3, -0.85);
-      this.mesh.rotation.x = -0.3;
-      this.mesh.renderOrder = 9000;
-      this.mesh.visible = false;
+      this.canvas = null;
+      this.ctx = null;
+      this.textura = null;
+      this.mesh = null;
       this.eventos = [];
       this.anterior = {left: [], right: []};
       this.ultimoDesenho = 0;
@@ -51,13 +40,38 @@
       this.porUrl = /[?&]diagnostico\b/.test(window.location.search);
     },
 
+    garantirPainel() {
+      if (this.mesh) return;
+      this.canvas = document.createElement('canvas');
+      this.canvas.width = TEX.w;
+      this.canvas.height = TEX.h;
+      this.ctx = this.canvas.getContext('2d');
+      this.textura = new THREE.CanvasTexture(this.canvas);
+      this.textura.colorSpace = THREE.SRGBColorSpace;
+      this.textura.generateMipmaps = false;
+      this.textura.minFilter = THREE.LinearFilter;
+      this.mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(LARGURA, LARGURA * TEX.h / TEX.w),
+        new THREE.MeshBasicMaterial({map: this.textura, transparent: true, depthTest: false, fog: false})
+      );
+      this.mesh.name = 'diagnostico-controles';
+      this.mesh.position.set(0, -0.3, -0.85);
+      this.mesh.rotation.x = -0.3;
+      this.mesh.renderOrder = 9000;
+      this.mesh.visible = false;
+      const head = this.el.sceneEl.querySelector('#head');
+      if (head) head.object3D.add(this.mesh);
+    },
+
     play() {
       if (this.porUrl) {
         this.porUrl = false;
         this.el.setAttribute('diagnostico-controles', 'ativo', true);
       }
-      const head = this.el.sceneEl.querySelector('#head');
-      if (head && !this.mesh.parent) head.object3D.add(this.mesh);
+      if (this.data.ativo) {
+        this.garantirPainel();
+        this.mesh.visible = true;
+      }
       for (const [nome, fn] of this.ouvintes) this.el.sceneEl.addEventListener(nome, fn);
       this.el.sceneEl.addEventListener('enter-vr', this.onEnterVR);
     },
@@ -69,14 +83,17 @@
     },
 
     remove() {
+      if (!this.mesh) return;
       this.mesh.parent?.remove(this.mesh);
       this.mesh.geometry.dispose();
       this.mesh.material.dispose();
       this.textura.dispose();
+      this.mesh = null;
     },
 
     update() {
-      this.mesh.visible = this.data.ativo;
+      if (this.data.ativo) this.garantirPainel();
+      if (this.mesh) this.mesh.visible = this.data.ativo;
     },
 
     alternar() {

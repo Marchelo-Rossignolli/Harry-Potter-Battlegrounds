@@ -356,6 +356,8 @@
       this.ctx = this.canvas.getContext('2d');
       this.textura = new THREE.CanvasTexture(this.canvas);
       this.textura.colorSpace = THREE.SRGBColorSpace;
+      this.textura.generateMipmaps = false;
+      this.textura.minFilter = THREE.LinearFilter;
       this.textura.anisotropy = 4;
       this.mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(LARGURA, ALTURA),
