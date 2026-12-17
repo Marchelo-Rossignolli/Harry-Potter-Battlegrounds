@@ -110,11 +110,11 @@
       const {pontos, tempoTotal, acertos, completos} = this.estado();
       this.envioIniciado = true;
       try {
-        const {registro, posicao, top, origem, falhaRemota} = await window.HPBPlacar.salvar({
+        const {registro, posicao, top, lista, origem, falhaRemota} = await window.HPBPlacar.salvar({
           iniciais, pontos, tempo: tempoTotal, acertos, completos
         });
         if (this.rodadas !== prova) return;
-        this.el.emit('placar-salvo', {registro, posicao, top, origem}, false);
+        this.el.emit('placar-salvo', {registro, posicao, top, lista, origem}, false);
         if (falhaRemota) this.el.emit('placar-erro', {mensagem: falhaRemota.message || String(falhaRemota)}, false);
       } catch (erro) {
         if (this.rodadas !== prova) return;

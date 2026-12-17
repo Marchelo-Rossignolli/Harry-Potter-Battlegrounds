@@ -129,13 +129,15 @@
   }
 
   // Página desenhada em canvas; a arte final, quando configurada, tem prioridade.
-  function desenharPagina(pagina, indice, total, tracado) {
+  function desenharPagina(pagina, indice, total, tracado, controle = null) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
     canvas.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(CANVAS_ESCALA, 0, 0, CANVAS_ESCALA, 0, 0);
     const meia = TEXTURA.largura / 2;
+    const itens = Array.isArray(controle) && controle.length ? controle : null;
+    const desenhador = itens ? window.HPBControleDesenho?.desenhar : null;
 
     fundoDaPagina(ctx);
 
@@ -151,6 +153,36 @@
     ctx.fillText(`${indice + 1} / ${total}`, meia / 2, TEXTURA.altura - 100);
 
     const centro = meia + meia / 2;
+    const instrucao = pagina.instrucao || 'Desenhe com o gatilho, solte, aponte e aperte o Grip.';
+
+    if (desenhador) {
+      ctx.fillStyle = '#2b1d10';
+      let corpo = 128;
+      do ctx.font = `bold ${corpo}px Georgia, serif`; while (ctx.measureText(pagina.nome).width > meia - 220 && (corpo -= 6) > 56);
+      ctx.fillText(pagina.nome, centro, 210);
+      ctx.fillStyle = pagina.cor;
+      ctx.fillRect(centro - 260, 240, 520, 10);
+      if (pagina.pronuncia) {
+        ctx.fillStyle = '#6b5434';
+        ctx.font = 'italic 52px Georgia, serif';
+        ctx.fillText(pagina.pronuncia, centro, 315);
+      }
+      blocoDeTexto(ctx, pagina.efeito, {
+        x: centro, y: pagina.pronuncia ? 425 : 395, largura: 820, altura: 160, corpo: 58,
+        cor: '#2b1d10', estilo: 'normal'
+      });
+      desenhador(ctx, {x: meia + 100, y: 525, w: 824, h: 430}, itens, 0.7);
+      blocoDeTexto(ctx, instrucao, {
+        x: centro, y: 1080, largura: 820, altura: 155, corpo: 48, cor: '#6b5434', estilo: 'italic'
+      });
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#6b5434';
+      ctx.font = '42px Georgia, serif';
+      ctx.fillText('Gatilho avança · grip volta', centro, TEXTURA.altura - 100);
+      return canvas;
+    }
+
     ctx.fillStyle = pagina.cor;
     ctx.fillRect(centro - 260, 320, 520, 10);
     ctx.fillStyle = '#2b1d10';
@@ -172,7 +204,7 @@
     });
     ctx.fillStyle = '#6b5434';
     ctx.font = 'italic 52px Georgia, serif';
-    quebrarLinhas(ctx, pagina.instrucao || 'Desenhe com o gatilho, solte, aponte e aperte o Grip.', meia - 280)
+    quebrarLinhas(ctx, instrucao, meia - 280)
       .forEach((linha, i) => ctx.fillText(linha, centro, 960 + i * 64));
     ctx.font = '44px Georgia, serif';
     ctx.fillText('Gatilho avança · grip volta', centro, TEXTURA.altura - 100);
@@ -298,6 +330,7 @@
       this.foraDaLicao = 0;
       this.mostrar = true;
       this.ladoMesa = null;
+      this.ladoPaginas = this.ladoVarinha();
       this.botoes = {voltar: false, avancar: false};
       this.fontes = new Map();
       this.texturas = new Map();
@@ -330,6 +363,7 @@
       }
 
       this.onKey = this.onKey.bind(this);
+      this.onInvalidarPaginas = () => this.invalidarPaginas();
       this.onEnterVR = () => {
         this.botoes.voltar = this.botoes.avancar = true;
         // G só existe na mesa: ao entrar em VR, o livro sempre aparece.
@@ -348,12 +382,20 @@
       window.addEventListener('keydown', this.onKey);
       this.el.sceneEl.addEventListener('enter-vr', this.onEnterVR);
       this.el.sceneEl.addEventListener('exit-vr', this.onExitVR);
+      this.el.sceneEl.addEventListener('controles-alterados', this.onInvalidarPaginas);
+      this.el.sceneEl.addEventListener('mao-escolhida', this.onInvalidarPaginas);
+      this.el.sceneEl.addEventListener('mao-trocada', this.onInvalidarPaginas);
+      this.handSelect?.addEventListener('change', this.onInvalidarPaginas);
     },
 
     pause() {
       window.removeEventListener('keydown', this.onKey);
       this.el.sceneEl.removeEventListener('enter-vr', this.onEnterVR);
       this.el.sceneEl.removeEventListener('exit-vr', this.onExitVR);
+      this.el.sceneEl.removeEventListener('controles-alterados', this.onInvalidarPaginas);
+      this.el.sceneEl.removeEventListener('mao-escolhida', this.onInvalidarPaginas);
+      this.el.sceneEl.removeEventListener('mao-trocada', this.onInvalidarPaginas);
+      this.handSelect?.removeEventListener('change', this.onInvalidarPaginas);
     },
 
     remove() {
@@ -396,12 +438,40 @@
       this.el.setObject3D('grimorio-provisorio', grupo);
     },
 
+    controleDoFeitico(pagina) {
+      if (!pagina) return [];
+      const lista = window.HPBControles?.paraFeitico?.(pagina.feitico);
+      return Array.isArray(lista) ? lista : [];
+    },
+
+    /** Botões em destaque na página exibida agora (lição do tutorial ou página de feitiço). */
+    controlePagina() {
+      if (this.indice === LICAO) {
+        return Array.isArray(this.licao?.controle) ? this.licao.controle : [];
+      }
+      if (this.bloqueada(this.indice)) return [];
+      return this.controleDoFeitico(PAGINAS[this.indice]);
+    },
+
+    invalidarPaginas() {
+      this.ladoPaginas = this.ladoVarinha();
+      this.fontes.clear();
+      for (const textura of this.texturas.values()) {
+        for (const item of Object.values(textura)) item.dispose();
+      }
+      this.texturas.clear();
+      if (this.indice !== LICAO) this.aplicarPagina();
+    },
+
     // A arte final, quando configurada, tem prioridade; sem ela, a página é desenhada
     // a partir dos pontos do traçado.
     fonte(indice) {
       if (!this.fontes.has(indice)) {
         const pagina = PAGINAS[indice];
-        const desenhar = () => this.bloqueada(indice) ? desenharBloqueada(pagina) : desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor));
+        const desenhar = () => this.bloqueada(indice)
+          ? desenharBloqueada(pagina)
+          : desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor),
+              this.controleDoFeitico(pagina));
         const promessa = this.data.paginas && !this.bloqueada(indice)
           ? carregarImagem(this.data.paginas.replace('{feitico}', pagina.feitico)).catch(desenhar)
           : Promise.resolve().then(desenhar);
@@ -614,6 +684,7 @@
 
     tick(time, delta) {
       const scene = this.el.sceneEl;
+      if (this.ladoVarinha() !== this.ladoPaginas) this.invalidarPaginas();
       if (this.licao && this.indice !== LICAO) {
         this.foraDaLicao += Math.min(delta || 0, 100) / 1000;
         if (this.foraDaLicao >= VOLTA_LICAO) this.irParaLicao();
