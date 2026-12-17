@@ -6,7 +6,7 @@
 // Mesa: Q volta, E avança e G mostra ou oculta o livro.
 //
 // Durante o tutorial, uma lição ocupa a primeira página e o livro fica maior:
-//   definirLicao(licao | null)     licao = {passo, titulo, dica, estado, tipo, rodape, pontos, cor}
+//   definirLicao(licao | null)     licao = {passo, titulo, dica, estado, tipo, rodape, pontos, cor, controle}
 //   irParaLicao()                  volta à página da lição
 //   definirAprendidos(lista|null)  as demais páginas exibem "Ainda não aprendido"; null libera todas
 (() => {
@@ -90,6 +90,7 @@
   const EIXO_Y = new THREE.Vector3(0, 1, 0);
   const LICAO = -1;
   const VOLTA_LICAO = 6; // s folheando antes de o livro voltar à lição
+  const INTERVALO_PULSO_MS = 200; // ~5 Hz para o pulso do botão no controle
   const ESCALA_LICAO = {vr: 1.25, mesa: 1.6};
   const POSICAO_LICAO_MESA = {x: 0.31, y: 1.4, z: -0.52};
 
@@ -226,28 +227,45 @@
     return canvas;
   }
 
-  // Lição do tutorial: passo e traçado (ou título) à esquerda; instrução e retorno à direita.
-  function desenharLicao(canvas, licao) {
+  // Lição do tutorial: passo e traçado (ou controle/título) à esquerda; instrução, controle (nos
+  // passos com traçado) e retorno à direita.
+  function desenharLicao(canvas, licao, pulso = 0, tracado = null) {
     const ctx = canvas.getContext('2d');
     const escala = canvas.width / TEXTURA.largura;
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
     const meia = TEXTURA.largura / 2;
     const ok = licao.tipo === 'ok';
+    const controle = Array.isArray(licao.controle) && licao.controle.length ? licao.controle : null;
+    const desenhador = controle ? window.HPBControleDesenho?.desenhar : null;
     fundoDaPagina(ctx, ok ? '#1f9d55' : '#9b7a4a', ok ? 26 : 6);
     const esquerda = meia / 2;
     const direita = meia * 1.5;
-    blocoDeTexto(ctx, licao.passo, {x: esquerda, y: 160, largura: 800, altura: 120, corpo: 84, cor: '#6b5434'});
+    blocoDeTexto(ctx, licao.passo, {x: esquerda, y: 150, largura: 800, altura: 110, corpo: 78, cor: '#6b5434'});
+
     if (licao.pontos) {
-      ctx.drawImage(desenharTracado(licao.pontos, licao.cor), esquerda - 360, 250, 720, 720);
-      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 1120, largura: 800, altura: 280, corpo: 120, cor: '#2b1d10'});
+      ctx.drawImage(tracado || desenharTracado(licao.pontos, licao.cor), esquerda - 360, 240, 720, 720);
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 1120, largura: 800, altura: 260, corpo: 120, cor: '#2b1d10'});
+    } else if (desenhador) {
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 270, largura: 820, altura: 150, corpo: 116, cor: '#2b1d10'});
+      desenhador(ctx, {x: 100, y: 370, w: 824, h: 860}, controle, pulso);
     } else {
       blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 700, largura: 800, altura: 800, corpo: 190, cor: '#2b1d10'});
     }
-    blocoDeTexto(ctx, licao.dica, {x: direita, y: licao.estado ? 430 : 600, largura: 800, altura: 640, corpo: 124,
-      cor: '#2b1d10'});
-    if (licao.estado) {
-      blocoDeTexto(ctx, licao.estado, {x: direita, y: 950, largura: 800, altura: 340, corpo: 104,
-        cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+
+    if (licao.pontos && desenhador) {
+      blocoDeTexto(ctx, licao.dica, {x: direita, y: 270, largura: 820, altura: 340, corpo: 92, cor: '#2b1d10'});
+      desenhador(ctx, {x: meia + 100, y: 470, w: 824, h: 450}, controle, pulso);
+      if (licao.estado) {
+        blocoDeTexto(ctx, licao.estado, {x: direita, y: 1045, largura: 820, altura: 200, corpo: 88,
+          cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+      }
+    } else {
+      blocoDeTexto(ctx, licao.dica, {x: direita, y: licao.estado ? 430 : 600, largura: 800, altura: 640, corpo: 124,
+        cor: '#2b1d10'});
+      if (licao.estado) {
+        blocoDeTexto(ctx, licao.estado, {x: direita, y: 950, largura: 800, altura: 340, corpo: 104,
+          cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+      }
     }
     if (licao.rodape) {
       blocoDeTexto(ctx, licao.rodape, {x: direita, y: 1220, largura: 800, altura: 130, corpo: 54, cor: '#6b5434',
@@ -274,6 +292,8 @@
       this.indice = 0;
       this.licao = null;
       this.licaoSuja = false;
+      this.ultimoPulso = 0;
+      this.cacheTracado = null;
       this.aprendidos = null;
       this.foraDaLicao = 0;
       this.mostrar = true;
@@ -342,6 +362,7 @@
         for (const item of Object.values(textura)) item.dispose();
       }
       for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
+      this.cacheTracado = null;
       this.el.removeObject3D('grimorio-provisorio');
     },
 
@@ -423,10 +444,14 @@
       const mudou = Boolean(licao) !== Boolean(this.licao);
       this.licao = licao;
       this.licaoSuja = Boolean(licao);
-      if (!mudou) return;
-      this.ladoMesa = null;
-      this.indice = licao ? LICAO : Math.max(this.indice, 0);
-      this.aplicarPagina();
+      if (!licao) this.cacheTracado = null;
+      if (mudou) {
+        this.ladoMesa = null;
+        this.indice = licao ? LICAO : Math.max(this.indice, 0);
+        this.aplicarPagina();
+      } else if (licao && this.indice === LICAO) {
+        this.aplicarLicao();
+      }
     },
 
     irParaLicao() {
@@ -447,21 +472,51 @@
       this.aplicarPagina();
     },
 
-    redesenharLicao() {
-      if (!this.licaoSuja || !this.licao || this.indice !== LICAO) return;
+    tracadoDaLicao(licao) {
+      if (!licao?.pontos) {
+        this.cacheTracado = null;
+        return null;
+      }
+      const chave = `${licao.cor || ''}|${JSON.stringify(licao.pontos)}`;
+      if (this.cacheTracado?.chave !== chave) {
+        this.cacheTracado = {chave, canvas: desenharTracado(licao.pontos, licao.cor)};
+      }
+      return this.cacheTracado.canvas;
+    },
+
+    redesenharLicao(time = 0) {
+      if (!this.licao || this.indice !== LICAO) return;
+      const temControle = Array.isArray(this.licao.controle) && this.licao.controle.length > 0 &&
+        Boolean(window.HPBControleDesenho?.desenhar);
+      const estavaSuja = this.licaoSuja;
+      if (!estavaSuja) {
+        if (!temControle || !this.el.object3D.visible) return;
+        if (time - this.ultimoPulso < INTERVALO_PULSO_MS) return;
+      }
       this.licaoSuja = false;
+      this.ultimoPulso = time;
       if (!this.canvasLicao) {
         this.canvasLicao = document.createElement('canvas');
         this.canvasLicao.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
         this.canvasLicao.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
       }
-      desenharLicao(this.canvasLicao, this.licao);
-      for (const item of Object.values(this.texturaLicao ?? {})) item.needsUpdate = true;
+      const pulso = temControle ? 0.5 + 0.5 * Math.sin((time / 1000) * 4.5) : 0;
+      desenharLicao(this.canvasLicao, this.licao, pulso, this.tracadoDaLicao(this.licao));
+      if (!this.texturaLicao) return;
+      if (this.paginasModelo) {
+        if (this.texturaLicao.inteira) this.texturaLicao.inteira.needsUpdate = true;
+      } else if (estavaSuja) {
+        if (this.texturaLicao.esquerda) this.texturaLicao.esquerda.needsUpdate = true;
+        if (this.texturaLicao.direita) this.texturaLicao.direita.needsUpdate = true;
+      } else {
+        const folha = this.licao.pontos ? this.texturaLicao.direita : this.texturaLicao.esquerda;
+        if (folha) folha.needsUpdate = true;
+      }
     },
 
     aplicarLicao() {
       this.licaoSuja = true;
-      this.redesenharLicao();
+      this.redesenharLicao(performance.now());
       // O modelo pode chegar depois da primeira lição; o mapeamento da textura muda com ele.
       if (!this.texturaLicao?.[this.paginasModelo ? 'inteira' : 'esquerda']) {
         for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
@@ -563,7 +618,7 @@
         this.foraDaLicao += Math.min(delta || 0, 100) / 1000;
         if (this.foraDaLicao >= VOLTA_LICAO) this.irParaLicao();
       }
-      this.redesenharLicao();
+      this.redesenharLicao(time || performance.now());
       const livro = this.el.object3D;
       const xr = scene.renderer?.xr;
       const emVR = Boolean(xr?.isPresenting);

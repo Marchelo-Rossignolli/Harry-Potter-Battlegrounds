@@ -429,7 +429,7 @@ comNavegador(async (browser, url) => {
       return r;
     }, mao);
     assert.deepEqual(passos, {
-      painelSegue: [0, 20, 0, 0, 0], painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Analógico esquerdo',
+      painelSegue: [0, 20, 0, 0, 0], painelFechado: true, livroVisivel: true, semVarinha: true, dica: 'Empurre o analógico esquerdo',
       dicaAparato: 'Aperte o botão A: salto rápido',
       dicaProtego: 'Deixe o tiro chegar perto. Aí segure o botão B e não solte',
       girar: 'girar', correr: 'correr', aparato: 'aparato', grimorio: 'grimorio', varinha: 'varinha',
