@@ -401,8 +401,6 @@
         const textura = imagem instanceof HTMLCanvasElement ?
           new THREE.CanvasTexture(imagem) : new THREE.Texture(imagem);
         textura.colorSpace = THREE.SRGBColorSpace;
-        textura.generateMipmaps = false;
-        textura.minFilter = THREE.LinearFilter;
         textura.flipY = flipY;
         textura.offset.x = offsetX;
         textura.repeat.x = repeatX;

@@ -189,8 +189,6 @@
 
         const textura = new THREE.CanvasTexture(canvas);
         textura.colorSpace = THREE.SRGBColorSpace;
-        textura.generateMipmaps = false;
-        textura.minFilter = THREE.LinearFilter;
         const material = new THREE.MeshLambertMaterial({map: textura, transparent: true, alphaTest: 0.4,
           side: THREE.DoubleSide});
 
