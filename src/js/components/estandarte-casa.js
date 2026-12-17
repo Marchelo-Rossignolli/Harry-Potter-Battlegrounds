@@ -189,8 +189,12 @@
 
         const textura = new THREE.CanvasTexture(canvas);
         textura.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.MeshLambertMaterial({map: textura, transparent: true, alphaTest: 0.4,
-          side: THREE.DoubleSide});
+        // Recorte por alphaTest no passe opaco: grava profundidade real no Z-buffer, evitando que
+        // o tecido entre na fila transparente e cubra o brilho da varinha ou efeitos à frente dele.
+        const material = new THREE.MeshLambertMaterial({
+          map: textura, transparent: false, alphaTest: 0.4,
+          depthWrite: true, depthTest: true, side: THREE.DoubleSide
+        });
 
         const img = new Image();
         img.onload = () => {
