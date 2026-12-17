@@ -4,6 +4,7 @@
 // automático ao ponto inicial e fallback em primitivas quando os GLBs retornam 404.
 // Uso, a partir da raiz da worktree: node testes-locais/minigame-cesta.cjs
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { comNavegador } = require('./ambiente.cjs');
 
 comNavegador(async (browser, url) => {
@@ -156,6 +157,23 @@ comNavegador(async (browser, url) => {
   assert.equal(await page.evaluate(() => qa.cesta.cestas), 1, 'subida pelo aro não pode contar');
   console.log('PASS passagem de baixo para cima ignorada.');
 
+  // 3b. Bola levitando (Wingardium) passando pelo aro de cima para baixo NÃO conta cesta.
+  await page.waitForTimeout(900);
+  await page.evaluate(async () => {
+    const { cesta, bola } = qa;
+    const aro = cesta.centroAroMundo(new THREE.Vector3());
+    bola.levitar({ conjuracao: 'simples' });
+    // Conduz a bola levitada acima do aro, desce atravessando o aro e sobe de novo.
+    for (const yAlvo of [aro.y + 0.35, aro.y - 0.35, aro.y + 0.35, aro.y - 0.35]) {
+      bola.definirAlvo(new THREE.Vector3(aro.x, yAlvo, aro.z));
+      for (let i = 0; i < 16; i++) await new Promise((r) => requestAnimationFrame(r));
+    }
+    bola.soltar();
+    cesta.resetarBola('teste');
+  });
+  assert.equal(await page.evaluate(() => qa.cesta.cestas), 1, 'bola levitando pelo aro não pode contar');
+  console.log('PASS bola levitando passando pelo aro não conta cesta.');
+
   // 4. Levioso ergue a bola sem danificá-la.
   await page.evaluate(() => {
     qa.cesta.resetarBola('teste');
@@ -294,10 +312,91 @@ comNavegador(async (browser, url) => {
   assert.equal(await page.evaluate(() => qa.de('cesta-bola-retornou').at(-1).detalhe.motivo), 'caiu');
   console.log('PASS retorno automático (dentro da área mantida; parada longe da cesta, fora da arena e queda voltam).');
 
+  // 7b. Poste e tabela bloqueiam a locomoção andando (WASD / andar()).
+  const blocoAndando = await page.evaluate(() => {
+    const rig = document.querySelector('#player-rig').object3D;
+    const loco = document.querySelector('#player-rig').components['locomocao-jogador'];
+    const poste = document.querySelector('#cesta-basquete').object3D.getWorldPosition(new THREE.Vector3());
+    // Posiciona a 1,1 m diante do poste (voltado para +Z) e anda contra o poste.
+    qa.cesta.resetarBola('teste');
+    qa.bola.el.object3D.position.set(1.5, 0, 15.14); // afasta a bola para isolar o poste
+    rig.position.set(poste.x, 0, poste.z - 1.1);
+    rig.rotation.set(0, Math.PI, 0);
+    loco.parar();
+    let minDist = Infinity;
+    for (let i = 0; i < 40; i++) {
+      loco.andar(0, 1, 0.05);
+      minDist = Math.min(minDist, Math.hypot(rig.position.x - poste.x, rig.position.z - poste.z));
+    }
+    rig.position.set(0, 0, 0);
+    rig.rotation.set(0, 0, 0);
+    qa.cesta.resetarBola('teste');
+    return { minDist, poste: { x: poste.x, z: poste.z } };
+  });
+  assert(blocoAndando.minDist >= 0.54, `jogador atravessou poste andando: minDist=${blocoAndando.minDist.toFixed(3)}`);
+  console.log(`PASS poste/tabela bloqueiam locomoção andando (minDist = ${blocoAndando.minDist.toFixed(2)} m).`);
+
   assert.deepEqual(erros, []);
   await page.close();
 
-  // 8. Fallback em primitivas quando os GLBs retornam 404 (sem erros de página).
+  // 8. IWER (Quest 3): contenção física da cabeça (conterCabeca do D4) impede atravessar o poste.
+  const pageVR = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  pageVR.setDefaultTimeout(30000);
+  const errosVR = [];
+  pageVR.on('pageerror', (e) => errosVR.push(String(e)));
+  await pageVR.addInitScript({
+    content:
+      fs.readFileSync(require.resolve('iwer/build/iwer.min.js'), 'utf8') +
+      ";IWER.metaQuest3.controllerConfig.layout.left.gamepad.buttons.splice(7,9,null,null,null,null,null,{id:'menu',type:'binary'}); window.device=new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({forceInstall:true});",
+  });
+  await pageVR.goto(url);
+  await pageVR.waitForFunction(() =>
+    document.querySelector('a-scene')?.renderStarted &&
+    document.querySelector('#cesta-basquete') &&
+    document.querySelector('#player-rig')?.components['locomocao-jogador']);
+  await pageVR.locator('.a-enter-vr-button').click();
+  await pageVR.waitForFunction(() =>
+    document.querySelector('a-scene').is('vr-mode') &&
+    document.querySelector('#vr-menu').object3D.visible);
+  const blocoRoomscale = await pageVR.evaluate(async () => {
+    const scene = document.querySelector('a-scene');
+    const session = scene.renderer.xr.getSession();
+    const frames = async (n = 3) => { while (n-- > 0) await new Promise((r) => session.requestAnimationFrame(r)); };
+    const apertar = async (id, lado) => {
+      device.controllers[lado].updateButtonValue(id, 1); await frames(2);
+      device.controllers[lado].updateButtonValue(id, 0); await frames(2);
+    };
+    await apertar('trigger', 'right');
+    await apertar('menu', 'left');
+    const rig = document.querySelector('#player-rig').object3D;
+    const loco = document.querySelector('#player-rig').components['locomocao-jogador'];
+    const poste = document.querySelector('#cesta-basquete').object3D.getWorldPosition(new THREE.Vector3());
+    document.querySelector('#bola-cesta').object3D.position.set(1.5, 0, 15.14);
+    rig.position.set(poste.x, 0, poste.z - 0.9);
+    rig.rotation.set(0, 0, 0);
+    device.position.set(0, 1.6, 0);
+    loco.parar();
+    await frames(3);
+    // Caminha fisicamente +1,0 m em +Z direto contra o poste.
+    let minDist = Infinity;
+    for (let i = 1; i <= 10; i++) {
+      device.position.set(0, 1.6, i * 0.1);
+      await frames(2);
+      const cam = scene.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3());
+      minDist = Math.min(minDist, Math.hypot(cam.x - poste.x, cam.z - poste.z));
+    }
+    const camFinal = scene.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3());
+    return { minDist, rigZ: rig.position.z, camZ: camFinal.z, posteZ: poste.z };
+  });
+  assert(blocoRoomscale.minDist >= 0.52,
+    `cabeça atravessou o poste em roomscale: ${JSON.stringify(blocoRoomscale)}`);
+  assert(blocoRoomscale.rigZ < blocoRoomscale.posteZ - 0.95,
+    `rig deveria ser empurrado de volta pelo poste: ${JSON.stringify(blocoRoomscale)}`);
+  assert.deepEqual(errosVR, []);
+  console.log(`PASS roomscale (IWER): poste empurra rig de volta (minDist = ${blocoRoomscale.minDist.toFixed(2)} m, rigZ = ${blocoRoomscale.rigZ.toFixed(2)} m).`);
+  await pageVR.close();
+
+  // 9. Fallback em primitivas quando os GLBs retornam 404 (sem erros de página).
   const page404 = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page404.setDefaultTimeout(30000);
   const erros404 = [];
