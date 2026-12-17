@@ -29,6 +29,7 @@
   const CASA_PADRAO = 'sonserina';
   const PASTA_BRASOES = 'assets/textures/brasoes/';
   const ESTANDARTE_TEX = {w: 512, h: 1024};
+  const ESTANDARTE_ESCALA = 0.5;
   const CASAS = [
     {
       id: 'grifinoria', nome: 'Grifinória', cor: '#7f0909', lema: 'Coragem e ousadia',
@@ -77,6 +78,7 @@
   function desenharEstandarte(canvas, casa, brasao) {
     const ctx = canvas.getContext('2d');
     const {w, h} = ESTANDARTE_TEX;
+    ctx.setTransform(ESTANDARTE_ESCALA, 0, 0, ESTANDARTE_ESCALA, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
     // Corpo da flâmula com degradê vertical suave de tecido.
@@ -181,12 +183,14 @@
         grupo.visible = false;
 
         const canvas = document.createElement('canvas');
-        canvas.width = ESTANDARTE_TEX.w;
-        canvas.height = ESTANDARTE_TEX.h;
+        canvas.width = Math.round(ESTANDARTE_TEX.w * ESTANDARTE_ESCALA);
+        canvas.height = Math.round(ESTANDARTE_TEX.h * ESTANDARTE_ESCALA);
         desenharEstandarte(canvas, casa, null);
 
         const textura = new THREE.CanvasTexture(canvas);
         textura.colorSpace = THREE.SRGBColorSpace;
+        textura.generateMipmaps = false;
+        textura.minFilter = THREE.LinearFilter;
         const material = new THREE.MeshLambertMaterial({map: textura, transparent: true, alphaTest: 0.4,
           side: THREE.DoubleSide});
 

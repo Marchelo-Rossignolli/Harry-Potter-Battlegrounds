@@ -85,6 +85,8 @@
   const ALTURA = 0.194;
   const ABERTURA = THREE.MathUtils.degToRad(9);
   const TEXTURA = {largura: 2048, altura: 1365};
+  // Renderiza o canvas em meia resolução (1024×682) mantendo o sistema de coordenadas lógico.
+  const CANVAS_ESCALA = 0.5;
   const EIXO_Y = new THREE.Vector3(0, 1, 0);
   const LICAO = -1;
   const VOLTA_LICAO = 6; // s folheando antes de o livro voltar à lição
@@ -128,9 +130,10 @@
   // Página desenhada em canvas; a arte final, quando configurada, tem prioridade.
   function desenharPagina(pagina, indice, total, tracado) {
     const canvas = document.createElement('canvas');
-    canvas.width = TEXTURA.largura;
-    canvas.height = TEXTURA.altura;
+    canvas.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+    canvas.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(CANVAS_ESCALA, 0, 0, CANVAS_ESCALA, 0, 0);
     const meia = TEXTURA.largura / 2;
 
     fundoDaPagina(ctx);
@@ -209,9 +212,10 @@
   // Página bloqueada: só o aviso, sem o traçado nem o efeito.
   function desenharBloqueada(pagina) {
     const canvas = document.createElement('canvas');
-    canvas.width = TEXTURA.largura;
-    canvas.height = TEXTURA.altura;
+    canvas.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+    canvas.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(CANVAS_ESCALA, 0, 0, CANVAS_ESCALA, 0, 0);
     const meia = TEXTURA.largura / 2;
     fundoDaPagina(ctx);
     const y = TEXTURA.altura / 2;
@@ -397,6 +401,8 @@
         const textura = imagem instanceof HTMLCanvasElement ?
           new THREE.CanvasTexture(imagem) : new THREE.Texture(imagem);
         textura.colorSpace = THREE.SRGBColorSpace;
+        textura.generateMipmaps = false;
+        textura.minFilter = THREE.LinearFilter;
         textura.flipY = flipY;
         textura.offset.x = offsetX;
         textura.repeat.x = repeatX;
@@ -448,8 +454,8 @@
       this.licaoSuja = false;
       if (!this.canvasLicao) {
         this.canvasLicao = document.createElement('canvas');
-        this.canvasLicao.width = 1536;
-        this.canvasLicao.height = 1024;
+        this.canvasLicao.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+        this.canvasLicao.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
       }
       desenharLicao(this.canvasLicao, this.licao);
       for (const item of Object.values(this.texturaLicao ?? {})) item.needsUpdate = true;
