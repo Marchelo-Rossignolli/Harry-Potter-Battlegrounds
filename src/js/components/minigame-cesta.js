@@ -2,17 +2,18 @@
 /**
  * Componente A-Frame: minigame-cesta
  *
- * Minigame da cesta de basquete na área da prova, à direita do espantalho (#espantalho, 0 0 15.5)
- * para quem chega pela mini ponte (lado −X, centro padrão em −2 0 15.5).
+ * Minigame da cesta de basquete no canto superior esquerdo do pátio principal (visto da origem
+ * olhando para −Z, centro padrão em −6 0 −9.5), fora do corredor central, do tutorial, da estação
+ * do Protego, do portão e da ponte.
  *
- * - Área demarcada de 1 m × 1 m no piso, cesta (tabela, aro e rede voltados para −Z) e placar de
+ * - Área demarcada de 1 m × 1 m no piso, cesta (tabela, aro e rede voltados para +Z) e placar de
  *   contagem acima da tabela.
- * - A bola (#bola-cesta, com objeto-lancavel indestrutível e sem dano) responde normalmente a
- *   Levioso, Wingardium Leviosa e Accio.
- * - Passagem pelo aro de cima para baixo conta 1 cesta, com retorno visual (anel dourado, balanço
- *   da rede e destaque no contador) e retorno sonoro reutilizando som-interface.voz('confirmado')
- *   (nenhum som novo é criado).
- * - Volta ao ponto inicial se cair fora da arena, sair da área ou ficar parada longe da cesta.
+ * - A bola (#bola-cesta, com objeto-lancavel indestrutível e sem dano) permanece livre pela arena
+ *   como os caixotes e baldes, respondendo normalmente a Levioso, Wingardium Leviosa e Accio.
+ * - Passagem da bola livre pelo aro de cima para baixo conta 1 cesta, com retorno visual (anel
+ *   dourado, balanço da rede e destaque no contador) e retorno sonoro reutilizando
+ *   som-interface.voz('confirmado') (nenhum som novo é criado).
+ * - Só volta ao ponto inicial se cair abaixo do piso ou sair dos limites da arena (inacessível).
  * - Usa cesta-basquete.glb (nós `centro-aro`, `aro`, `tabela` e `rede`) e bola-basquete.glb quando
  *   presentes, com fallback imediato em primitivas low poly (RAIO_BOLA = 0,12; RAIO_ARO = 0,24;
  *   ALTURA_ARO = 2,20).
@@ -26,9 +27,9 @@
   const RAIO_ARO = 0.24;
   const ALTURA_ARO = 2.20;
   const LADO_AREA = 1.0;
-  const POSTE_OFFSET_Z = 0.18;
+  const POSTE_OFFSET_Z = -0.18;
   const ARO_LOCAL_Z = 0.438;
-  const BOLA_OFFSET_Z = -0.36;
+  const BOLA_OFFSET_Z = 0.36;
   const COOLDOWN_CESTA_MS = 800;
 
   function buscarNo(raiz, nome) {
@@ -40,8 +41,13 @@
     return encontrado;
   }
 
-  // Limites da área da prova onde a bola é considerada dentro da arena do minigame.
-  const ARENA = {minX: -3.5, maxX: 3.5, minZ: 10.2, maxZ: 21.7};
+  // Regiões válidas de toda a arena (pátio, ponte e área da prova), com pequena folga nas bordas,
+  // para que a bola permaneça livre como caixotes e baldes e só volte se sair dos limites ou cair.
+  const REGIOES_ARENA = [
+    {minX: -8.15, maxX: 8.15, minZ: -12.05, maxZ: 6.85},  // pátio principal
+    {minX: -1.40, maxX: 1.40, minZ: 5.20, maxZ: 11.70},   // mini ponte
+    {minX: -3.65, maxX: 3.65, minZ: 10.55, maxZ: 21.85}   // área da prova
+  ];
 
   function texturaBola() {
     const canvas = document.createElement('canvas');
@@ -70,8 +76,7 @@
       bola: {type: 'selector', default: '#bola-cesta'},
       modeloCesta: {type: 'string', default: 'assets/models/cesta-basquete.glb'},
       modeloBola: {type: 'string', default: 'assets/models/bola-basquete.glb'},
-      tempoRetorno: {default: 3.5},     // s fora da área 1×1 m / parada longe da cesta
-      tempoForaArena: {default: 1.0}    // s fora dos limites da área da prova
+      tempoForaArena: {default: 1.0}    // s fora dos limites da arena antes de voltar
     },
 
     init() {
@@ -148,11 +153,11 @@
     },
 
     montarCesta() {
-      // Poste na borda +Z da área 1×1 m, girado 180° para o aro e a tabela apontarem para −Z (frente de quem chega pela ponte).
+      // Poste no fundo −Z da área 1×1 m, sem giro (aro e tabela do GLB já apontam para +Z, voltados ao pátio).
       const cestaEl = document.createElement('a-entity');
       cestaEl.id = 'cesta-basquete';
       cestaEl.setAttribute('position', `0 0 ${POSTE_OFFSET_Z}`);
-      cestaEl.setAttribute('rotation', '0 180 0');
+      cestaEl.setAttribute('rotation', '0 0 0');
       this.el.appendChild(cestaEl);
       this.cestaEl = cestaEl;
 
@@ -436,35 +441,28 @@
       }
     },
 
+    dentroDaArena(p) {
+      return REGIOES_ARENA.some(r => p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ);
+    },
+
+    // A bola fica livre por toda a arena (como caixotes e baldes); só retorna se cair abaixo do
+    // piso, ficar com coordenadas inválidas ou sair dos limites da arena (inacessível).
     verificarRetorno(dt, bola, centro) {
+      if (!Number.isFinite(centro.x) || !Number.isFinite(centro.y) || !Number.isFinite(centro.z) ||
+          centro.y < -0.3 || centro.y > 25) {
+        this.resetarBola('caiu');
+        return;
+      }
       if (bola.estado !== 'livre' || bola.leviosoAte) {
         this.tempoFora = 0;
         return;
       }
-      if (centro.y < -0.5) {
-        this.resetarBola('caiu');
-        return;
-      }
-      const foraArena = centro.x < ARENA.minX || centro.x > ARENA.maxX ||
-        centro.z < ARENA.minZ || centro.z > ARENA.maxZ;
-      if (foraArena) {
+      if (!this.dentroDaArena(centro)) {
         this.tempoFora += dt;
         if (this.tempoFora >= this.data.tempoForaArena) this.resetarBola('fora-arena');
         return;
       }
-      const meia = LADO_AREA / 2;
-      const foraArea = Math.abs(centro.x - this.areaCentro.x) > meia ||
-        Math.abs(centro.z - this.areaCentro.z) > meia;
-      if (!foraArea) {
-        this.tempoFora = 0;
-        return;
-      }
-      const noChao = bola.el.object3D.position.y <= 0.05 && bola.velocidade.length() < 0.35;
-      const longe = Math.hypot(centro.x - this.areaCentro.x, centro.z - this.areaCentro.z) > 2.5;
-      if (noChao || longe) {
-        this.tempoFora += dt;
-        if (this.tempoFora >= this.data.tempoRetorno) this.resetarBola('fora-area');
-      }
+      this.tempoFora = 0;
     },
 
     animarFeedback(dt) {

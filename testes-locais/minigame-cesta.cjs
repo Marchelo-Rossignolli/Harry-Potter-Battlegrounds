@@ -1,7 +1,9 @@
-// Ensaio do minigame da cesta (M1): posição sem interferir na prova nem no Protego, pontuação ao
-// passar pelo aro de cima para baixo com Wingardium Leviosa, recusa de passagem de baixo para cima,
-// Levioso e Accio na bola, bola indestrutível e sem dano, colisão com paredes e jogador, retorno
-// automático ao ponto inicial e fallback em primitivas quando os GLBs retornam 404.
+// Ensaio do minigame da cesta (M1 / D7): posição no canto superior esquerdo do pátio principal sem
+// interferir no tutorial, na estação do Protego, no portão/ponte nem na prova; pontuação ao passar
+// pelo aro de cima para baixo com a bola livre (Wingardium Leviosa); recusa de subida e de bola
+// levitando; Levioso e Accio; bola livre (não volta por ficar parada longe da cesta), indestrutível
+// e sem dano; retorno apenas ao sair dos limites da arena ou cair abaixo do piso; poste/tabela como
+// obstáculo andando e no roomscale (IWER); e fallback em primitivas quando os GLBs retornam 404.
 // Uso, a partir da raiz da worktree: node testes-locais/minigame-cesta.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,7 +44,8 @@ comNavegador(async (browser, url) => {
     qa.limpar = () => { qa.eventos.length = 0; };
   });
 
-  // 1. Posição confirmada em (-2, 0, 15,5): dentro da área da prova, fora da linha da prova e do Protego.
+  // 1. Posição confirmada em (-6, 0, -9,5): canto superior esquerdo do pátio principal (visto da
+  //    origem olhando para -Z), sem bloquear o tutorial, o Protego, o portão/ponte nem a prova.
   const geometria = await page.evaluate(() => {
     const { scene, cesta, bola } = qa;
     scene.object3D.updateMatrixWorld(true);
@@ -57,9 +60,12 @@ comNavegador(async (browser, url) => {
       const raio = new THREE.Raycaster(a, d.clone().normalize(), 0, d.length());
       return raio.intersectObjects(malhasCesta, false).length;
     };
+    const linhaBoneco = cruzar(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(0, 1.2, -4.0));
+    const linhaPedestal = cruzar(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(1.2, 1.2, -1.8));
+    const linhaProtego = cruzar(new THREE.Vector3(5.2, 1.175, -4.5), new THREE.Vector3(4.0, 1.15, 0.5));
+    const linhaPortao = cruzar(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(0, 1.2, 6.7));
     const linhaPerto = cruzar(new THREE.Vector3(0, 1.2, 11.5), new THREE.Vector3(0, 1.2, 15.5));
     const linhaLonge = cruzar(new THREE.Vector3(0, 1.2, 11.5), new THREE.Vector3(0, 1.2, 19.0));
-    const linhaProtego = cruzar(new THREE.Vector3(5.2, 1.175, -4.5), new THREE.Vector3(4.0, 1.15, 0.5));
 
     return {
       area: { x: area.x, y: area.y, z: area.z },
@@ -70,19 +76,24 @@ comNavegador(async (browser, url) => {
       noCentroAro: cesta.centroAroNode?.name ?? null,
       noRede: cesta.redeNode?.name ?? null,
       objetosProva: document.querySelectorAll('#objetos-prova .objeto-lancavel').length,
-      linhaPerto, linhaLonge, linhaProtego,
+      linhaBoneco, linhaPedestal, linhaProtego, linhaPortao, linhaPerto, linhaLonge,
     };
   });
-  assert.deepEqual(geometria.area, { x: -2, y: 0, z: 15.5 });
+  assert.deepEqual(geometria.area, { x: -6, y: 0, z: -9.5 });
+  assert.deepEqual(geometria.bolaInicio, [-6, 0, -9.14]);
   assert.equal(geometria.glbCesta, true, 'cesta-basquete.glb carregado');
   assert.equal(geometria.glbBola, true, 'bola-basquete.glb carregada');
   assert.equal(geometria.noCentroAro, 'centro-aro', 'nó centro-aro encontrado no GLB');
   assert(Math.abs(geometria.aro.y - 2.2) < 0.05, `altura do aro ~2,20 m: ${JSON.stringify(geometria.aro)}`);
-  assert(geometria.area.x >= -3 && geometria.area.x <= 3 && geometria.area.z >= 10.7 && geometria.area.z <= 21.2);
+  assert(Math.abs(geometria.aro.z - (-9.242)) < 0.05, `aro voltado para +Z em z~-9,24: ${JSON.stringify(geometria.aro)}`);
+  assert(geometria.area.x < -3 && geometria.area.x >= -7.5 && geometria.area.z < -6 && geometria.area.z >= -11.1);
   assert.equal(geometria.objetosProva, 4, 'bola não entra em #objetos-prova');
+  assert.equal(geometria.linhaBoneco, 0, 'fora do corredor central até o boneco de treino');
+  assert.equal(geometria.linhaPedestal, 0, 'fora do acesso ao pedestal do grimório');
+  assert.equal(geometria.linhaProtego, 0, 'fora da linha de tiro do Protego');
+  assert.equal(geometria.linhaPortao, 0, 'fora do corredor do portão e da ponte');
   assert.equal(geometria.linhaPerto, 0, 'fora da linha de tiro perto da prova');
   assert.equal(geometria.linhaLonge, 0, 'fora da linha de tiro longe da prova');
-  assert.equal(geometria.linhaProtego, 0, 'fora da linha de tiro do Protego');
   console.log('PASS posição:', JSON.stringify(geometria));
 
   // 2. Levitar com Wingardium Leviosa e soltar sobre o aro conta 1 cesta (com retorno visual e sonoro).
@@ -90,10 +101,10 @@ comNavegador(async (browser, url) => {
     qa.limpar();
     const { scene, bola } = qa;
     const rig = document.querySelector('#player-rig').object3D;
-    rig.position.set(-2, 0, 13.5);
-    rig.rotation.set(0, Math.PI, 0);
+    rig.position.set(-6, 0, -7.2);
+    rig.rotation.set(0, 0, 0);
     rig.updateWorldMatrix(true, true);
-    const origem = new THREE.Vector3(-2, 1.25, 13.9);
+    const origem = new THREE.Vector3(-6, 1.25, -7.6);
     const dir = bola.centro(new THREE.Vector3()).sub(origem).normalize();
     scene.emit('feitico-disparado', {
       feitico: 'wingardium-leviosa', laco: true, disparo: 101,
@@ -146,7 +157,7 @@ comNavegador(async (browser, url) => {
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => requestAnimationFrame(r));
       if (bola.centro(new THREE.Vector3()).y > aro.y + 0.15) {
-        bola.el.object3D.position.set(-2, 0, 15.15);
+        bola.el.object3D.position.set(-6, 0, -9.14);
         bola.velocidade.set(0, 0, 0);
         bola.parado = true;
         cesta.anteriorBola = bola.centro(new THREE.Vector3());
@@ -189,10 +200,10 @@ comNavegador(async (browser, url) => {
   await page.evaluate(() => {
     qa.limpar();
     const rig = document.querySelector('#player-rig').object3D;
-    rig.position.set(-2, 0, 12.2);
-    rig.rotation.set(0, Math.PI, 0);
+    rig.position.set(-6, 0, -6.2);
+    rig.rotation.set(0, 0, 0);
     rig.updateWorldMatrix(true, true);
-    const origem = new THREE.Vector3(-2, 1.25, 12.5);
+    const origem = new THREE.Vector3(-6, 1.25, -6.5);
     const dir = qa.bola.centro(new THREE.Vector3()).sub(origem).normalize();
     qa.scene.emit('feitico-disparado', {
       feitico: 'accio', laco: true, disparo: 102,
@@ -223,14 +234,14 @@ comNavegador(async (browser, url) => {
     bola.el.emit('feitico-dano', { dano: 200, feitico: 'confringo' }, false);
     const aposDano = { quebrado: bola.quebrado, danos: qa.de('objeto-dano').length, quebras: qa.de('objeto-quebrado').length };
 
-    // Arremesso contra o espantalho (0, 0, 15.5): não emite objeto-impacto nem quebra.
-    bola.el.object3D.position.set(-1.1, 0.9, 15.5);
+    // Arremesso contra o boneco de treino (0, 0, -4): não emite objeto-impacto nem quebra.
+    bola.el.object3D.position.set(-1.1, 0.9, -4.0);
     bola.arremessar({ x: 8, y: 0.2, z: 0 }, { conjuracao: 'completa' });
     for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(r));
     const aposEspantalho = { impactos: qa.de('objeto-impacto').length, quebrado: bola.quebrado };
 
-    // Arremesso contra a parede lateral (-3,5): permanece dentro da arena.
-    bola.el.object3D.position.set(-2.6, 0.6, 15.5);
+    // Arremesso contra a muralha oeste do pátio (-8,0): permanece dentro da arena.
+    bola.el.object3D.position.set(-7.1, 0.6, -9.5);
     bola.arremessar({ x: -12, y: 0.5, z: 0 }, { conjuracao: 'simples' });
     let minX = Infinity;
     for (let i = 0; i < 30; i++) {
@@ -240,88 +251,99 @@ comNavegador(async (browser, url) => {
 
     // Colisão com o jogador: lançada contra #head não atravessa o cilindro do jogador.
     const rig = document.querySelector('#player-rig').object3D;
-    rig.position.set(-2, 0, 14.0);
+    rig.position.set(-6, 0, -7.5);
     rig.updateWorldMatrix(true, true);
-    bola.el.object3D.position.set(-2, 0.8, 15.0);
-    bola.arremessar({ x: 0, y: 0, z: -6 }, { conjuracao: 'simples' });
+    bola.el.object3D.position.set(-6, 0.8, -8.5);
+    bola.arremessar({ x: 0, y: 0, z: 6 }, { conjuracao: 'simples' });
     let minDistJogador = Infinity;
     for (let i = 0; i < 25; i++) {
       await new Promise((r) => requestAnimationFrame(r));
       const p = bola.el.object3D.position;
-      minDistJogador = Math.min(minDistJogador, Math.hypot(p.x - (-2), p.z - 14.0));
+      minDistJogador = Math.min(minDistJogador, Math.hypot(p.x - (-6), p.z - (-7.5)));
     }
     rig.position.set(0, 0, 0);
     return { aposDano, aposEspantalho, minX, minDistJogador };
   });
   assert.deepEqual(protecoes.aposDano, { quebrado: false, danos: 0, quebras: 0 });
   assert.deepEqual(protecoes.aposEspantalho, { impactos: 0, quebrado: false });
-  assert(protecoes.minX >= -3.5 + 0.11, `bola atravessou parede: minX=${protecoes.minX.toFixed(3)}`);
+  assert(protecoes.minX >= -8.0 + 0.11, `bola atravessou parede: minX=${protecoes.minX.toFixed(3)}`);
   assert(protecoes.minDistJogador >= 0.42, `bola atravessou jogador: minDist=${protecoes.minDistJogador.toFixed(3)}`);
   console.log('PASS indestrutível, sem dano, parede e jogador:', JSON.stringify(protecoes));
 
-  // 7. Retorno automático: parada dentro da área não reseta; parada no chão longe da cesta, fora da
-  //    arena (ponte) e caída abaixo do piso voltam ao ponto inicial [-2, 0, 15.14].
+  // 7. Bola livre (como caixotes e baldes): parada longe da cesta no pátio ou na área da prova NÃO
+  //    reseta; só volta ao ponto inicial [-6, 0, -9.14] se sair dos limites da arena ou cair abaixo do piso.
   await page.evaluate(() => {
     qa.limpar();
-    qa.cesta.el.setAttribute('minigame-cesta', 'tempoRetorno: 0.5; tempoForaArena: 0.3');
+    qa.cesta.el.setAttribute('minigame-cesta', 'tempoForaArena: 0.3');
     qa.bola.estado = 'livre';
-    qa.bola.el.object3D.position.set(-1.8, 0, 15.3);
+    qa.bola.el.object3D.position.set(2.0, 0, 2.0);
     qa.bola.velocidade.set(0, 0, 0);
     qa.bola.parado = true;
   });
-  await page.waitForTimeout(700);
-  assert.equal(await page.evaluate(() => qa.de('cesta-bola-retornou').length), 0,
-    'bola parada dentro da área 1×1 m não deve retornar');
+  await page.waitForTimeout(1200);
+  const ficouNoPatio = await page.evaluate(() => ({
+    retornos: qa.de('cesta-bola-retornou').length,
+    pos: qa.bola.el.object3D.position.toArray().map((n) => +n.toFixed(2)),
+  }));
+  assert.equal(ficouNoPatio.retornos, 0, 'bola parada longe da cesta no pátio não deve voltar');
+  assert.deepEqual(ficouNoPatio.pos, [2, 0, 2]);
 
-  // Parada no chão longe da cesta (5 m de distância, em (2, 0, 18,5)): espera e volta ao ponto inicial.
+  // Também permanece livre quando levada para a área da prova.
   await page.evaluate(() => {
     qa.limpar();
     qa.bola.estado = 'livre';
-    qa.bola.el.object3D.position.set(2.0, 0, 18.5);
+    qa.bola.el.object3D.position.set(1.0, 0, 14.0);
     qa.bola.velocidade.set(0, 0, 0);
     qa.bola.parado = true;
   });
-  await page.waitForTimeout(150);
-  assert.equal(await page.evaluate(() => qa.de('cesta-bola-retornou').length), 0,
-    'bola parada longe da cesta aguarda o tempo antes de voltar');
+  await page.waitForTimeout(800);
+  const ficouNaProva = await page.evaluate(() => ({
+    retornos: qa.de('cesta-bola-retornou').length,
+    pos: qa.bola.el.object3D.position.toArray().map((n) => +n.toFixed(2)),
+  }));
+  assert.equal(ficouNaProva.retornos, 0, 'bola parada na área da prova não deve voltar');
+  assert.deepEqual(ficouNaProva.pos, [1, 0, 14]);
+
+  // Fora dos limites da arena (além da muralha oeste, x = -10,5): volta por fora-arena.
+  await page.evaluate(() => {
+    qa.limpar();
+    qa.bola.estado = 'livre';
+    qa.bola.el.object3D.position.set(-10.5, 0, -9.5);
+    qa.bola.velocidade.set(0, 0, 0);
+    qa.bola.parado = true;
+  });
   await page.waitForFunction(() => qa.de('cesta-bola-retornou').length >= 1, null, { timeout: 5000 });
-  const voltouLonge = await page.evaluate(() => ({
+  const voltouFora = await page.evaluate(() => ({
     motivo: qa.de('cesta-bola-retornou').at(-1).detalhe.motivo,
     pos: qa.bola.el.object3D.position.toArray().map((n) => +n.toFixed(2)),
   }));
-  assert.equal(voltouLonge.motivo, 'fora-area');
-  assert.deepEqual(voltouLonge.pos, [-2, 0, 15.14]);
-
-  // Fora dos limites da área da prova (na ponte, z = 9,0): volta por fora-arena.
-  await page.evaluate(() => {
-    qa.limpar();
-    qa.bola.estado = 'livre';
-    qa.bola.el.object3D.position.set(0, 0, 9.0);
-    qa.bola.velocidade.set(0, 0, 0);
-    qa.bola.parado = true;
-  });
-  await page.waitForFunction(() => qa.de('cesta-bola-retornou').length >= 1, null, { timeout: 5000 });
-  assert.equal(await page.evaluate(() => qa.de('cesta-bola-retornou').at(-1).detalhe.motivo), 'fora-arena');
+  assert.equal(voltouFora.motivo, 'fora-arena');
+  assert.deepEqual(voltouFora.pos, [-6, 0, -9.14]);
 
   // Caída abaixo do piso (y = -1): volta imediatamente.
   await page.evaluate(() => {
     qa.limpar();
-    qa.bola.el.object3D.position.set(0, -1, 15.5);
+    qa.bola.el.object3D.position.set(-6, -1, -9.5);
   });
   await page.waitForFunction(() => qa.de('cesta-bola-retornou').length >= 1, null, { timeout: 5000 });
-  assert.equal(await page.evaluate(() => qa.de('cesta-bola-retornou').at(-1).detalhe.motivo), 'caiu');
-  console.log('PASS retorno automático (dentro da área mantida; parada longe da cesta, fora da arena e queda voltam).');
+  const voltouQueda = await page.evaluate(() => ({
+    motivo: qa.de('cesta-bola-retornou').at(-1).detalhe.motivo,
+    pos: qa.bola.el.object3D.position.toArray().map((n) => +n.toFixed(2)),
+  }));
+  assert.equal(voltouQueda.motivo, 'caiu');
+  assert.deepEqual(voltouQueda.pos, [-6, 0, -9.14]);
+  console.log('PASS bola livre (fica parada no pátio e na prova; só volta ao sair da arena ou cair).');
 
   // 7b. Poste e tabela bloqueiam a locomoção andando (WASD / andar()).
   const blocoAndando = await page.evaluate(() => {
     const rig = document.querySelector('#player-rig').object3D;
     const loco = document.querySelector('#player-rig').components['locomocao-jogador'];
     const poste = document.querySelector('#cesta-basquete').object3D.getWorldPosition(new THREE.Vector3());
-    // Posiciona a 1,1 m diante do poste (voltado para +Z) e anda contra o poste.
+    // Posiciona a 1,1 m diante do poste (em +Z, voltado para -Z) e anda contra o poste.
     qa.cesta.resetarBola('teste');
-    qa.bola.el.object3D.position.set(1.5, 0, 15.14); // afasta a bola para isolar o poste
-    rig.position.set(poste.x, 0, poste.z - 1.1);
-    rig.rotation.set(0, Math.PI, 0);
+    qa.bola.el.object3D.position.set(-2.0, 0, -9.14); // afasta a bola para isolar o poste
+    rig.position.set(poste.x, 0, poste.z + 1.1);
+    rig.rotation.set(0, 0, 0);
     loco.parar();
     let minDist = Infinity;
     for (let i = 0; i < 40; i++) {
@@ -371,16 +393,16 @@ comNavegador(async (browser, url) => {
     const rig = document.querySelector('#player-rig').object3D;
     const loco = document.querySelector('#player-rig').components['locomocao-jogador'];
     const poste = document.querySelector('#cesta-basquete').object3D.getWorldPosition(new THREE.Vector3());
-    document.querySelector('#bola-cesta').object3D.position.set(1.5, 0, 15.14);
-    rig.position.set(poste.x, 0, poste.z - 0.9);
+    document.querySelector('#bola-cesta').object3D.position.set(-2.0, 0, -9.14);
+    rig.position.set(poste.x, 0, poste.z + 0.9);
     rig.rotation.set(0, 0, 0);
     device.position.set(0, 1.6, 0);
     loco.parar();
     await frames(3);
-    // Caminha fisicamente +1,0 m em +Z direto contra o poste.
+    // Caminha fisicamente -1,0 m em -Z direto contra o poste.
     let minDist = Infinity;
     for (let i = 1; i <= 10; i++) {
-      device.position.set(0, 1.6, i * 0.1);
+      device.position.set(0, 1.6, -i * 0.1);
       await frames(2);
       const cam = scene.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3());
       minDist = Math.min(minDist, Math.hypot(cam.x - poste.x, cam.z - poste.z));
@@ -390,7 +412,7 @@ comNavegador(async (browser, url) => {
   });
   assert(blocoRoomscale.minDist >= 0.52,
     `cabeça atravessou o poste em roomscale: ${JSON.stringify(blocoRoomscale)}`);
-  assert(blocoRoomscale.rigZ < blocoRoomscale.posteZ - 0.95,
+  assert(blocoRoomscale.rigZ > blocoRoomscale.posteZ + 0.95,
     `rig deveria ser empurrado de volta pelo poste: ${JSON.stringify(blocoRoomscale)}`);
   assert.deepEqual(errosVR, []);
   console.log(`PASS roomscale (IWER): poste empurra rig de volta (minDist = ${blocoRoomscale.minDist.toFixed(2)} m, rigZ = ${blocoRoomscale.rigZ.toFixed(2)} m).`);
