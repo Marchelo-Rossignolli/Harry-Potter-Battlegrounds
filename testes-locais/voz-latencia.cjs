@@ -1,6 +1,6 @@
 // Ensaio da escuta contínua da voz (latência): a escuta aquecida antes do traço ouve a fala dita
-// durante o desenho, reabre sozinha quando o serviço a encerra, não é reiniciada a cada conjuração
-// e mede a latência do fim da fala até a confirmação. Usa o reconhecimento simulado
+// durante o desenho, reabre sozinha quando o serviço a encerra durante o traço (e só então, com o
+// repouso 0), não é reiniciada a cada conjuração e mede a latência do fim da fala até a confirmação. Usa o reconhecimento simulado
 // (reconhecimento-de-voz.cjs) e o relógio controlado do Playwright.
 // Uso, a partir da raiz da worktree: node testes-locais/voz-latencia.cjs
 const assert = require('node:assert/strict');
@@ -105,8 +105,11 @@ test('escuta contínua: aquecida antes do traço e reaberta no fim do serviço',
     await pagina.clock.runFor(4100);
 
     // 7. Encerramentos muito rápidos em sequência desligam o aquecimento (sem laço de reaberturas).
+    //    Com o repouso 0, a escuta só reabre sozinha durante um traço: é aí que o laço poderia surgir.
     const rapidas = await pagina.evaluate(() => {
-      for (let i = 0; i < 8; i++) ultima().encerrar();
+      voz.el.emit('tracado-iniciado');
+      for (let i = 0; i < 8; i++) if (ativas()) ultima().encerrar();
+      voz.el.emit('feitico-cancelado');
       return { aquecida: voz.aquecida, ativas: ativas(), estado: voz.estado };
     });
     assert.deepEqual(rapidas, { aquecida: false, ativas: 0, estado: 'inativo' });
@@ -191,40 +194,73 @@ test('sem escuta contínua, o comportamento anterior é mantido', async () => {
   }
 });
 
-test('repouso: parado, a escuta aquecida para de reabrir (sem bipes) e volta no próximo traço', async () => {
+test('repouso 0: sem ação a escuta não reabre (sem bipes); o traço abre e a mantém até o reconhecimento', async () => {
   const navegador = await chromium.launch({ channel: 'chrome' });
   try {
     const pagina = await abrirPagina(navegador);
+    assert.equal(await pagina.evaluate(() => voz.data.repouso), 0, 'repouso padrão');
     await pagina.evaluate(() => voz.aquecer());
-    // O serviço encerra a escuta por silêncio a cada 5 s; cada reabertura é um start() (um bipe no Quest).
+    // Parado: o serviço encerra por silêncio e nenhuma escuta nova é aberta (cada start() é um bipe).
     const aberturas = [];
-    for (let t = 5; t <= 60; t += 5) {
+    for (let t = 0; t < 6; t++) {
       await pagina.clock.runFor(5000);
       aberturas.push(await pagina.evaluate(() => {
         if (ativas()) ultima().encerrar();
         return ensaioVoz.sessoes.length;
       }));
     }
-    // Reabre enquanto a última ação tem menos de 20 s (5, 10 e 15 s); depois, nenhum start().
-    assert.deepEqual(aberturas, [2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
-    assert.deepEqual(await pagina.evaluate(() => ({ ativas: ativas(), aquecida: voz.aquecida, estado: voz.estado })),
-      { ativas: 0, aquecida: true, estado: 'inativo' });
-    assert.deepEqual(await pagina.evaluate(() => estados), [], 'nenhuma mudança de estado (sem som) parado');
+    assert.deepEqual(aberturas, [1, 1, 1, 1, 1, 1]);
+    assert.deepEqual(await pagina.evaluate(() => ({ ativas: ativas(), aquecida: voz.aquecida, estados })),
+      { ativas: 0, aquecida: true, estados: [] }, 'parado: sem escuta e sem mudança de estado');
 
-    // O próximo traço abre a escuta na hora e a fala confirma.
+    // O traço abre a escuta na hora; se o serviço a encerrar no meio do traço, ela reabre e a fala
+    // dita durante o traço confirma.
     const traco = await pagina.evaluate(() => {
       voz.el.emit('tracado-iniciado');
       const abriu = ativas();
+      ultima().encerrar();
+      const reabriu = ativas();
+      ultima().resultado('Bombarda', 0.9, false);
       voz.el.emit('feitico-reconhecido', { feitico: 'bombarda' });
-      ultima().resultado('Bombarda');
-      return { abriu, ultimo: eventos.at(-1)?.feitico, escutas: ensaioVoz.sessoes.length };
+      return { abriu, reabriu, escutas: ensaioVoz.sessoes.length, ultimo: eventos.at(-1)?.feitico };
     });
-    assert.deepEqual(traco, { abriu: 1, ultimo: 'bombarda', escutas: 5 });
+    assert.deepEqual(traco, { abriu: 1, reabriu: 1, escutas: 3, ultimo: 'bombarda' });
 
-    // Depois da ação, volta a reabrir no fim do serviço (dentro dos 20 s seguintes).
+    // Fala começada até 1,5 s antes do traço, na escuta aberta pelo traço anterior, ainda vale.
     await pagina.evaluate(() => voz.el.emit('feitico-disparado'));
-    await pagina.clock.runFor(5000);
-    assert.equal(await pagina.evaluate(() => { ultima().encerrar(); return ativas(); }), 1);
+    await pagina.clock.runFor(300);
+    const antes = await pagina.evaluate(() => {
+      ultima().resultado('conf', 0.4, false);
+      return ensaioVoz.sessoes.length;
+    });
+    await pagina.clock.runFor(1000);
+    const antecipada = await pagina.evaluate(() => {
+      voz.el.emit('tracado-iniciado');
+      voz.el.emit('feitico-reconhecido', { feitico: 'confringo' });
+      ultima().resultado('Confringo');
+      return { escutas: ensaioVoz.sessoes.length, ultimo: eventos.at(-1)?.feitico };
+    });
+    assert.deepEqual(antecipada, { escutas: antes, ultimo: 'confringo' });
+
+    // Depois do disparo e da janela tardia, o fim do serviço não reabre a escuta.
+    await pagina.evaluate(() => voz.el.emit('feitico-disparado'));
+    await pagina.clock.runFor(6000);
+    const depois = await pagina.evaluate(() => {
+      const n = ensaioVoz.sessoes.length;
+      if (ativas()) ultima().encerrar();
+      return { reabriu: ensaioVoz.sessoes.length > n, ativas: ativas() };
+    });
+    assert.deepEqual(depois, { reabriu: false, ativas: 0 });
+
+    // Um traço que falha também encerra o "traço em curso": o fim do serviço não reabre.
+    const falha = await pagina.evaluate(() => {
+      voz.el.emit('tracado-iniciado');
+      voz.el.emit('feitico-falhou');
+      const n = ensaioVoz.sessoes.length;
+      if (ativas()) ultima().encerrar();
+      return { reabriu: ensaioVoz.sessoes.length > n };
+    });
+    assert.deepEqual(falha, { reabriu: false });
   } finally {
     await navegador.close();
   }
