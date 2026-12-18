@@ -296,7 +296,7 @@
       ocioso: {default: 4000},
       // Mantém a escuta aberta durante a sessão, reabrindo no `end`.
       continua: {default: true},
-      repouso: {default: 20000}
+      repouso: {default: 0}
     },
 
     init() {
