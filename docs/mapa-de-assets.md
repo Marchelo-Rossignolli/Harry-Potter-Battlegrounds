@@ -16,7 +16,7 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | Ícones de estado de voz (`src/assets/textures/voz/`) | 3 | `.png` (256 × 256 px) | 3 ativas em `reforco-voz.js` |
 | Brasões das casas (`src/assets/textures/brasoes/`) | 8 | 4 `.svg` (vetorial) + 4 `.png` (512 × 512 px RGBA) | 4 `.png` ativos em `estandarte-casa.js` (tribuna e aba Casa do painel); 4 `.svg` de origem |
 | Estandartes anteriores com iniciais (`src/assets/textures/casas/`) | 4 | `.png` (512 × 1024 px) | Substituídos pela composição com brasões em `estandarte-casa.js` (mantidos como histórico) |
-| Desenhos de conceito (`src/assets/conceito-feitico/`) | 8 | `.tiff` (2304 × 1440 px) | Referência de design (não carregados em execução) |
+| Desenhos de conceito (`docs/assets/conceito-feitico/`) | 8 | `.tiff` (2304 × 1440 px) | Referência de design (não carregados em execução) |
 | Recursos procedurais em código (`src/js/components/` e `src/index.html`) | 11 grupos | Three.js / Canvas 2D / A-Frame | Ativos em tempo de execução |
 
 > **Observação sobre áudio:** até a Entrega 03 não há diretório `src/assets/audio/` nem arquivos sonoros versionados; a interação por voz utiliza exclusivamente a *Web Speech API* (`src/js/components/comando-voz.js`) com retorno visual pelos ícones de estado em `src/assets/textures/voz/`.
@@ -50,7 +50,7 @@ Este documento inventaria todos os arquivos presentes em [`src/assets/`](../src/
 | `src/assets/textures/efeitos/laco-accio.png` | Textura 2D (`.png`, 256 × 256 px, 37,5 KB) | `src/js/components/efeitos-laco.js` (argola âmbar ao redor do alvo enquanto o laço de *Accio* está ativo) |
 | `src/assets/textures/efeitos/laco-wingardium.png` | Textura 2D (`.png`, 256 × 256 px, 43,1 KB) | `src/js/components/efeitos-laco.js` (argola ciano ao redor do alvo enquanto o laço de *Wingardium Leviosa* está ativo) |
 | `src/assets/textures/efeitos/pluma-wingardium.png` | Textura 2D (`.png`, 256 × 256 px, 37,9 KB) | `src/js/components/efeitos-laco.js` (partículas de pluma no *Wingardium Leviosa* completo) |
-| `src/assets/textures/efeitos/marca-sectumsempra.png` | Textura 2D (`.png`, 256 × 256 px, 50,9 KB) | Não carregada na cena atual (reserva para *Sectumsempra*, substituído por *Diffindo* na Entrega 03) |
+| `src/assets/textures/efeitos/marca-sectumsempra.png` | Textura 2D (`.png`, 256 × 256 px, 50,9 KB) | Não carregada na cena atual (*Sectumsempra*, substituído por *Diffindo* na Entrega 03 e descartado do planejamento) |
 
 ### 1.3. Traçados de referência (`src/assets/textures/tracados/`)
 
@@ -86,18 +86,18 @@ Os quatro brasões heráldicos utilizam o mesmo contorno de escudo, a mesma mold
 
 > **Nota sobre `src/assets/textures/casas/`:** os quatro arquivos anteriores com iniciais (`estandarte-grifinoria.png`, `estandarte-sonserina.png`, `estandarte-corvinal.png` e `estandarte-lufa-lufa.png`, 512 × 1024 px) deixaram de ser carregados em cena após a substituição pelos brasões completos compostos em `src/js/components/estandarte-casa.js`.
 
-### 1.6. Desenhos de conceito dos feitiços (`src/assets/conceito-feitico/`)
+### 1.6. Desenhos de conceito dos feitiços (`docs/assets/conceito-feitico/`)
 
 | Arquivo | Tipo | Onde é usado no jogo |
 | --- | --- | --- |
-| `src/assets/conceito-feitico/ascendio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.559 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` para *Levioso* e convertido em `docs/assets/moodboard/conceito-levioso.png` |
-| `src/assets/conceito-feitico/bombarda.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.819 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-bombarda.png` |
-| `src/assets/conceito-feitico/crucio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.873 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-crucio.png` |
-| `src/assets/conceito-feitico/expelliarmus.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.406 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-expelliarmus.png` |
-| `src/assets/conceito-feitico/WingardiumLeviosa.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.924 KB) | Referência de design (não carregado em execução); base do gesto e do laço de *Wingardium Leviosa* em `tracado-varinha.js` e `efeitos-laco.js` |
-| `src/assets/conceito-feitico/Accio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.016 KB) | Referência de design (não carregado em execução); base do gesto e da puxada de *Accio* em `tracado-varinha.js` e `efeitos-laco.js` |
-| `src/assets/conceito-feitico/Confringo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.364 KB) | Referência de design (não carregado em execução); base do gesto, projétil e queimadura de *Confringo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `queimando.js` |
-| `src/assets/conceito-feitico/Diffindo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.085 KB) | Referência de design (não carregado em execução); base do gesto, orientação e corte de *Diffindo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `alvo-boneco.js` |
+| `docs/assets/conceito-feitico/ascendio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.559 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` para *Levioso* e convertido em `docs/assets/moodboard/conceito-levioso.png` |
+| `docs/assets/conceito-feitico/bombarda.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.819 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-bombarda.png` |
+| `docs/assets/conceito-feitico/crucio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.873 KB) | Referência de design (não carregado em execução); citado em `alvo-boneco.js` e `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-crucio.png` |
+| `docs/assets/conceito-feitico/expelliarmus.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.406 KB) | Referência de design (não carregado em execução); citado em `efeitos-feiticos.js` e convertido em `docs/assets/moodboard/conceito-expelliarmus.png` |
+| `docs/assets/conceito-feitico/WingardiumLeviosa.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 1.924 KB) | Referência de design (não carregado em execução); base do gesto e do laço de *Wingardium Leviosa* em `tracado-varinha.js` e `efeitos-laco.js` |
+| `docs/assets/conceito-feitico/Accio.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.016 KB) | Referência de design (não carregado em execução); base do gesto e da puxada de *Accio* em `tracado-varinha.js` e `efeitos-laco.js` |
+| `docs/assets/conceito-feitico/Confringo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.364 KB) | Referência de design (não carregado em execução); base do gesto, projétil e queimadura de *Confringo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `queimando.js` |
+| `docs/assets/conceito-feitico/Diffindo.tiff` | Ilustração de conceito (`.tiff`, 2304 × 1440 px, 2.085 KB) | Referência de design (não carregado em execução); base do gesto, orientação e corte de *Diffindo* em `tracado-varinha.js`, `efeitos-feiticos.js` e `alvo-boneco.js` |
 
 ---
 
@@ -124,4 +124,4 @@ Os itens abaixo não dependem de arquivos estáticos próprios (ou complementam 
 ## 3. Pontos de atenção para consolidação
 
 1. **Nomenclatura de arquivos em `conceito-feitico/`:** quatro arquivos adicionados na Entrega 03 (`Accio.tiff`, `Confringo.tiff`, `Diffindo.tiff` e `WingardiumLeviosa.tiff`) ainda usam letras maiúsculas; a padronização para minúsculas em *kebab-case* mantém aderência à convenção do projeto.
-2. **Textura de reserva:** `marca-sectumsempra.png` não possui referência ativa no código da Entrega 03 e pode ser mantida como reserva para iterações futuras ou removida caso o feitiço permaneça fora do escopo.
+2. **Textura de reserva:** `marca-sectumsempra.png` não possui referência ativa no código. Com o descarte de *Sectumsempra*, a textura pode ser removida.

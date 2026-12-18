@@ -116,16 +116,44 @@ async function preparar(page) {
         let acerto = null;
         const ouvir = e => { if (e.target === alvo) acerto = e.detail; };
         scene.addEventListener('feitico-acerto', ouvir);
+        if (feitico === 'expelliarmus') {
+          // O feixe acerta no disparo. A dispersão das faíscas usa uma semente fixa.
+          let semente = 17;
+          const random = Math.random;
+          try {
+            Math.random = () => {
+              semente = (Math.imul(1664525, semente) + 1013904223) >>> 0;
+              return semente / 2 ** 32;
+            };
+            qa.disparar(feitico, centro, daVarinha);
+          } finally {
+            Math.random = random;
+            scene.removeEventListener('feitico-acerto', ouvir);
+          }
+          const impacto = fx.transientBursts.find(b =>
+            b.group.name === 'spell-impact-expelliarmus' && !antes.has(b.group.uuid));
+          if (!acerto || !impacto) return { acertou: false };
+          // Avança o impacto até a mesma fase em todo caso, sem deixar a pose do alvo avançar.
+          for (let quadro = 0; quadro < 18; quadro++) fx.tick(scene.time, 1000 / 60);
+          return { acertou: acerto, ...qa.medir(() => [impacto.group], centro) };
+        }
         qa.disparar(feitico, centro, daVarinha);
         const acertou = await qa.ate(() => acerto, 4000);
         scene.removeEventListener('feitico-acerto', ouvir);
         if (!acertou) return { acertou };
-        await qa.ate(() => fx.transientBursts.some(b => /^spell-impact-/.test(b.group.name) && b.elapsed > 0.1), 400);
+        // O impacto é o desenho procedural ou a peça do modelo de efeito (GLB): `spell-impact-*` em
+        // efeitos-feiticos ou a peça `impacto` que o próprio alvo-boneco desenha (Confringo, Bombarda).
+        await qa.ate(() => fx.transientBursts.some(b => /^spell-impact-/.test(b.group.name) && b.elapsed > 0.1) ||
+          fx.efeitosModelo.some(i => /^spell-impact-/.test(i.raiz.name) && i.tempo > 0.1) ||
+          (alvo.components['alvo-boneco']?.efeitosModelo || []).some(i => i.peca === 'impacto' && i.tempo > 0.1), 400);
         await esperar(60);
         return { acertou, ...qa.medir(() => qa.novas(antes), centro) };
       }
     };
     qa.espantalho.object3D.updateMatrixWorld(true);
+    // O jogador posicionado pelos casos pode ficar sobre a marca da prova; se ela começasse, moveria o
+    // espantalho no meio de um caso e apagaria o fogo do Confringo antes da medida.
+    qa.prova.data.tempoMarca = Infinity;
   });
 }
 
@@ -189,7 +217,8 @@ comNavegador(async (navegador, base) => {
       const ver = () => laco.argola.visible || puxou || performance.now() - t > 3000 ? r(true) : setTimeout(ver, 5);
       ver();
     }, { once: true }));
-    qa.scene.emit('feitico-disparado', { feitico: 'accio', disparo: 'qa-accio', laco: true, origem: { x: 0, y: 1.2, z: 10 }, direcao: { x: 0, y: 0, z: 1 } }, false);
+    const marcaZ = qa.prova.data.marca.z;
+    qa.scene.emit('feitico-disparado', { feitico: 'accio', disparo: 'qa-accio', laco: true, origem: { x: 0, y: 1.2, z: marcaZ }, direcao: { x: 0, y: 0, z: 1 } }, false);
     acertou = await Promise.race([preso, qa.esperar(4000)]);
     const argola = { distancia: laco.argola.visible ? laco.argola.position.distanceTo(centro) : null,
       ...qa.medir(() => [laco.argola], centro) };
@@ -204,12 +233,18 @@ comNavegador(async (navegador, base) => {
   // Wingardium: o objeto arremessado que acerta o espantalho mostra o impacto.
   conferir('mesa wingardium-leviosa', await mesa.evaluate(async () => {
     await qa.limpar();
+    // O Accio deixou o espantalho puxado; ele volta à pose de base antes do arremesso.
+    const boneco = qa.espantalho.components['alvo-boneco'];
+    boneco.descongelar?.();
+    boneco.resetDummyImmediate();
+    await qa.esperar(100);
+    const marcaZ = qa.prova.data.marca.z;
     const objeto = document.querySelector('#objetos-prova .objeto-lancavel').components['objeto-lancavel'];
     const centro = qa.espantalho.object3D.getWorldPosition(new THREE.Vector3()).setY(1.2);
     let acertou = false;
     qa.espantalho.addEventListener('objeto-impacto', () => { acertou = true; }, { once: true });
     qa.scene.emit('feitico-disparado', { feitico: 'wingardium-leviosa', disparo: 'qa-wing', laco: true,
-      origem: { x: 0, y: 1.2, z: 10 }, direcao: { ...objeto.centro(new THREE.Vector3()).sub(new THREE.Vector3(0, 1.2, 10)).normalize() } }, false);
+      origem: { x: 0, y: 1.2, z: marcaZ }, direcao: { ...objeto.centro(new THREE.Vector3()).sub(new THREE.Vector3(0, 1.2, marcaZ)).normalize() } }, false);
     await qa.esperar(700);
     const v = centro.clone().sub(objeto.centro(new THREE.Vector3())).divideScalar(0.55);
     v.y += 0.5 * 9.81 * 0.55;

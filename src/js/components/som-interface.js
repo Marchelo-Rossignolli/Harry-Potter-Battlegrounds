@@ -1,5 +1,5 @@
-// Sons da interface (sound map): folha do grimório ao virar a página (na mão do livro), avisos
-// de voz ouvindo / confirmada / indisponível (sem posição, no canto da visão) e clique do menu
+// Sons da interface (sound map): folha do grimório ao virar a página (na mão do livro), confirmação
+// de feitiço por voz (sem posição, no canto da visão) e clique do menu
 // e abertura/fechamento do painel (#vr-menu). O painel emite `menu-clique` {id, ponto} com o
 // ponto do toque no mundo; sem ponto, o clique soa na posição do #vr-menu.
 (() => {
@@ -10,8 +10,9 @@
       this.posicao = new THREE.Vector3();
       this.handlers = {
         'grimorio-pagina': () => this.folha(),
-        'voz-estado': e => this.voz(e.detail?.estado),
-        'feitico-voz': () => this.voz('confirmado'),
+        'feitico-voz': e => {
+          if (e.detail?.confirmado === true && e.detail.feitico) this.voz('confirmado', true);
+        },
         'menu-clique': e => this.clique(e.detail?.ponto, e.target),
         'menu-aberto': e => this.painel(true, e.target),
         'menu-fechado': e => this.painel(false, e.target),
@@ -33,30 +34,19 @@
       }, posicao ? {categoria: 'interface', posicao, envelope: 1.5, volume: 0.7} : {categoria: 'interface', volume: 0.5});
     },
 
-    // A confirmação chega por voz-estado e por feitico-voz: um só som a cada 0,3 s.
-    voz(estado) {
+    // O estado da escuta tem retorno visual. Som de voz só na confirmação de um feitiço.
+    // A cesta reutiliza o mesmo acorde pelo método público, com identificação própria.
+    voz(estado, feiticoConfirmado = false) {
+      if (estado !== 'confirmado') return;
+      const nome = feiticoConfirmado ? 'voz-confirmado' : 'cesta-marcada';
       const agora = this.som.agora();
-      if (estado === this.ultimaVoz && agora - this.momentoVoz < 0.3) return;
-      this.ultimaVoz = estado;
+      if (nome === this.ultimaVoz && agora - this.momentoVoz < 0.3) return;
+      this.ultimaVoz = nome;
       this.momentoVoz = agora;
-      const receitas = {
-        ouvindo: s => {
-          s.tom({freq: 660, dur: 0.08, ganho: 0.18});
-          s.tom({freq: 880, dur: 0.1, ganho: 0.18, atraso: 0.07});
-          return 0.2;
-        },
-        confirmado: s => {
-          [784, 1046.5, 1318.5].forEach((freq, i) => s.tom({freq, dur: 0.3, ganho: 0.2, atraso: i * 0.05}));
-          return 0.45;
-        },
-        indisponivel: s => {
-          s.tom({forma: 'triangle', freq: 440, dur: 0.12, ganho: 0.2});
-          s.tom({forma: 'triangle', freq: 330, dur: 0.18, ganho: 0.2, atraso: 0.1});
-          return 0.3;
-        }
-      };
-      if (!receitas[estado]) return;
-      this.som.tocar('voz-' + estado, receitas[estado], {categoria: 'interface', volume: 0.6});
+      this.som.tocar(nome, s => {
+        [784, 1046.5, 1318.5].forEach((freq, i) => s.tom({freq, dur: 0.3, ganho: 0.2, atraso: i * 0.05}));
+        return 0.45;
+      }, {categoria: 'interface', volume: 0.6});
     },
 
     // Posição do painel: o ponto informado, a entidade que emitiu ou o #vr-menu.

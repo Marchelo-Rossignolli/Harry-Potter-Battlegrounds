@@ -19,6 +19,7 @@
   <script src="js/components/locomocao-jogador.js"></script>
   <script src="js/components/comando-voz.js"></script>
   <script src="js/components/reforco-voz.js"></script>
+  <script src="js/desenho-controle.js"></script>
   <script src="js/components/grimorio.js"></script>
   <script src="js/components/menu-painel.js"></script>
   <script src="js/components/painel-microfone.js"></script>
@@ -35,10 +36,17 @@
   <script src="js/components/escudo-protego.js"></script>
   <script src="js/components/lancador-treino.js"></script>
   <script src="js/components/varinha-pedestal.js"></script>
+  <script src="js/config-placar.js"></script>
+  <script src="js/components/placar-armazenamento.js"></script>
   <script src="js/components/prova-combos.js"></script>
+  <script src="js/components/pontuacao-prova.js"></script>
+  <script src="js/components/trava-prova.js"></script>
+  <script src="js/components/visual-prova.js"></script>
   <script src="js/components/placar-prova.js"></script>
+  <script src="js/components/iniciais-prova.js"></script>
   <script src="js/components/tutorial-pratico.js"></script>
   <script src="js/components/portao-prova.js"></script>
+  <script src="js/components/minigame-cesta.js"></script>
 </head>
 <body>
   <aside aria-label="Controles do campo de treino">
@@ -62,7 +70,7 @@
       </label>
       <button type="button" id="reset-wand">Mirar no boneco</button>
       <button type="button" id="fire-spell" disabled>Disparar</button>
-      <button type="button" id="permitir-microfone">Testar microfone</button>
+      <button type="button" id="permitir-microfone">Ativar microfone</button>
     </div>
     <p id="microfone-status" role="status"></p>
     <p id="spell-status" role="status">Desenhe um feitiço.</p>
@@ -74,8 +82,9 @@
            reforco-voz="escalaSimples: 1; escalaCompleta: 1; anel: false" laco-feiticos efeitos-laco
            painel-microfone estandarte-casa entrada-controles diagnostico-controles
            som-ambiente som-jogador som-feiticos som-alvos som-interface escudo-protego
-           tutorial-pratico prova-combos placar-prova keyboard-shortcuts="enterVR: false">
-    <a-assets>
+           tutorial-pratico prova-combos pontuacao-prova trava-prova visual-prova placar-prova iniciais-prova
+           keyboard-shortcuts="enterVR: false">
+    <a-assets timeout="20000">
       <a-asset-item id="courtyard-model" src="assets/models/patio-de-treino.glb"></a-asset-item>
       <a-asset-item id="area-prova-model" src="assets/models/area-prova.glb"></a-asset-item>
       <a-asset-item id="dummy-model" src="assets/models/boneco-de-palha.glb"></a-asset-item>
@@ -114,21 +123,25 @@
               lancador-treino="estacao: 4 0 0.5; modelo: #espantalho-model"
               alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
     <!-- Mini ponte e área da prova atrás do jogador (lado +Z), no nível do pátio. -->
-    <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 0"></a-entity>
+    <a-entity id="area-prova" gltf-model="#area-prova-model" position="0 0 1.5"></a-entity>
     <!-- Espantalho inimigo da prova de combos: alvo dos feitiços, do Accio e dos objetos arremessados. -->
-    <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 14" rotation="0 180 0"
+    <a-entity id="espantalho" class="alvo-feitico boneco-alvo alvo-accio" position="0 0 15.5" rotation="0 180 0"
               gltf-model="#espantalho-model" alvo-boneco="barra: false; accioFlutuarSimples: 1.5; accioFlutuarCompleta: 1.5"></a-entity>
     <!-- Objetos do Wingardium junto à marca de início da prova. -->
     <a-entity id="objetos-prova">
-      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-1.4 0 10.6" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
-      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="1.4 0 10.7" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
-      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.2 0 11.6" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
-      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.2 0 11.7" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-1.4 0 12.1" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="1.4 0 12.2" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-2.2 0 13.1" gltf-model="#balde-model" objeto-lancavel="tipo: balde"></a-entity>
+      <a-entity class="objeto-lancavel alvo-feitico obstaculo-feitico" position="2.2 0 13.2" gltf-model="#caixote-model" objeto-lancavel="tipo: caixote"></a-entity>
     </a-entity>
+    <!-- Minigame da cesta: área 1×1 m no canto superior esquerdo do pátio principal (−X, −Z), voltada para +Z. -->
+    <a-entity id="bola-cesta" class="objeto-lancavel alvo-feitico obstaculo-feitico" position="-6 0 -9.14"
+              objeto-lancavel="tipo: bola; indestrutivel: true; semDano: true; colidirJogador: true; restituicaoPiso: 0.72"></a-entity>
+    <a-entity id="minigame-cesta" position="-6 0 -9.5" minigame-cesta></a-entity>
     <!-- Portão da passagem da mureta: fechado durante o tutorial. -->
-    <a-entity id="portao-prova" position="0 0 5.2" portao-prova></a-entity>
+    <a-entity id="portao-prova" position="0 0 6.7" portao-prova></a-entity>
     <a-entity id="player-rig" locomocao-jogador>
-      <a-entity id="head" position="0 1.6 0" camera="fov: 86" look-controls>
+      <a-entity id="head" position="0 1.6 0" camera="fov: 86; near: 0.05; far: 150" look-controls>
         <!-- Estado da escuta de voz, discreto no canto inferior do campo de visão. -->
         <a-image id="voz-icone" position="0.3 -0.24 -0.8" width="0.05" height="0.05" visible="false"
                  material="shader: flat; transparent: true; fog: false; alphaTest: 0.05"></a-image>

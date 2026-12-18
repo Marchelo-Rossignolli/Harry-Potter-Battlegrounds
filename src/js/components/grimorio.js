@@ -6,7 +6,7 @@
 // Mesa: Q volta, E avança e G mostra ou oculta o livro.
 //
 // Durante o tutorial, uma lição ocupa a primeira página e o livro fica maior:
-//   definirLicao(licao | null)     licao = {passo, titulo, dica, estado, tipo, rodape, pontos, cor}
+//   definirLicao(licao | null)     licao = {passo, titulo, dica, estado, tipo, rodape, pontos, cor, controle}
 //   irParaLicao()                  volta à página da lição
 //   definirAprendidos(lista|null)  as demais páginas exibem "Ainda não aprendido"; null libera todas
 (() => {
@@ -85,9 +85,12 @@
   const ALTURA = 0.194;
   const ABERTURA = THREE.MathUtils.degToRad(9);
   const TEXTURA = {largura: 2048, altura: 1365};
+  // Renderiza o canvas em meia resolução (1024×682) mantendo o sistema de coordenadas lógico.
+  const CANVAS_ESCALA = 0.5;
   const EIXO_Y = new THREE.Vector3(0, 1, 0);
   const LICAO = -1;
   const VOLTA_LICAO = 6; // s folheando antes de o livro voltar à lição
+  const INTERVALO_PULSO_MS = 200; // ~5 Hz para o pulso do botão no controle
   const ESCALA_LICAO = {vr: 1.25, mesa: 1.6};
   const POSICAO_LICAO_MESA = {x: 0.31, y: 1.4, z: -0.52};
 
@@ -126,12 +129,15 @@
   }
 
   // Página desenhada em canvas; a arte final, quando configurada, tem prioridade.
-  function desenharPagina(pagina, indice, total, tracado) {
+  function desenharPagina(pagina, indice, total, tracado, controle = null) {
     const canvas = document.createElement('canvas');
-    canvas.width = TEXTURA.largura;
-    canvas.height = TEXTURA.altura;
+    canvas.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+    canvas.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(CANVAS_ESCALA, 0, 0, CANVAS_ESCALA, 0, 0);
     const meia = TEXTURA.largura / 2;
+    const itens = Array.isArray(controle) && controle.length ? controle : null;
+    const desenhador = itens ? window.HPBControleDesenho?.desenhar : null;
 
     fundoDaPagina(ctx);
 
@@ -147,6 +153,36 @@
     ctx.fillText(`${indice + 1} / ${total}`, meia / 2, TEXTURA.altura - 100);
 
     const centro = meia + meia / 2;
+    const instrucao = pagina.instrucao || 'Desenhe com o gatilho, solte, aponte e aperte o Grip.';
+
+    if (desenhador) {
+      ctx.fillStyle = '#2b1d10';
+      let corpo = 128;
+      do ctx.font = `bold ${corpo}px Georgia, serif`; while (ctx.measureText(pagina.nome).width > meia - 220 && (corpo -= 6) > 56);
+      ctx.fillText(pagina.nome, centro, 210);
+      ctx.fillStyle = pagina.cor;
+      ctx.fillRect(centro - 260, 240, 520, 10);
+      if (pagina.pronuncia) {
+        ctx.fillStyle = '#6b5434';
+        ctx.font = 'italic 52px Georgia, serif';
+        ctx.fillText(pagina.pronuncia, centro, 315);
+      }
+      blocoDeTexto(ctx, pagina.efeito, {
+        x: centro, y: pagina.pronuncia ? 425 : 395, largura: 820, altura: 160, corpo: 58,
+        cor: '#2b1d10', estilo: 'normal'
+      });
+      desenhador(ctx, {x: meia + 100, y: 525, w: 824, h: 430}, itens, 0.7);
+      blocoDeTexto(ctx, instrucao, {
+        x: centro, y: 1080, largura: 820, altura: 155, corpo: 48, cor: '#6b5434', estilo: 'italic'
+      });
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#6b5434';
+      ctx.font = '42px Georgia, serif';
+      ctx.fillText('Gatilho avança · grip volta', centro, TEXTURA.altura - 100);
+      return canvas;
+    }
+
     ctx.fillStyle = pagina.cor;
     ctx.fillRect(centro - 260, 320, 520, 10);
     ctx.fillStyle = '#2b1d10';
@@ -168,7 +204,7 @@
     });
     ctx.fillStyle = '#6b5434';
     ctx.font = 'italic 52px Georgia, serif';
-    quebrarLinhas(ctx, pagina.instrucao || 'Desenhe com o gatilho, solte, aponte e aperte o Grip.', meia - 280)
+    quebrarLinhas(ctx, instrucao, meia - 280)
       .forEach((linha, i) => ctx.fillText(linha, centro, 960 + i * 64));
     ctx.font = '44px Georgia, serif';
     ctx.fillText('Gatilho avança · grip volta', centro, TEXTURA.altura - 100);
@@ -209,9 +245,10 @@
   // Página bloqueada: só o aviso, sem o traçado nem o efeito.
   function desenharBloqueada(pagina) {
     const canvas = document.createElement('canvas');
-    canvas.width = TEXTURA.largura;
-    canvas.height = TEXTURA.altura;
+    canvas.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+    canvas.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(CANVAS_ESCALA, 0, 0, CANVAS_ESCALA, 0, 0);
     const meia = TEXTURA.largura / 2;
     fundoDaPagina(ctx);
     const y = TEXTURA.altura / 2;
@@ -222,28 +259,45 @@
     return canvas;
   }
 
-  // Lição do tutorial: passo e traçado (ou título) à esquerda; instrução e retorno à direita.
-  function desenharLicao(canvas, licao) {
+  // Lição do tutorial: passo e traçado (ou controle/título) à esquerda; instrução, controle (nos
+  // passos com traçado) e retorno à direita.
+  function desenharLicao(canvas, licao, pulso = 0, tracado = null) {
     const ctx = canvas.getContext('2d');
     const escala = canvas.width / TEXTURA.largura;
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
     const meia = TEXTURA.largura / 2;
     const ok = licao.tipo === 'ok';
+    const controle = Array.isArray(licao.controle) && licao.controle.length ? licao.controle : null;
+    const desenhador = controle ? window.HPBControleDesenho?.desenhar : null;
     fundoDaPagina(ctx, ok ? '#1f9d55' : '#9b7a4a', ok ? 26 : 6);
     const esquerda = meia / 2;
     const direita = meia * 1.5;
-    blocoDeTexto(ctx, licao.passo, {x: esquerda, y: 160, largura: 800, altura: 120, corpo: 84, cor: '#6b5434'});
+    blocoDeTexto(ctx, licao.passo, {x: esquerda, y: 150, largura: 800, altura: 110, corpo: 78, cor: '#6b5434'});
+
     if (licao.pontos) {
-      ctx.drawImage(desenharTracado(licao.pontos, licao.cor), esquerda - 360, 250, 720, 720);
-      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 1120, largura: 800, altura: 280, corpo: 120, cor: '#2b1d10'});
+      ctx.drawImage(tracado || desenharTracado(licao.pontos, licao.cor), esquerda - 360, 240, 720, 720);
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 1120, largura: 800, altura: 260, corpo: 120, cor: '#2b1d10'});
+    } else if (desenhador) {
+      blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 270, largura: 820, altura: 150, corpo: 116, cor: '#2b1d10'});
+      desenhador(ctx, {x: 100, y: 370, w: 824, h: 860}, controle, pulso);
     } else {
       blocoDeTexto(ctx, licao.titulo, {x: esquerda, y: 700, largura: 800, altura: 800, corpo: 190, cor: '#2b1d10'});
     }
-    blocoDeTexto(ctx, licao.dica, {x: direita, y: licao.estado ? 430 : 600, largura: 800, altura: 640, corpo: 124,
-      cor: '#2b1d10'});
-    if (licao.estado) {
-      blocoDeTexto(ctx, licao.estado, {x: direita, y: 950, largura: 800, altura: 340, corpo: 104,
-        cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+
+    if (licao.pontos && desenhador) {
+      blocoDeTexto(ctx, licao.dica, {x: direita, y: 270, largura: 820, altura: 340, corpo: 92, cor: '#2b1d10'});
+      desenhador(ctx, {x: meia + 100, y: 470, w: 824, h: 450}, controle, pulso);
+      if (licao.estado) {
+        blocoDeTexto(ctx, licao.estado, {x: direita, y: 1045, largura: 820, altura: 200, corpo: 88,
+          cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+      }
+    } else {
+      blocoDeTexto(ctx, licao.dica, {x: direita, y: licao.estado ? 430 : 600, largura: 800, altura: 640, corpo: 124,
+        cor: '#2b1d10'});
+      if (licao.estado) {
+        blocoDeTexto(ctx, licao.estado, {x: direita, y: 950, largura: 800, altura: 340, corpo: 104,
+          cor: ok ? '#1f7a45' : licao.tipo === 'erro' ? '#b3202c' : '#8a5a00'});
+      }
     }
     if (licao.rodape) {
       blocoDeTexto(ctx, licao.rodape, {x: direita, y: 1220, largura: 800, altura: 130, corpo: 54, cor: '#6b5434',
@@ -270,10 +324,13 @@
       this.indice = 0;
       this.licao = null;
       this.licaoSuja = false;
+      this.ultimoPulso = 0;
+      this.cacheTracado = null;
       this.aprendidos = null;
       this.foraDaLicao = 0;
       this.mostrar = true;
       this.ladoMesa = null;
+      this.ladoPaginas = this.ladoVarinha();
       this.botoes = {voltar: false, avancar: false};
       this.fontes = new Map();
       this.texturas = new Map();
@@ -306,6 +363,7 @@
       }
 
       this.onKey = this.onKey.bind(this);
+      this.onInvalidarPaginas = () => this.invalidarPaginas();
       this.onEnterVR = () => {
         this.botoes.voltar = this.botoes.avancar = true;
         // G só existe na mesa: ao entrar em VR, o livro sempre aparece.
@@ -324,12 +382,20 @@
       window.addEventListener('keydown', this.onKey);
       this.el.sceneEl.addEventListener('enter-vr', this.onEnterVR);
       this.el.sceneEl.addEventListener('exit-vr', this.onExitVR);
+      this.el.sceneEl.addEventListener('controles-alterados', this.onInvalidarPaginas);
+      this.el.sceneEl.addEventListener('mao-escolhida', this.onInvalidarPaginas);
+      this.el.sceneEl.addEventListener('mao-trocada', this.onInvalidarPaginas);
+      this.handSelect?.addEventListener('change', this.onInvalidarPaginas);
     },
 
     pause() {
       window.removeEventListener('keydown', this.onKey);
       this.el.sceneEl.removeEventListener('enter-vr', this.onEnterVR);
       this.el.sceneEl.removeEventListener('exit-vr', this.onExitVR);
+      this.el.sceneEl.removeEventListener('controles-alterados', this.onInvalidarPaginas);
+      this.el.sceneEl.removeEventListener('mao-escolhida', this.onInvalidarPaginas);
+      this.el.sceneEl.removeEventListener('mao-trocada', this.onInvalidarPaginas);
+      this.handSelect?.removeEventListener('change', this.onInvalidarPaginas);
     },
 
     remove() {
@@ -338,6 +404,7 @@
         for (const item of Object.values(textura)) item.dispose();
       }
       for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
+      this.cacheTracado = null;
       this.el.removeObject3D('grimorio-provisorio');
     },
 
@@ -371,12 +438,40 @@
       this.el.setObject3D('grimorio-provisorio', grupo);
     },
 
+    controleDoFeitico(pagina) {
+      if (!pagina) return [];
+      const lista = window.HPBControles?.paraFeitico?.(pagina.feitico);
+      return Array.isArray(lista) ? lista : [];
+    },
+
+    /** Botões em destaque na página exibida agora (lição do tutorial ou página de feitiço). */
+    controlePagina() {
+      if (this.indice === LICAO) {
+        return Array.isArray(this.licao?.controle) ? this.licao.controle : [];
+      }
+      if (this.bloqueada(this.indice)) return [];
+      return this.controleDoFeitico(PAGINAS[this.indice]);
+    },
+
+    invalidarPaginas() {
+      this.ladoPaginas = this.ladoVarinha();
+      this.fontes.clear();
+      for (const textura of this.texturas.values()) {
+        for (const item of Object.values(textura)) item.dispose();
+      }
+      this.texturas.clear();
+      if (this.indice !== LICAO) this.aplicarPagina();
+    },
+
     // A arte final, quando configurada, tem prioridade; sem ela, a página é desenhada
     // a partir dos pontos do traçado.
     fonte(indice) {
       if (!this.fontes.has(indice)) {
         const pagina = PAGINAS[indice];
-        const desenhar = () => this.bloqueada(indice) ? desenharBloqueada(pagina) : desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor));
+        const desenhar = () => this.bloqueada(indice)
+          ? desenharBloqueada(pagina)
+          : desenharPagina(pagina, indice, PAGINAS.length, desenharTracado(pagina.pontos, pagina.cor),
+              this.controleDoFeitico(pagina));
         const promessa = this.data.paginas && !this.bloqueada(indice)
           ? carregarImagem(this.data.paginas.replace('{feitico}', pagina.feitico)).catch(desenhar)
           : Promise.resolve().then(desenhar);
@@ -419,10 +514,14 @@
       const mudou = Boolean(licao) !== Boolean(this.licao);
       this.licao = licao;
       this.licaoSuja = Boolean(licao);
-      if (!mudou) return;
-      this.ladoMesa = null;
-      this.indice = licao ? LICAO : Math.max(this.indice, 0);
-      this.aplicarPagina();
+      if (!licao) this.cacheTracado = null;
+      if (mudou) {
+        this.ladoMesa = null;
+        this.indice = licao ? LICAO : Math.max(this.indice, 0);
+        this.aplicarPagina();
+      } else if (licao && this.indice === LICAO) {
+        this.aplicarLicao();
+      }
     },
 
     irParaLicao() {
@@ -443,21 +542,51 @@
       this.aplicarPagina();
     },
 
-    redesenharLicao() {
-      if (!this.licaoSuja || !this.licao || this.indice !== LICAO) return;
+    tracadoDaLicao(licao) {
+      if (!licao?.pontos) {
+        this.cacheTracado = null;
+        return null;
+      }
+      const chave = `${licao.cor || ''}|${JSON.stringify(licao.pontos)}`;
+      if (this.cacheTracado?.chave !== chave) {
+        this.cacheTracado = {chave, canvas: desenharTracado(licao.pontos, licao.cor)};
+      }
+      return this.cacheTracado.canvas;
+    },
+
+    redesenharLicao(time = 0) {
+      if (!this.licao || this.indice !== LICAO) return;
+      const temControle = Array.isArray(this.licao.controle) && this.licao.controle.length > 0 &&
+        Boolean(window.HPBControleDesenho?.desenhar);
+      const estavaSuja = this.licaoSuja;
+      if (!estavaSuja) {
+        if (!temControle || !this.el.object3D.visible) return;
+        if (time - this.ultimoPulso < INTERVALO_PULSO_MS) return;
+      }
       this.licaoSuja = false;
+      this.ultimoPulso = time;
       if (!this.canvasLicao) {
         this.canvasLicao = document.createElement('canvas');
-        this.canvasLicao.width = 1536;
-        this.canvasLicao.height = 1024;
+        this.canvasLicao.width = Math.round(TEXTURA.largura * CANVAS_ESCALA);
+        this.canvasLicao.height = Math.round(TEXTURA.altura * CANVAS_ESCALA);
       }
-      desenharLicao(this.canvasLicao, this.licao);
-      for (const item of Object.values(this.texturaLicao ?? {})) item.needsUpdate = true;
+      const pulso = temControle ? 0.5 + 0.5 * Math.sin((time / 1000) * 4.5) : 0;
+      desenharLicao(this.canvasLicao, this.licao, pulso, this.tracadoDaLicao(this.licao));
+      if (!this.texturaLicao) return;
+      if (this.paginasModelo) {
+        if (this.texturaLicao.inteira) this.texturaLicao.inteira.needsUpdate = true;
+      } else if (estavaSuja) {
+        if (this.texturaLicao.esquerda) this.texturaLicao.esquerda.needsUpdate = true;
+        if (this.texturaLicao.direita) this.texturaLicao.direita.needsUpdate = true;
+      } else {
+        const folha = this.licao.pontos ? this.texturaLicao.direita : this.texturaLicao.esquerda;
+        if (folha) folha.needsUpdate = true;
+      }
     },
 
     aplicarLicao() {
       this.licaoSuja = true;
-      this.redesenharLicao();
+      this.redesenharLicao(performance.now());
       // O modelo pode chegar depois da primeira lição; o mapeamento da textura muda com ele.
       if (!this.texturaLicao?.[this.paginasModelo ? 'inteira' : 'esquerda']) {
         for (const item of Object.values(this.texturaLicao ?? {})) item.dispose();
@@ -555,11 +684,12 @@
 
     tick(time, delta) {
       const scene = this.el.sceneEl;
+      if (this.ladoVarinha() !== this.ladoPaginas) this.invalidarPaginas();
       if (this.licao && this.indice !== LICAO) {
         this.foraDaLicao += Math.min(delta || 0, 100) / 1000;
         if (this.foraDaLicao >= VOLTA_LICAO) this.irParaLicao();
       }
-      this.redesenharLicao();
+      this.redesenharLicao(time || performance.now());
       const livro = this.el.object3D;
       const xr = scene.renderer?.xr;
       const emVR = Boolean(xr?.isPresenting);

@@ -17,7 +17,7 @@ comNavegador(async (browser, url) => {
 
   // 2. Primeiro gesto (traço com o botão direito) libera o áudio; os ambientes começam.
   await page.evaluate(() => document.querySelector('a-scene')
-    .setAttribute('som-ambiente', { intervaloMin: 0.2, intervaloMax: 0.4 }));
+    .setAttribute('som-ambiente', { passaros: true, intervaloMin: 0.2, intervaloMax: 0.4 }));
   await draw('bombarda');
   await page.waitForFunction(() => document.querySelector('a-scene').systems.som.pronto);
   assert.equal(await page.evaluate(() => document.querySelector('a-scene').systems.som.ctx.state), 'running');
@@ -136,13 +136,20 @@ comNavegador(async (browser, url) => {
   console.log('PASS Accio: tensão no fio, soltura sem som, puxão seguindo o balde até a chegada', JSON.stringify(amostras));
 
   // 6. Completa, alvos, interface e passos.
-  await page.evaluate(() => {
+  const antesDaConfirmacao = await page.evaluate(() => {
     const scene = document.querySelector('a-scene');
     scene.emit('feitico-conjuracao', { feitico: 'bombarda', disparo: 999, tipo: 'completa' }, false);
     scene.emit('feitico-conjuracao', { feitico: 'bombarda', disparo: 999, tipo: 'completa' }, false);
     scene.emit('casa-escolhida', { casa: 'sonserina' }, false);
+    // Os estados visuais e um resultado não confirmado são silenciosos.
     scene.emit('voz-estado', { estado: 'ouvindo' }, false);
+    scene.emit('voz-estado', { estado: 'indisponivel' }, false);
     scene.emit('voz-estado', { estado: 'confirmado' }, false);
+    scene.emit('feitico-voz', { feitico: 'bombarda', confirmado: false }, false);
+    const antes = scene.systems.som.contagem['voz-confirmado'] || 0;
+    scene.emit('feitico-voz', { feitico: 'bombarda', confirmado: true, depoisDoDisparo: false }, false);
+    // O minigame reaproveita o acorde de retorno com uma identificação distinta.
+    scene.components['som-interface'].voz('confirmado');
     const menu = scene.querySelector('#vr-menu');
     menu.emit('menu-aberto', { modo: 'teste' }, true);
     menu.emit('menu-clique', { id: 'aba-microfone', ponto: new THREE.Vector3(0.2, 1.4, -1) }, true);
@@ -155,7 +162,9 @@ comNavegador(async (browser, url) => {
     balde.velocidade.set(0, -4, 0);
     balde.parado = false;
     caixote.quebrar();
+    return antes;
   });
+  assert.equal(antesDaConfirmacao, 0, 'Estado visual ou fala não confirmada disparou áudio');
   await page.keyboard.press('e');
   await page.keyboard.down('w');
   await page.waitForTimeout(1500);
@@ -163,7 +172,11 @@ comNavegador(async (browser, url) => {
   c = await contagem();
   assert.equal(c['conjuracao-completa'], 1, 'camada completa repetida ou ausente');
   assert.equal(c['clique-menu'], 2, 'clique do painel ausente ou repetido');
-  for (const nome of ['laco-wingardium', 'laco-accio', 'casa-escolhida', 'voz-ouvindo', 'voz-confirmado',
+  assert.equal(c['voz-ouvindo'] || 0, 0, 'Escuta com aviso sonoro');
+  assert.equal(c['voz-indisponivel'] || 0, 0, 'Indisponibilidade com aviso sonoro');
+  assert.equal(c['voz-confirmado'], 1, 'A confirmação efetiva deve tocar uma vez');
+  assert.equal(c['cesta-marcada'], 1, 'Acorde da cesta com identificação própria');
+  for (const nome of ['laco-wingardium', 'laco-accio', 'casa-escolhida',
     'objeto-quique', 'menu-aberto', 'menu-fechado', 'objeto-quebrado', 'folha-grimorio', 'passo']) {
     assert(c[nome] >= 1, 'sem som ' + nome);
   }

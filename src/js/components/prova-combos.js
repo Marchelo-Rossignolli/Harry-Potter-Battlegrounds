@@ -4,14 +4,16 @@
  *
  * Prova de combos contra o espantalho inimigo parado, na área depois da mini ponte.
  *
- * Estados: 'espera' → 'prova' → 'resultado' (→ 'prova' de novo, sem recarregar a página).
- * - Espera: a marca no piso brilha; ficar `tempoMarca` segundos sobre ela inicia a prova.
+ * Estados: 'espera' → 'contagem' → 'prova' → 'resultado' (→ 'contagem' de novo, sem recarregar a página).
+ * - Espera: a marca no piso brilha; ficar `tempoMarca` segundos sobre ela começa a contagem.
+ * - Contagem: 3, 2, 1 e "Já!" (`prova-contagem`), com `contagem` segundos; com 0, começa direto.
  * - Prova: rodadas de 2, 3 e 4 feitiços sorteados entre os 8 do grimório, sem repetição dentro
  *   da rodada. Entre rodadas, o espantalho alterna entre a posição perto (~4 m da marca) e a longe
- *   (~7,5 m, dentro do alcance do Accio simples). Uma placa flutuante mostra o feitiço pedido (nome e
- *   desenho do gesto, como no grimório) e o retorno de cada tentativa (✓ verde / ✗ vermelho).
- * - Resultado: o placar (placar-prova) mostra o painel; `prova-jogar-de-novo` reinicia.
- * Sair da área da prova (voltar para a ponte) durante a prova a cancela (`prova-cancelada`).
+ *   (~7,5 m, dentro do alcance do Accio simples). O HUD (visual-prova.js) mostra o feitiço pedido e o
+ *   retorno de cada tentativa a partir de `prova-estado`; este componente não desenha placas.
+ * - Resultado: a tela de resultado mostra o painel; `prova-jogar-de-novo` começa nova contagem.
+ * Sair da área da prova (voltar para a ponte) durante a contagem ou a prova a cancela (`prova-cancelada`).
+ * A trava do jogador no lugar fica em trava-prova.js, a partir de `prova-estado`.
  *
  * Regra do acerto: o passo só avança quando o feitiço pedido atinge o espantalho.
  * - Levioso, Bombarda, Expelliarmus, Crucio, Confringo e Diffindo: acerto direto (`feitico-acerto`
@@ -26,22 +28,28 @@
  * lançado; um disparo antigo nunca conclui o passo seguinte. Na conclusão da prova, os disparos ainda
  * em voo são fechados como 'excedente', antes de `prova-concluida`.
  * O acerto que fecha uma rodada abre uma pausa de `pausaRodada` segundos: o espantalho mostra a reação
- * onde está, a placa confirma o acerto e só depois ele troca de lugar (ou, na última, o placar aparece).
+ * onde está, o HUD confirma o acerto e só depois ele troca de lugar (ou, na última, o placar aparece).
  * Disparos e gestos feitos na pausa não são tentativas; os lançados antes dela ainda contam. O placar
  * desconta a pausa do tempo, pois `prova-rodada-concluida` é emitido no início dela.
  * Cancelar ou iniciar zera todo o estado da prova anterior.
  * Tutorial: se o tutorial prático estiver em andamento (entre `tutorial-inicio` e `tutorial-fim`), iniciar
  * a prova chama `components['tutorial-pratico'].pular()`, para as instruções não disputarem a atenção.
  *
- * Eventos na cena (bubbles = false), contrato com placar-prova:
+ * Eventos na cena (bubbles = false); contrato em hpb-worktrees/sprint-05/contrato-prova.md:
+ * - `prova-estado` {fase, rodada, totalRodadas, passo, passos, pedido: {chave, nome} | null,
+ *   retorno: {ok, texto, resultado} | null}, a cada mudança; `fase` é 'espera' | 'contagem' | 'prova' |
+ *   'pausa' | 'resultado'
+ * - `prova-contagem` {segundos}: 3, 2, 1 e 0 ("Já!"), este antes do `prova-estado` da fase 'prova'
  * - `prova-iniciada` {rodadas: [[feitico, ...], ...]}
  * - `prova-rodada-iniciada` {rodada, passos, posicao: 'perto' | 'longe'}
  * - `prova-tentativa` {rodada, passo, pedido, feitico, disparo, resultado, posicao, conjuracao}
  *   (`disparo` é o ID do `feitico-disparado`, ou `nr-<n>` para gesto não reconhecido)
  * - `prova-rodada-concluida` {rodada}, `prova-concluida` {}, `prova-cancelada` {}
- * Ouve `prova-jogar-de-novo` (placar) para reiniciar. Nenhum som é tocado aqui.
+ * Ouve `prova-jogar-de-novo` (tela de resultado) para começar de novo. Nenhum som é tocado aqui.
  *
- * API: iniciar(rodadas?), cancelar(), estado, rodada, passo, pedido(), posicao.
+ * API: comecar(rodadas?) (com contagem), iniciar(rodadas?) (sem contagem), cancelar(), fase(),
+ * estadoHud() → {fase, tempoDecorrido, tempoRodada, contagemRestante} (s, para o cronômetro a cada
+ * quadro; a pausa entre rodadas não conta), estado, rodada, passo, pedido(), posicao.
  */
 (() => {
   const FEITICOS = ['levioso', 'bombarda', 'expelliarmus', 'crucio', 'wingardium-leviosa', 'accio',
@@ -84,12 +92,13 @@
 
   AFRAME.registerComponent('prova-combos', {
     schema: {
-      marca: {type: 'vec3', default: {x: 0, y: 0, z: 10}},
+      marca: {type: 'vec3', default: {x: 0, y: 0, z: 11.5}},
       raioMarca: {default: 0.6},
       tempoMarca: {default: 0.8},          // s sobre a marca para começar
-      perto: {type: 'vec3', default: {x: 0, y: 0, z: 14}},     // 4,0 m da marca
-      longe: {type: 'vec3', default: {x: 0, y: 0, z: 17.5}},   // 7,5 m da marca
-      inicioArea: {default: 9.2},          // z em que a área da prova começa
+      contagem: {default: 3},              // s de contagem regressiva antes da primeira rodada
+      perto: {type: 'vec3', default: {x: 0, y: 0, z: 15.5}},     // 4,0 m da marca
+      longe: {type: 'vec3', default: {x: 0, y: 0, z: 19}},   // 7,5 m da marca
+      inicioArea: {default: 10.7},          // z em que a área da prova começa
       prazoProjetil: {default: 3},         // s até um disparo sem resolução contar como erro de mira
       prazoLaco: {default: 6},             // s para o Accio puxar ou o Wingardium arremessar
       pausaRodada: {default: 1.5},         // s com o espantalho no lugar depois do acerto que fecha a rodada
@@ -111,12 +120,16 @@
       this.retorno = null;          // {texto, ok, ate}
       this.pausa = null;            // {ate} enquanto a reação do último acerto da rodada é mostrada
       this.tremor = 0;
+      this.contagemAte = 0;         // instante (s) em que a contagem termina
+      this.contagemMostrada = null; // último número emitido em `prova-contagem`
+      this.rodadasContagem = null;  // rodadas fixadas para a prova que vem depois da contagem
+      this.tempoProva = 0;          // s de prova, sem as pausas entre rodadas
+      this.tempoRodada = 0;
       this.cabeca = new THREE.Vector3();
       this.head = document.getElementById('head');
       this.espantalhoEl = document.querySelector(this.data.espantalho);
 
       this.criarMarca();
-      this.criarPlaca();
       this.posicionarEspantalho('perto');
 
       const on = (nome, fn, captura = false) => {
@@ -136,7 +149,7 @@
       on('laco-falhou', this.onLacoFalhou);
       on('laco-arremesso', this.onArremesso);
       on('objeto-impacto', this.onImpactoObjeto);
-      on('prova-jogar-de-novo', () => this.iniciar());
+      on('prova-jogar-de-novo', () => this.comecar());
       this.tutorialAtivo = false;
       on('tutorial-inicio', () => { this.tutorialAtivo = true; });
       on('tutorial-fim', () => { this.tutorialAtivo = false; });
@@ -145,10 +158,8 @@
 
     remove() {
       for (const [nome, f, captura] of this.ouvintes || []) this.el.removeEventListener(nome, f, captura);
-      for (const obj of [this.marca, this.placa]) {
-        obj.parent?.remove(obj);
-        obj.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
-      }
+      this.marca.parent?.remove(this.marca);
+      this.marca.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
     },
 
     // ---------- cena ----------
@@ -175,26 +186,6 @@
       this.el.object3D.add(this.marca);
     },
 
-    criarPlaca() {
-      this.canvas = document.createElement('canvas');
-      this.canvas.width = 1024;
-      this.canvas.height = 640;
-      this.ctx = this.canvas.getContext('2d');
-      this.textura = new THREE.CanvasTexture(this.canvas);
-      this.textura.colorSpace = THREE.SRGBColorSpace;
-      this.textura.anisotropy = 4;
-      this.placa = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75),
-        new THREE.MeshBasicMaterial({map: this.textura, transparent: true, fog: false}));
-      this.placa.name = 'prova-placa';
-      // À esquerda da linha marca → espantalho, acima da altura dos olhos, voltada para a marca.
-      const m = this.data.marca;
-      this.placa.position.set(m.x - 1.55, 2.05, m.z + 2.4);
-      this.placa.lookAt(m.x, 1.6, m.z);
-      this.el.object3D.add(this.placa);
-      this.desenhoCache = new Map();
-      this.ultimoDesenho = '';
-    },
-
     posicionarEspantalho(posicao) {
       this.posicao = posicao;
       const el = this.espantalhoEl;
@@ -207,6 +198,13 @@
       this.baseRotacao = el.object3D.rotation.y;
       // Nova base das reações: as que estiverem em andamento terminam e a pose é restaurada.
       el.components?.['alvo-boneco']?.redefinirBase();
+    },
+
+    // Apaga a queimadura do Confringo no espantalho e nos objetos da área da prova (início, fim e
+    // cancelamento), para nenhum fogo nem laço de som sobrar de uma prova para a seguinte.
+    apagarFogo() {
+      const alvos = [this.espantalhoEl, ...document.querySelectorAll('#objetos-prova [queimando]')];
+      for (const el of alvos) el?.components?.queimando?.apagar?.('prova');
     },
 
     // ---------- fluxo ----------
@@ -224,6 +222,9 @@
       this.retorno = null;
       this.pausa = null;
       this.tempoNaMarca = 0;
+      this.tempoProva = 0;
+      this.tempoRodada = 0;
+      this.rodadasContagem = null;
     },
 
     // Pula o tutorial prático se ele estiver em andamento.
@@ -234,11 +235,48 @@
       this.tutorialAtivo = false;
     },
 
+    // Começa pela contagem regressiva; sem contagem configurada, inicia direto.
+    comecar(rodadas = null) {
+      if (this.estado === 'contagem' || this.estado === 'prova') return;
+      if (!(this.data.contagem > 0)) {
+        this.iniciar(rodadas);
+        return;
+      }
+      this.pularTutorial();
+      this.zerar();
+      this.apagarFogo();
+      this.rodadasContagem = rodadas;
+      this.estado = 'contagem';
+      this.contagemAte = this.agora + this.data.contagem;
+      this.contagemMostrada = null;
+      this.redesenhar();
+      this.atualizarContagem();
+    },
+
+    // Emite 3, 2, 1 conforme o tempo passa; no fim, "Já!" (0) e a prova.
+    atualizarContagem() {
+      const restante = this.contagemAte - this.agora;
+      if (restante <= 0) {
+        const rodadas = this.rodadasContagem;
+        this.rodadasContagem = null;
+        this.iniciar(rodadas);
+        return;
+      }
+      // Arredondamento de ponto flutuante não pode gerar um número acima da contagem (ex.: 4 de 3).
+      const n = Math.min(Math.ceil(restante - 1e-6), Math.ceil(this.data.contagem));
+      if (n !== this.contagemMostrada) {
+        this.contagemMostrada = n;
+        this.el.emit('prova-contagem', {segundos: n}, false);
+      }
+    },
+
     iniciar(rodadas = null) {
       this.pularTutorial();
       this.zerar();
+      this.apagarFogo();
       this.rodadas = (rodadas || sortear()).map(r => r.map(chave));
       this.estado = 'prova';
+      this.el.emit('prova-contagem', {segundos: 0}, false);
       this.el.emit('prova-iniciada', {rodadas: this.rodadas.map(r => r.slice())}, false);
       this.comecarRodada(1);
     },
@@ -246,6 +284,7 @@
     comecarRodada(n) {
       this.rodada = n;
       this.passo = 1;
+      this.tempoRodada = 0;
       this.posicionarEspantalho(POSICOES[(n - 1) % POSICOES.length]);
       this.el.emit('prova-rodada-iniciada', {
         rodada: n, passos: this.rodadas[n - 1].slice(), posicao: this.posicao
@@ -254,11 +293,12 @@
     },
 
     cancelar() {
-      if (this.estado !== 'prova') return;
+      if (this.estado !== 'prova' && this.estado !== 'contagem') return;
       this.estado = 'espera';
       this.zerar();
       this.el.emit('prova-cancelada', {}, false);
       this.posicionarEspantalho('perto');
+      this.apagarFogo();
       this.redesenhar();
     },
 
@@ -271,7 +311,7 @@
       }
       const ultima = this.rodada === this.rodadas.length;
       this.pausa = {ate: this.agora + this.data.pausaRodada};
-      this.retorno = {ok: true, texto: `Acertou! ${ultima ? 'Prova' : 'Rodada'} concluída`, ate: Infinity};
+      this.retorno = {ok: true, texto: `Acertou! ${ultima ? 'Prova' : 'Rodada'} concluída`, resultado: 'acerto', ate: Infinity};
       this.el.emit('prova-rodada-concluida', {rodada: this.rodada}, false);
       this.redesenhar();
     },
@@ -281,7 +321,8 @@
       this.pausa = null;
       if (this.rodada < this.rodadas.length) {
         this.comecarRodada(this.rodada + 1);
-        this.retorno = {ok: true, texto: 'Rodada concluída! O espantalho mudou de lugar.', ate: this.agora + 1.8};
+        this.retorno = {ok: true, texto: 'Rodada concluída! O espantalho mudou de lugar.', resultado: 'acerto',
+          ate: this.agora + 1.8};
         this.redesenhar();
         return;
       }
@@ -291,6 +332,7 @@
       this.pendentes.clear();
       this.el.emit('prova-concluida', {}, false);
       this.posicionarEspantalho('perto');
+      this.apagarFogo();
       this.redesenhar();
     },
 
@@ -315,11 +357,11 @@
       const atual = !this.pausa && ctx.rodada === this.rodada && ctx.passo === this.passo;
       if (resultado === 'acerto' && !atual) resultado = 'excedente';
       this.registrar(disparo, ctx, feitico, resultado);
-      // Disparo de um passo anterior: conta, mas não mexe na placa nem no passo atual.
+      // Disparo de um passo anterior: conta, mas não mexe no HUD nem no passo atual.
       if (!atual) return;
       const nome = feitico ? pagina(feitico).nome : null;
       const detalhe = resultado === 'feitico-errado' && nome ? `${MOTIVO[resultado]}: ${nome}` : MOTIVO[resultado];
-      this.retorno = {ok: resultado === 'acerto', texto: detalhe, ate: this.agora + 1.6};
+      this.retorno = {ok: resultado === 'acerto', texto: detalhe, resultado, ate: this.agora + 1.6};
       if (resultado === 'acerto') {
         this.tremor = 1;
         this.concluirPasso();
@@ -466,15 +508,25 @@
         // Na espera, ficar sobre a marca inicia; no resultado, é preciso sair e voltar (ou usar o placar).
         if (naMarca && this.estado === 'espera') this.tempoNaMarca += dt;
         else this.tempoNaMarca = 0;
-        if (!naMarca && this.estado === 'resultado') this.estado = 'espera';
+        if (!naMarca && this.estado === 'resultado') {
+          this.estado = 'espera';
+          this.redesenhar();
+        }
         if (this.tempoNaMarca >= this.data.tempoMarca) {
           this.tempoNaMarca = 0;
-          this.iniciar();
+          this.comecar();
         }
+      } else if (this.estado === 'contagem') {
+        if (this.cabeca.z < this.data.inicioArea - 0.3) this.cancelar();
+        else this.atualizarContagem();
       } else if (this.estado === 'prova') {
         if (this.cabeca.z < this.data.inicioArea - 0.3) {
           this.cancelar();
         } else {
+          if (!this.pausa) {
+            this.tempoProva += dt;
+            this.tempoRodada += dt;
+          }
           this.verificarPrazos();
           if (this.pausa && this.agora >= this.pausa.ate) this.encerrarPausa();
         }
@@ -486,12 +538,10 @@
         this.retorno = null;
         this.redesenhar();
       }
-      // O relógio da placa muda a cada segundo.
-      if (this.estado === 'prova' && Math.floor(this.agora) !== this.segundoDesenhado) this.redesenhar();
     },
 
     animarMarca(dt, naMarca) {
-      const visivel = this.estado !== 'prova';
+      const visivel = this.estado !== 'prova' && this.estado !== 'contagem';
       this.marca.visible = true;
       this.anelMarca.material.opacity = visivel ? 0.6 + 0.3 * Math.sin(this.agora * 3) : 0.25;
       const progresso = this.estado === 'espera' && naMarca ? Math.min(1, this.tempoNaMarca / this.data.tempoMarca) : 0;
@@ -514,101 +564,36 @@
       if (!this.tremor) o.rotation.z = 0;
     },
 
-    // ---------- placa ----------
+    // ---------- estado para o HUD ----------
 
-    desenhoDe(feitico) {
-      if (!this.desenhoCache.has(feitico)) {
-        const p = pagina(feitico);
-        const desenhar = AFRAME.components.grimorio?.desenharTracado;
-        this.desenhoCache.set(feitico, p.pontos && desenhar ? desenhar(p.pontos, p.cor) : null);
-      }
-      return this.desenhoCache.get(feitico);
+    fase() {
+      return this.estado === 'prova' && this.pausa ? 'pausa' : this.estado;
     },
 
+    // Leitura a cada quadro, para o cronômetro do HUD.
+    estadoHud() {
+      return {
+        fase: this.fase(),
+        tempoDecorrido: this.tempoProva,
+        tempoRodada: this.tempoRodada,
+        contagemRestante: this.estado === 'contagem' ? Math.max(0, this.contagemAte - this.agora) : 0
+      };
+    },
+
+    // Avisa o HUD (visual-prova.js) de cada mudança de estado; não há desenho aqui.
     redesenhar() {
-      const ctx = this.ctx;
-      const W = this.canvas.width;
-      const H = this.canvas.height;
-      this.segundoDesenhado = Math.floor(this.agora);
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(24, 34, 33, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(8, 8, W - 16, H - 16, 36);
-      ctx.fill();
-      ctx.strokeStyle = '#d8b25a';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f5ecd2';
-
-      if (this.estado !== 'prova') {
-        ctx.textAlign = 'center';
-        ctx.font = '600 64px Georgia, serif';
-        ctx.fillText(this.estado === 'resultado' ? 'Prova concluída' : 'Prova de combos', W / 2, 150);
-        ctx.font = '40px Georgia, serif';
-        const linhas = this.estado === 'resultado'
-          ? ['Veja o resultado no painel.', 'Saia da marca e volte para jogar de novo.']
-          : ['Pise na marca dourada para começar.', 'Acerte o espantalho com o feitiço pedido.', 'Rodadas de 2, 3 e 4 feitiços.'];
-        linhas.forEach((l, i) => ctx.fillText(l, W / 2, 290 + i * 70));
-        this.textura.needsUpdate = true;
-        return;
-      }
-
-      const rodada = this.rodadas[this.rodada - 1];
-      ctx.textAlign = 'left';
-      ctx.font = '36px Georgia, serif';
-      ctx.fillStyle = '#d8c9a3';
-      const distancia = this.posicao === 'perto' ? 'perto' : 'longe';
-      ctx.fillText(`Rodada ${this.rodada}/${this.rodadas.length} · ${distancia}`, 48, 66);
-      // Passos: um círculo por feitiço da rodada.
-      for (let i = 0; i < rodada.length; i++) {
-        const x = W - 70 - (rodada.length - 1 - i) * 52;
-        ctx.beginPath();
-        ctx.arc(x, 66, 16, 0, Math.PI * 2);
-        const feito = i < this.passo - 1 || this.pausa;
-        ctx.fillStyle = feito ? '#5fd17a' : i === this.passo - 1 ? '#f2c14e' : 'rgba(255,255,255,0.25)';
-        ctx.fill();
-      }
-
-      {
-        const feitico = this.pedido();
-        const p = pagina(feitico);
-        const desenho = this.desenhoDe(feitico);
-        if (desenho) ctx.drawImage(desenho, 40, 110, 360, 360);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = p.cor;
-        ctx.font = `600 ${p.nome.length > 12 ? 50 : 66}px Georgia, serif`;
-        ctx.fillText(p.nome, 430, 220);
-        ctx.fillStyle = '#d8c9a3';
-        ctx.font = '34px Georgia, serif';
-        const dica = this.pausa ? (this.rodada < this.rodadas.length
-          ? 'O espantalho vai mudar de lugar.' : 'O resultado já vai aparecer.')
-          : feitico === 'wingardium-leviosa' ? 'Levante um objeto e arremesse no espantalho.'
-          : feitico === 'accio' ? 'Lace o espantalho e puxe a varinha.' : 'Acerte o espantalho.';
-        this.quebrar(ctx, dica, 540).forEach((l, i) => ctx.fillText(l, 430, 300 + i * 44));
-      }
-
-      if (this.retorno) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = this.retorno.ok ? '#5fd17a' : '#ff5a5a';
-        ctx.font = '600 50px Georgia, serif';
-        ctx.fillText(`${this.retorno.ok ? '✓' : '✗'} ${this.retorno.texto}`, W / 2, H - 70);
-      }
-      this.textura.needsUpdate = true;
-    },
-
-    quebrar(ctx, texto, largura) {
-      const linhas = [];
-      let linha = '';
-      for (const palavra of texto.split(' ')) {
-        const teste = linha ? `${linha} ${palavra}` : palavra;
-        if (ctx.measureText(teste).width > largura && linha) {
-          linhas.push(linha);
-          linha = palavra;
-        } else linha = teste;
-      }
-      if (linha) linhas.push(linha);
-      return linhas;
+      const emProva = this.estado === 'prova';
+      const feitico = emProva ? this.pedido() : null;
+      const r = this.retorno;
+      this.el.emit('prova-estado', {
+        fase: this.fase(),
+        rodada: this.rodada,
+        totalRodadas: this.rodadas.length,
+        passo: this.passo,
+        passos: emProva ? (this.rodadas[this.rodada - 1] || []).slice() : [],
+        pedido: feitico ? {chave: feitico, nome: pagina(feitico).nome} : null,
+        retorno: r ? {ok: r.ok, texto: r.texto, resultado: r.resultado || (r.ok ? 'acerto' : null)} : null
+      }, false);
     }
   });
 

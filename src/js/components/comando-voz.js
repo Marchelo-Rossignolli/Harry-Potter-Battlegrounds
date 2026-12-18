@@ -11,6 +11,22 @@
  * está preparado e permanece aberta por um breve intervalo após o disparo, para
  * captar a fala dita junto com o movimento.
  *
+ * Escuta contínua (`continua`, padrão): depois de aquecida (primeiro traço, entrada em VR ou
+ * `aquecer()` após a permissão do microfone na página 2D), a escuta fica aberta durante a sessão e
+ * reabre sozinha quando o serviço a encerra (`end`), para que a fala dita durante o traço já seja
+ * ouvida, sem esperar o serviço iniciar. O estado `ouvindo` continua restrito à conjuração; fora dela,
+ * a escuta aquecida fica em `inativo`. Encerramentos muito rápidos em sequência (5 abaixo de 1 s)
+ * desligam o aquecimento até o próximo traço; a página oculta também o desliga.
+ * Repouso (`repouso`, ms): no Quest, cada `start()` do reconhecedor toca um bipe do sistema. Sem
+ * traço, preparo ou disparo há mais de `repouso`, a escuta aquecida deixa de reabrir quando o serviço
+ * a encerra e volta a abrir no próximo traço. Assim, com o jogador parado, não há bipes periódicos.
+ * Com `repouso: 0` (padrão), a escuta só reabre sozinha enquanto há um traço em curso (do
+ * `tracado-iniciado` ao reconhecimento, cancelamento ou falha, no máximo `TRACO_MAX`) ou um feitiço a
+ * confirmar; a fala dita durante o traço continua valendo.
+ * Latência: cada confirmação leva `latencia` (ms do fim da fala, `speechend`, até a confirmação; 0
+ * quando a confirmação chega com a fala ainda em curso) e `aquecida` (se a escuta já estava aberta no
+ * início do traço). As últimas medições ficam em `medicoes` e no console (`[hpb-voz]`).
+ *
  * Eventos emitidos na cena:
  * - `voz-estado` {estado: 'inativo' | 'ouvindo' | 'confirmado' | 'indisponivel'};
  * - `feitico-voz` {feitico, falado, pontos, confianca, confirmado: true, depoisDoDisparo},
@@ -23,6 +39,7 @@
  *   navegador aceita; null volta à entrada padrão;
  * - `pausarEscuta(pausar)`: encerra e impede a escuta enquanto o teste de reconhecimento usa o serviço;
  * - `reativar()`: sai do estado `indisponivel` depois de um teste bem-sucedido ou de uma nova permissão.
+ * - `aquecer()`: abre a escuta contínua antes do primeiro traço (botão "Ativar microfone" da página 2D).
  */
 (() => {
   const NOMES = {
@@ -262,6 +279,11 @@
     return resultado;
   }
 
+  // Uma fala começada até este tempo (ms) antes do traço ainda vale para ele.
+  const ANTECIPACAO = 1500;
+  // Traço sem reconhecimento, cancelamento nem falha deixa de contar como em curso depois deste tempo.
+  const TRACO_MAX = 10000;
+
   // Erros que impedem a escuta em qualquer modo.
   const ERROS_FATAIS = ['not-allowed', 'service-not-allowed', 'language-not-supported'];
   // Erros do serviço em nuvem: a escuta passa ao processamento local, se instalado.
@@ -275,8 +297,11 @@
       local: {default: true},
       // Tempo de escuta após o disparo, para a fala dita junto com o movimento.
       graca: {default: 1500},
-      // Tempo sem conjuração até a escuta fechar.
-      ocioso: {default: 4000}
+      // Tempo sem conjuração até a escuta fechar (ou, na escuta contínua, voltar a `inativo`).
+      ocioso: {default: 4000},
+      // Mantém a escuta aberta durante a sessão, reabrindo no `end`.
+      continua: {default: true},
+      repouso: {default: 0}
     },
 
     init() {
@@ -289,7 +314,19 @@
       this.inicio = 0;
       this.inicioTraco = 0;
       this.reinicios = 0;
+      this.aquecida = false;        // escuta contínua ligada
+      this.reaquecer = false;       // religar ao sair da pausa da aba Microfone
+      this.falhasRapidas = 0;
+      this.fimDaFala = 0;           // último `speechend` da escuta atual
+      this.tracoAquecido = false;   // a escuta já estava aberta no início do traço
+      this.medicoes = [];
       this.onTraco = () => this.iniciarTraco();
+      this.onEnterVR = () => this.aquecer();
+      this.onVisibilidade = () => {
+        if (document.visibilityState === 'hidden') this.desaquecer();
+      };
+      this.el.addEventListener('enter-vr', this.onEnterVR);
+      document.addEventListener('visibilitychange', this.onVisibilidade);
       this.onReconhecido = event => this.preparar(event.detail.feitico);
       this.onDisparado = () => this.disparar();
       this.onCancelado = () => this.cancelar();
@@ -314,12 +351,38 @@
     definirFaixa(faixa) {
       this.faixa = faixa || null;
       // A escuta aberta segue com a entrada antiga; a próxima já usa a faixa nova.
-      if (this.reconhecimento && !this.armado && !this.alvo) this.encerrar();
+      if (this.reconhecimento && !this.armado && !this.alvo) {
+        this.encerrar();
+        // Escuta contínua: reabre já com a faixa nova.
+        if (this.aquecida) this.abrir(false);
+      }
     },
 
     pausarEscuta(pausar = true) {
+      const estava = this.pausada;
       this.pausada = Boolean(pausar);
-      if (this.pausada) this.encerrar();
+      if (this.pausada) {
+        if (!estava) this.reaquecer = this.aquecida;
+        this.encerrar();
+      } else if (estava && this.reaquecer) {
+        this.reaquecer = false;
+        this.aquecer();
+      }
+    },
+
+    // Abre a escuta contínua sem conjuração em curso: o estado segue `inativo`.
+    aquecer() {
+      if (!this.data.continua || !this.Reconhecimento) return;
+      this.aquecida = true;
+      this.falhasRapidas = 0;
+      this.ultimaAcao = performance.now();
+      this.abrir(false);
+    },
+
+    // Desliga a escuta contínua; uma conjuração em curso termina normalmente.
+    desaquecer() {
+      this.aquecida = false;
+      if (!this.alvo && !this.armado) this.encerrar();
     },
 
     reativar() {
@@ -332,7 +395,10 @@
     },
 
     remove() {
+      this.aquecida = false;
       this.encerrar();
+      this.el.removeEventListener('enter-vr', this.onEnterVR);
+      document.removeEventListener('visibilitychange', this.onVisibilidade);
       this.el.removeEventListener('tracado-iniciado', this.onTraco);
       this.el.removeEventListener('feitico-reconhecido', this.onReconhecido);
       this.el.removeEventListener('feitico-disparado', this.onDisparado);
@@ -355,23 +421,42 @@
         .then(() => this.localDisponivel);
     },
 
+    // Traço começado e ainda sem reconhecimento, cancelamento ou falha.
+    tracando() {
+      return Boolean(this.tracoEmCurso) && performance.now() - this.inicioTraco < TRACO_MAX;
+    },
+
+    // Sem ação do jogador há mais de `repouso`: a escuta aquecida espera o próximo traço.
+    emRepouso() {
+      return performance.now() - (this.ultimaAcao ?? 0) >= this.data.repouso;
+    },
+
     // Ciclo da conjuração -------------------------------------------------------
 
     iniciarTraco() {
       clearTimeout(this.timerOcioso);
       this.inicioTraco = performance.now();
+      this.ultimaAcao = this.inicioTraco;
+      this.tracoEmCurso = true;
+      this.tracoAquecido = Boolean(this.reconhecimento);
+      if (this.data.continua && this.Reconhecimento) {
+        this.aquecida = true;
+        this.falhasRapidas = 0;
+      }
       // Com um feitiço armado, o novo toque pode ser só o disparo: as falas
       // anteriores continuam valendo até o traço novo cancelar o feitiço.
       if (!this.armado) {
         // Um feitiço disparado há pouco, sem confirmação, pode ainda ter fala
         // pendente no serviço: a escuta é reiniciada para não atribuí-la ao novo traço.
+        // Na escuta contínua, a escuta não é reiniciada (o serviço demoraria a voltar): as falas
+        // anteriores são descartadas e só trechos novos contam.
         const pendente = this.alvo && !this.confirmado;
         clearTimeout(this.timerGraca);
         this.alvo = null;
         this.confirmado = false;
         this.falas = [];
         this.inicio = this.inicioTraco;
-        if (pendente) this.reiniciarEscuta();
+        if (pendente && !this.data.continua) this.reiniciarEscuta();
       }
       this.abrir();
     },
@@ -381,6 +466,8 @@
       clearTimeout(this.timerGraca);
       this.alvo = feitico;
       this.armado = true;
+      this.tracoEmCurso = false;
+      this.ultimaAcao = performance.now();
       this.confirmado = false;
       this.reinicios = 0;
       this.abrir();
@@ -389,6 +476,8 @@
 
     disparar() {
       this.armado = false;
+      this.tracoEmCurso = false;
+      this.ultimaAcao = performance.now();
       if (this.confirmado || !this.alvo) {
         this.alvo = null;
         this.agendarFechamento();
@@ -403,6 +492,7 @@
 
     cancelar(falhou = false) {
       this.armado = false;
+      this.tracoEmCurso = false;
       this.alvo = null;
       this.confirmado = false;
       clearTimeout(this.timerGraca);
@@ -411,7 +501,8 @@
       // Uma fala do feitiço cancelado ainda pode chegar depois, sem como ser
       // distinguida de uma fala nova. A escuta é reiniciada para descartá-la.
       if (this.reconhecimento) {
-        this.reiniciarEscuta();
+        // Na escuta contínua, basta descartar as falas: reiniciar atrasaria a próxima conjuração.
+        if (!this.data.continua) this.reiniciarEscuta();
         // Substituição por um traço novo, já em andamento: a escuta reabre para ele.
         // Menu, perda de rastreamento e saída da sessão cancelam sem traço.
         const tracando = !falhou && Boolean(this.el.components['tracado-varinha']?.drawing);
@@ -437,8 +528,27 @@
     agendarFechamento() {
       clearTimeout(this.timerOcioso);
       this.timerOcioso = setTimeout(() => {
-        if (!this.alvo && !this.armado) this.encerrar();
+        if (this.alvo || this.armado) return;
+        // Escuta contínua: a escuta segue aberta; só o estado volta a `inativo`.
+        if (this.aquecida && this.reconhecimento) {
+          this.falas = [];
+          this.confirmado = false;
+          if (this.estado !== 'indisponivel') this.definirEstado('inativo');
+          return;
+        }
+        this.encerrar();
       }, this.data.ocioso);
+    },
+
+    // Latência da confirmação: do fim da fala (`speechend`) até agora; 0 se a fala ainda não terminou.
+    medir() {
+      const agora = performance.now();
+      const latencia = this.fimDaFala >= this.inicio ? Math.round(agora - this.fimDaFala) : 0;
+      const medicao = {latencia, aquecida: this.tracoAquecido, desdeTraco: Math.round(agora - this.inicioTraco)};
+      this.medicoes.push(medicao);
+      if (this.medicoes.length > 20) this.medicoes.shift();
+      console.debug?.('[hpb-voz]', JSON.stringify(medicao));
+      return medicao;
     },
 
     avaliar() {
@@ -452,9 +562,10 @@
       const achado = confirmar(alternativas, this.alvo);
       if (!achado) return;
       this.confirmado = true;
+      const {latencia, aquecida} = this.medir();
       this.el.emit('feitico-voz', {
         feitico: achado.feitico, falado: achado.falado, pontos: achado.pontos,
-        confianca: achado.confianca, confirmado: true, depoisDoDisparo: !this.armado
+        confianca: achado.confianca, confirmado: true, depoisDoDisparo: !this.armado, latencia, aquecida
       }, false);
       this.definirEstado('confirmado');
       if (!this.armado) {
@@ -466,17 +577,22 @@
 
     // Escuta ---------------------------------------------------------------------
 
-    abrir() {
+    // `ouvir`: há conjuração em curso e o estado passa a `ouvindo`; sem ela (aquecimento), o estado
+    // não muda.
+    abrir(ouvir = true) {
       if (this.pausada || this.estado === 'indisponivel' || this.verificandoLocal) return;
       if (this.nuvemIndisponivel && !this.localDisponivel) {
+        this.aquecida = false;
         this.definirEstado('indisponivel');
         return;
       }
       if (this.reconhecimento) {
-        if (this.estado === 'confirmado' && !this.confirmado) this.definirEstado('ouvindo');
+        if (ouvir && !this.confirmado && this.estado !== 'ouvindo') this.definirEstado('ouvindo');
         return;
       }
       const sessao = ++this.sessao;
+      const inicioSessao = performance.now();
+      this.fimDaFala = 0;
       const reconhecimento = new this.Reconhecimento();
       reconhecimento.lang = this.data.idioma;
       reconhecimento.maxAlternatives = 5;
@@ -502,14 +618,23 @@
           const resultado = event.results[i];
           const alternativas = Array.from(resultado, item => ({transcript: item.transcript, confidence: item.confidence}));
           // Resultados parciais do mesmo trecho substituem o anterior.
-          if (trechosDaSessao[i]) {
-            Object.assign(trechosDaSessao[i], {tempo: agora, alternativas});
+          const trecho = trechosDaSessao[i];
+          if (trecho) {
+            Object.assign(trecho, {tempo: agora, alternativas});
+            // Fala em andamento quando o traço começou (as falas foram zeradas): volta a valer se
+            // começou até `ANTECIPACAO` ms antes do traço; falas mais antigas continuam descartadas.
+            if (!this.falas.includes(trecho) && trecho.criado >= this.inicio - ANTECIPACAO) {
+              this.falas.push(trecho);
+            }
           } else {
-            trechosDaSessao[i] = {tempo: agora, alternativas};
+            trechosDaSessao[i] = {tempo: agora, criado: agora, alternativas};
             this.falas.push(trechosDaSessao[i]);
           }
         }
         this.avaliar();
+      };
+      reconhecimento.onspeechend = () => {
+        if (sessao === this.sessao) this.fimDaFala = performance.now();
       };
       reconhecimento.onerror = event => {
         this.ultimoErro = {erro: event.error, local, mensagem: event.message || '', tempo: Date.now()};
@@ -529,6 +654,7 @@
         if (sessao !== this.sessao) return;
         if (ERROS_NUVEM.includes(event.error) || ERROS_FATAIS.includes(event.error)) {
           // No modo local, um erro de rede não tem alternativa.
+          this.aquecida = false;
           this.definirEstado('indisponivel');
           this.encerrar();
         }
@@ -537,10 +663,17 @@
       reconhecimento.onend = () => {
         if (sessao !== this.sessao) return;
         this.reconhecimento = null;
-        // O serviço encerra a escuta contínua após um silêncio; ela é reaberta
-        // enquanto ainda houver feitiço a confirmar.
-        if ((this.armado || this.alvo) && this.estado !== 'indisponivel' && this.reinicios++ < 3) {
+        // O serviço encerra a escuta contínua após um silêncio; ela é reaberta enquanto ainda houver
+        // feitiço a confirmar e, na escuta contínua, enquanto estiver aquecida. Encerramentos muito
+        // rápidos em sequência (serviço recusando) desligam o aquecimento até o próximo traço.
+        this.falhasRapidas = performance.now() - inicioSessao < 1000 ? this.falhasRapidas + 1 : 0;
+        if (this.falhasRapidas >= 5) this.aquecida = false;
+        const conjurando = Boolean(this.armado || this.alvo);
+        if (this.estado === 'indisponivel') return;
+        if (conjurando && this.reinicios++ < 3) {
           this.abrir();
+        } else if (this.aquecida && (conjurando || this.tracando() || !this.emRepouso())) {
+          this.abrir(conjurando || this.estado === 'ouvindo');
         } else if (this.estado === 'ouvindo') {
           this.definirEstado('inativo');
         }
@@ -558,9 +691,11 @@
         } else {
           reconhecimento.start();
         }
-        this.definirEstado(this.confirmado ? 'confirmado' : 'ouvindo');
+        if (this.confirmado) this.definirEstado('confirmado');
+        else if (ouvir) this.definirEstado('ouvindo');
       } catch (erro) {
         this.reconhecimento = null;
+        this.aquecida = false;
         this.definirEstado('indisponivel');
       }
     },
@@ -579,6 +714,7 @@
           if (this.armado || this.alvo) this.abrir();
           return;
         }
+        this.aquecida = false;
         this.definirEstado('indisponivel');
         this.encerrar();
       });

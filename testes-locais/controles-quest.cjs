@@ -5,7 +5,7 @@ const { comNavegador } = require('./ambiente.cjs');
 // Ensaio dos controles da Entrega 04 no modo de mesa e no perfil Meta Quest 3 do IWER:
 // corrida (Shift e clique no analógico esquerdo), Aparato (R e A) nas direções pedidas,
 // recarga, parada em limite e em obstáculo, menu pelo ☰ e pelo clique no analógico direito,
-// A exclusivo do Aparato, Y livre, Protego (F e X) sem repetição e painel de diagnóstico.
+// A exclusivo do Aparato, X e Y livres, Protego (F e B) sem repetição e painel de diagnóstico.
 
 comNavegador(async (browser, url) => {
   const erros = [];
@@ -217,17 +217,17 @@ comNavegador(async (browser, url) => {
       `Aparato para ${nome}: esperado (${ex}, ${ez}), obtido ${JSON.stringify(dash)}`);
   }
 
-  // Limite do campo (maxZ = 4,7) e obstáculo (boneco em z = -4, raio 0,65): o Aparato para ali.
+  // Limite do campo (maxZ = 6,2) e obstáculo (boneco em z = -4, raio 0,65): o Aparato para ali.
   // Em x = 3 o muro de trás do pátio não tem a passagem da ponte (|x| ≤ 0,95).
   await pagina.evaluate(async () => {
-    qa.posicionar(3, 4);
+    qa.posicionar(3, 5.5);
     await qa.apertar('a-button', 'right');
     await qa.frames(6);
     await qa.esperar(1100);
   });
   dash = await ultimoDash();
   const zFinal = await pagina.evaluate(() => qa.rig().position.z);
-  assert(Math.abs(zFinal - 4.7) < 0.02 && dash.distancia < 0.75, `parede: z ${zFinal.toFixed(2)}, ${JSON.stringify(dash)}`);
+  assert(Math.abs(zFinal - 6.2) < 0.02 && dash.distancia < 0.75, `parede: z ${zFinal.toFixed(2)}, ${JSON.stringify(dash)}`);
   await pagina.evaluate(async () => {
     qa.posicionar(0, -2);
     device.controllers.left.updateAxes('thumbstick', 0, -1);
@@ -252,20 +252,20 @@ comNavegador(async (browser, url) => {
   assert.equal(await pagina.evaluate(() => qa.eventos('dash-inicio').length), 1);
   assert.equal(await pagina.evaluate(() => qa.eventos('dash-recusado')[0]?.detalhe.motivo), 'recarga');
 
-  // Nem o A aciona o Protego, nem o Y (livre) aciona qualquer ação.
+  // Nem o A aciona o Protego, nem X ou Y (livres no padrão) acionam qualquer ação.
   assert.deepEqual(await pagina.evaluate(async () => {
     qa.limpar();
+    await qa.apertar('x-button');
     await qa.apertar('y-button');
-    await qa.apertar('b-button', 'right');
     return qa.log.map((e) => e.nome);
   }), []);
 
-  // Protego no X: início e fim, sem repetição enquanto segura.
+  // Protego no B (controle direito): início e fim, sem repetição enquanto segura.
   await pagina.evaluate(async () => {
     qa.limpar();
-    await qa.botao('x-button', 1);
+    await qa.botao('b-button', 1, 'right');
     await qa.esperar(300);
-    await qa.botao('x-button', 0);
+    await qa.botao('b-button', 0, 'right');
   });
   assert.deepEqual(
     await pagina.evaluate(() => qa.log.map((e) => e.nome).filter((n) => n.startsWith('protego'))),
@@ -295,7 +295,7 @@ comNavegador(async (browser, url) => {
   assert(Math.abs(vNormal - 1) < 0.15, `velocidade normal ~1 m/s (${vNormal.toFixed(2)})`);
   assert(Math.abs(vCorrida - 1.5) < 0.2, `velocidade de corrida ~1,5 m/s (${vCorrida.toFixed(2)})`);
   assert.deepEqual(await pagina.evaluate(() => qa.eventos('corrida-estado').map((e) => e.detalhe.ativa)), [true, false]);
-  console.log(`Quest 3: recarga, Protego no X e corrida no clique (${vNormal.toFixed(2)} → ${vCorrida.toFixed(2)} m/s).`);
+  console.log(`Quest 3: recarga, Protego no B e corrida no clique (${vNormal.toFixed(2)} → ${vCorrida.toFixed(2)} m/s).`);
 
   // Diagnóstico: liga, desenha e registra as bordas de qualquer botão.
   const diagnostico = await pagina.evaluate(async () => {

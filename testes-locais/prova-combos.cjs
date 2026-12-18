@@ -30,9 +30,15 @@ comNavegador(async (navegador, base) => {
     const LACO = new Set(['wingardium-leviosa', 'accio']);
     window.qa = { scene, prova, espantalho, rig, tentativas: [], eventos: [], proximo: 1 };
     scene.addEventListener('prova-tentativa', e => qa.tentativas.push(e.detail));
+    qa.fases = [];
+    scene.addEventListener('prova-estado', e => {
+      if (qa.fases[qa.fases.length - 1] !== e.detail.fase) qa.fases.push(e.detail.fase);
+    });
+    qa.travas = () => rig.components['locomocao-jogador'].travas ? [...rig.components['locomocao-jogador'].travas.keys()] : [];
     for (const nome of ['prova-iniciada', 'prova-rodada-iniciada', 'prova-rodada-concluida', 'prova-concluida',
-      'prova-cancelada']) scene.addEventListener(nome, e => qa.eventos.push({ nome, ...e.detail }));
-    qa.placar = () => scene.components['placar-prova']?.estado() || null;
+      'prova-cancelada', 'prova-contagem']) scene.addEventListener(nome, e => qa.eventos.push({ nome, ...e.detail }));
+    // A contagem da prova fica em pontuacao-prova (a tela de resultado só mostra `prova-pontuacao`).
+    qa.placar = () => scene.components['pontuacao-prova']?.estado() || null;
     qa.limpar = () => { qa.tentativas.length = 0; qa.eventos.length = 0; };
     qa.posicionar = (x, z) => { rig.object3D.position.set(x, 0, z); rig.object3D.rotation.set(0, Math.PI, 0); };
     qa.cabeca = () => document.querySelector('#head').object3D.getWorldPosition(new THREE.Vector3());
@@ -105,7 +111,7 @@ comNavegador(async (navegador, base) => {
   assert.equal(objetosProva.length, 4);
   for (const o of objetosProva) {
     assert.ok(o.malha && o.classes && o.estado === 'livre', JSON.stringify(o));
-    assert.ok(Math.abs(o.x) <= 3 && o.z >= 9.2 && o.z <= 12, `objeto fora da área da marca: ${JSON.stringify(o)}`);
+    assert.ok(Math.abs(o.x) <= 3 && o.z >= 10.7 && o.z <= 13.5, `objeto fora da área da marca: ${JSON.stringify(o)}`);
   }
 
   // 0b. Modelo da área carregado e travessia a pé do pátio até a área, pela ponte.
@@ -115,7 +121,7 @@ comNavegador(async (navegador, base) => {
     qa.portao = document.querySelector('[portao-prova]').components['portao-prova'];
     qa.loco = qa.rig.components['locomocao-jogador'];
     qa.tutorial = qa.scene.components['tutorial-pratico'];
-    qa.posicionar(0, 4);
+    qa.posicionar(0, 5.5);
     qa.tutorial.iniciar();
   });
   const portaoEm = (fechado) => page.waitForFunction((f) => qa.portao.fechado === f &&
@@ -125,10 +131,10 @@ comNavegador(async (navegador, base) => {
   await page.keyboard.down('w');
   await page.waitForTimeout(2500);
   await page.keyboard.up('w');
-  proximoA(await page.evaluate(() => qa.cabeca().z), 4.7, 0.02, 'portão fechado no andar');
-  await page.evaluate(() => { qa.posicionar(0, 4); qa.loco.recarga = 0; qa.loco.iniciarDash({ direcao: { x: 0, z: 1 } }); });
+  proximoA(await page.evaluate(() => qa.cabeca().z), 6.2, 0.02, 'portão fechado no andar');
+  await page.evaluate(() => { qa.posicionar(0, 5.5); qa.loco.recarga = 0; qa.loco.iniciarDash({ direcao: { x: 0, z: 1 } }); });
   await page.waitForFunction(() => !qa.loco.dash);
-  proximoA(await page.evaluate(() => qa.cabeca().z), 4.7, 0.02, 'portão fechado no Aparato');
+  proximoA(await page.evaluate(() => qa.cabeca().z), 6.2, 0.02, 'portão fechado no Aparato');
   // Concluído abre; refeito fecha; pulado abre.
   await page.evaluate(() => { qa.tutorial.indice = 99; qa.tutorial.avancar(); });
   await portaoEm(false);
@@ -137,23 +143,36 @@ comNavegador(async (navegador, base) => {
   await page.evaluate(() => qa.tutorial.pular());
   await portaoEm(false);
   // Refazer o tutorial do outro lado não prende o jogador; o portão fecha quando ele volta ao pátio.
-  await page.evaluate(() => { qa.posicionar(0, 8); qa.tutorial.refazer(); });
+  await page.evaluate(() => { qa.posicionar(0, 9.5); qa.tutorial.refazer(); });
   await page.waitForTimeout(600);
   assert.equal(await page.evaluate(() => qa.portao.fechado), false, 'fechou com o jogador do outro lado');
-  await page.evaluate(() => qa.posicionar(0, 4));
+  await page.evaluate(() => qa.posicionar(0, 5.5));
   await portaoEm(true);
   await page.evaluate(() => qa.tutorial.pular());
   await portaoEm(false);
   if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/portao-aberto.png` });
   await page.waitForTimeout(800);
   await page.keyboard.down('w');
-  await page.waitForFunction(() => qa.cabeca().z > 9.3, null, { timeout: 60000 });
+  await page.waitForFunction(() => qa.cabeca().z > 10.8, null, { timeout: 60000 });
   await page.keyboard.up('w');
 
   // 1. Espera e início pela marca; rodadas de 2, 3 e 4 sem repetição, entre os 8 feitiços.
   assert.equal((await estado()).estado, 'espera');
-  await page.evaluate(() => qa.posicionar(0, qa.prova.data.marca.z));
+  await page.evaluate(() => { qa.limpar(); qa.fases.length = 0; qa.posicionar(0, qa.prova.data.marca.z); });
+  await page.waitForFunction(() => qa.prova.estado === 'contagem');
+  // Contagem: o jogador fica travado (sem andar), o giro continua; 3, 2, 1 e 0 antes da fase 'prova'.
+  assert.deepEqual(await page.evaluate(() => qa.travas()), ['prova'], 'trava na contagem');
   await page.waitForFunction(() => qa.prova.estado === 'prova');
+  const inicio = await page.evaluate(() => ({
+    contagem: qa.eventos.filter(e => e.nome === 'prova-contagem').map(e => e.segundos),
+    ordem: qa.eventos.map(e => e.nome), fases: qa.fases.slice(), hud: qa.prova.estadoHud(), travas: qa.travas()
+  }));
+  assert.deepEqual(inicio.contagem, [3, 2, 1, 0]);
+  assert.ok(inicio.ordem.indexOf('prova-contagem') < inicio.ordem.indexOf('prova-iniciada'));
+  assert.deepEqual(inicio.fases.slice(0, 2), ['contagem', 'prova']);
+  assert.equal(inicio.hud.fase, 'prova');
+  assert.deepEqual(inicio.travas, ['prova']);
+  assert.equal(await page.evaluate(() => Boolean(qa.prova.placa)), false, 'placa antiga ainda existe');
   const sorteio = await page.evaluate(() => ({
     rodadas: qa.prova.rodadas, feiticos: AFRAME.components['prova-combos'].FEITICOS,
     distancia: qa.distanciaMarca(), posicao: qa.prova.posicao
@@ -169,9 +188,10 @@ comNavegador(async (navegador, base) => {
   proximoA(sorteio.distancia, 4, 0.05, 'posição perto');
 
   // 2. Cancelamento ao voltar para a ponte; a marca reinicia.
-  await page.evaluate(() => { qa.limpar(); qa.posicionar(0, 8); });
+  await page.evaluate(() => { qa.limpar(); qa.posicionar(0, 9.5); });
   await page.waitForFunction(() => qa.prova.estado === 'espera');
   assert.ok(await page.evaluate(() => qa.eventos.some(e => e.nome === 'prova-cancelada')));
+  assert.deepEqual(await page.evaluate(() => qa.travas()), [], 'trava após cancelar');
 
   // 3. Prova com rodadas fixas, cobrindo cada tipo de tentativa.
   await page.evaluate(() => {
@@ -259,7 +279,8 @@ comNavegador(async (navegador, base) => {
   // 4. Cinco provas seguidas pelo "jogar de novo", com rodadas sorteadas e todos os feitiços.
   for (let n = 1; n <= 5; n++) {
     await page.evaluate(() => { qa.limpar(); qa.scene.emit('prova-jogar-de-novo', {}, false); });
-    assert.equal((await estado()).estado, 'prova', `prova ${n} não reiniciou`);
+    assert.equal((await estado()).estado, 'contagem', `prova ${n} não reiniciou`);
+    await page.waitForFunction(() => qa.prova.estado === 'prova');
     let feitos = 0;
     while (true) {
       await foraDaPausa();
@@ -337,7 +358,10 @@ comNavegador(async (navegador, base) => {
       await qa.acertar(feitico);
       while (!qa.prova.pausa) await quadro();
       const inicio = performance.now();
-      const r = { explosao: boneco.activeBursts.length > 0, texto: qa.prova.retorno?.texto, ok: qa.prova.retorno?.ok,
+      // Explosão procedural ou peça `impacto` do modelo de efeito (GLB), no grupo fixo no mundo.
+      const explosoes = () => [...boneco.activeBursts.map(x => x.group),
+        ...boneco.efeitosModelo.filter(i => i.peca === 'impacto').map(i => i.raiz)];
+      const r = { explosao: explosoes().length > 0, texto: qa.prova.retorno?.texto, ok: qa.prova.retorno?.ok,
         tentativas: qa.tentativas.length, reagiu: false, parado: true, vista: false };
       qa.disparar(feitico, qa.peitoEspantalho());
       qa.disparar('crucio', qa.peitoEspantalho());
@@ -348,7 +372,7 @@ comNavegador(async (navegador, base) => {
       while (qa.prova.pausa && qa.prova.rodada === rodada) {
         ultimoTempo = qa.placar()?.tempoTotal;
         r.reagiu ||= Math.abs(qa.espantalho.object3D.rotation.x) > 0.02;
-        r.vista ||= boneco.activeBursts.some(x => x.group.parent === boneco.worldFxGroup);
+        r.vista ||= explosoes().some(g => g.parent === boneco.worldFxGroup);
         r.parado &&= boneco.basePos.z === z;
         await quadro();
       }
@@ -369,10 +393,11 @@ comNavegador(async (navegador, base) => {
     assert.deepEqual([r.novas, r.pendentes, r.relogioParado], [0, 0, true], JSON.stringify(r));
   }
   assert.deepEqual(pausas.saida.map(r => [r.texto, r.estado, r.z]),
-    [['Acertou! Rodada concluída', 'prova', 17.5], ['Acertou! Prova concluída', 'resultado', 14]]);
+    [['Acertou! Rodada concluída', 'prova', 19], ['Acertou! Prova concluída', 'resultado', 15.5]]);
   if (pausas.placar) {
     assert.deepEqual([pausas.placar.tentativas, pausas.placar.acertos], [2, 2]);
-    proximoA(pausas.placar.tempoTotal, pausas.soma, 0.05, 'tempo total sem as pausas');
+    // Na conclusão, o tempo total respeita o mínimo do placar global (5 s).
+    proximoA(pausas.placar.tempoTotal, Math.max(5, pausas.soma), 0.05, 'tempo total sem as pausas');
   }
 
   // 6d. Tutorial em andamento: iniciar a prova chama pular() do tutorial-pratico. Sem o componente na
@@ -410,14 +435,14 @@ comNavegador(async (navegador, base) => {
   const limites = await page.evaluate(() => {
     const loco = qa.rig.components['locomocao-jogador'];
     const r = (x, z) => loco.prenderAoPiso(x, z).map(v => +v.toFixed(2));
-    return { ponte: r(0, 7.5), bordaPonte: r(2, 7.5), area: r(5.5, 18), fundo: r(0, 25), patio: r(3, 5.5) };
+    return { ponte: r(0, 9), bordaPonte: r(2, 9), area: r(5.5, 19.5), fundo: r(0, 27), patio: r(3, 7) };
   });
-  // Planta da área: corredor da ponte em X ±0,75 (Z 4,70 a 9,20); área em X ±3,00 (Z 9,20 a 19,70).
-  assert.deepEqual(limites.ponte, [0, 7.5]);
-  assert.deepEqual(limites.bordaPonte, [0.75, 7.5]);
-  assert.deepEqual(limites.area, [3, 18]);
-  assert.deepEqual(limites.fundo, [0, 19.7]);
-  assert.deepEqual(limites.patio, [3, 4.7]);
+  // Planta da área: corredor da ponte em X ±0,75 (Z 6,20 a 10,70); área em X ±3,00 (Z 10,70 a 21,20).
+  assert.deepEqual(limites.ponte, [0, 9]);
+  assert.deepEqual(limites.bordaPonte, [0.75, 9]);
+  assert.deepEqual(limites.area, [3, 19.5]);
+  assert.deepEqual(limites.fundo, [0, 21.2]);
+  assert.deepEqual(limites.patio, [3, 6.2]);
   const espantalho = await page.evaluate(() => {
     const p = qa.prova;
     p.posicionarEspantalho('perto');
@@ -427,13 +452,37 @@ comNavegador(async (navegador, base) => {
     p.posicionarEspantalho('perto');
     return { marca: p.data.marca, perto, longe };
   });
-  assert.deepEqual(espantalho.marca, { x: 0, y: 0, z: 10 });
-  assert.deepEqual([espantalho.perto.x, espantalho.perto.z, espantalho.longe.x, espantalho.longe.z], [0, 14, 0, 17.5]);
+  assert.deepEqual(espantalho.marca, { x: 0, y: 0, z: 11.5 });
+  assert.deepEqual([espantalho.perto.x, espantalho.perto.z, espantalho.longe.x, espantalho.longe.z], [0, 15.5, 0, 19]);
   proximoA(Math.abs(espantalho.perto.giro), Math.PI, 1e-6, 'espantalho girado 180°');
+
+  // 8. Voz tardia: a 2ª `prova-pontuacao` da mesma prova (promoção depois de salvar ou pular as iniciais)
+  //    atualiza os números, mas não trava o jogador de novo. Uma prova nova volta a travar.
+  const tardia = await page.evaluate(() => {
+    const emitir = (nome, d = {}) => qa.scene.emit(nome, d, false);
+    const pontuacao = { pontos: 1000, tempoTotal: 20, tentativas: 3, acertos: 3, completos: 1 };
+    const r = {};
+    for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+      emitir('prova-iniciada', { rodadas: [] });
+      emitir('prova-pontuacao', pontuacao);
+      const primeira = qa.travas().includes('iniciais');
+      emitir(fim, fim === 'placar-salvo' ? { registro: {}, posicao: 1, top: [], origem: 'local' } : {});
+      const liberada = !qa.travas().includes('iniciais');
+      emitir('prova-pontuacao', { ...pontuacao, pontos: 2000, completos: 2 });
+      r[fim] = { primeira, liberada, depoisDaVoz: qa.travas().includes('iniciais') };
+    }
+    emitir('prova-cancelada');
+    r.final = qa.travas();
+    return r;
+  });
+  for (const fim of ['placar-iniciais-cancelado', 'placar-salvo']) {
+    assert.deepEqual(tardia[fim], { primeira: true, liberada: true, depoisDaVoz: false }, `voz tardia após ${fim}`);
+  }
+  assert.deepEqual(tardia.final, []);
 
   assert.deepEqual(erros, []);
   console.log('prova-combos: ok (marca, sorteio 2/3/4, cancelamento, não reconhecido, feitiço errado, erro de mira, ' +
-    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites)');
+    'simples e completo, perto 4 m e longe 7,5 m, Accio pela puxada, Wingardium por arremesso, 5 provas seguidas, limites, voz tardia sem nova trava)');
 }).catch(erro => {
   console.error(erro);
   process.exit(1);

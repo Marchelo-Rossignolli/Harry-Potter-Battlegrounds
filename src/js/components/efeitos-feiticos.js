@@ -30,6 +30,10 @@
  * feitiço, inclusive a puxada do Accio e o objeto arremessado pelo Wingardium. Nos alvos com
  * `alvo-boneco`, Bombarda e Confringo ficam com o desenho desse componente; o Diffindo soma os dois.
  *
+ * Modelos: `ModelosEfeito` carrega uma vez o GLB de efeito de cada feitiço listado em
+ * ARQUIVOS_MODELO, clona a peça a cada impacto e a anima por código; sem o arquivo, ou se ele
+ * falhar, fica o efeito procedural. O alvo-boneco usa o mesmo ponto (`.modelos`).
+ *
  * Conjuração: cada efeito ativo pode receber `conjuracao` ('simples' | 'completa'), preenchida
  * pelo reforço de voz. A simples é menor e mais discreta; a completa é maior e ganha camadas
  * extras. A ponta da varinha passa à completa quando chega `feitico-voz` confirmado antes do disparo.
@@ -37,6 +41,9 @@
 (function () {
   const DEFAULT_AIM_COLOR = '#fff1ac';
   const MAX_RAY_DISTANCE = 14.0;
+  // Feixe contínuo: segue a ponta só se o disparo saiu dela (até esta distância, em metros).
+  const SEGUIR_PONTA_MAX = 0.3;
+  const EIXO_FEIXE = new THREE.Vector3(0, 0, -1);
   const ANGULO_CORTE_PADRAO = THREE.MathUtils.degToRad(35);
   const RAIO_BOMBARDA_PADRAO = 1.5;
   const UP = new THREE.Vector3(0, 1, 0);
@@ -145,6 +152,341 @@
   const TEXTURAS = {
     brasa: 'assets/textures/efeitos/brasa-confringo.png',
     corte: 'assets/textures/efeitos/corte-diffindo.png'
+  };
+
+  /**
+   * Modelos de efeito (GLB) por feitiço. Cada arquivo é pedido uma única vez; cada uso clona uma peça
+   * e a anima por código (escala, giro, pulso e opacidade no tempo). Enquanto o arquivo não chega,
+   * se ele faltar ou se falhar, `instanciar` devolve null e quem chama desenha o efeito procedural.
+   *
+   * Peças (nós com estes nomes): `projetil` (corpo em voo, cauda para +Z), `feixe` (feixe contínuo
+   * de (0, 0, 0) a (0, 0, -1), esticado em Z até o alvo), `impacto` (estouro no
+   * ponto atingido, em alvos e no cenário; filhos opcionais `nucleo` e `coroa` animados à parte),
+   * `chama` (fogo preso ao alvo pelo `queimando`, base no pivô e ponta em +Y), `brasa` (fagulha
+   * que sobe) e `marca` (o que fica no alvo: o rasgo do Diffindo, a marca do Crucio). `<peça>-completa`,
+   * se existir, soma-se à peça na conjuração completa. Um arquivo sem nenhum desses nomes vale
+   * inteiro como `impacto`. Uma peça ausente deixa só aquela parte no desenho procedural.
+   * Eixos: a origem do objeto é o centro do impacto (a posição dele na cena do Blender é
+   * ignorada), +Y para cima e -Z no sentido em que o feitiço viaja; o jogador vê a face +Z. O
+   * corte do Diffindo corre ao longo de X, com 1 m de comprimento.
+   * Materiais: viram MeshBasicMaterial (sem luz) com a cor de Emission, ou a Base Color sem ela,
+   * mantendo cor por vértice e textura. Ação do Blender com o nome da peça toca junto.
+   *
+   * Só entram em ARQUIVOS_MODELO os arquivos que já existem: um arquivo ausente gera erro 404 na
+   * página. `registrar(feitico, url)` troca o arquivo de um feitiço em tempo de execução.
+   */
+  const ARQUIVOS_MODELO = {
+    confringo: 'assets/models/efeito-confringo.glb',
+    diffindo: 'assets/models/efeito-diffindo.glb',
+    crucio: 'assets/models/efeito-crucio.glb'
+  };
+
+  const PECAS_MODELO = ['projetil', 'feixe', 'impacto', 'chama', 'brasa', 'marca'];
+
+  // Animação de cada peça, em segundos. `de`/`ate`: escala inicial e final (número ou [x, y, z]),
+  // multiplicadas pela escala de quem chama; `crescer`: tempo de `de` até `ate`; `entrada` e
+  // `saida`: tempos de aparecer e de sumir; `giro`: rad/s em X, Y e Z locais; `pulso`:
+  // {amplitude, frequencia} na escala; `velocidade`: m/s em [x, y, z] no espaço do pai; `laco`:
+  // dura até `encerrar()`; `aditivo`: mistura somada; `filhos`: {nome: {crescer, de, ate, saida,
+  // duracao, velocidade, mover, giro}} para nós internos da peça, com escala, posição, giro e
+  // opacidade próprios no mesmo relógio (velocidade no espaço da peça, durante `mover` segundos).
+  // Sem `duracao`, o filho dura o mesmo que a peça.
+  // Perfil-base de cada peça, antes do perfil do feitiço: o projétil vive enquanto voa.
+  const PERFIL_PECA = {
+    projetil: { laco: true, crescer: 0, de: 1, ate: 1, entrada: 0, saida: 0 },
+    feixe: { laco: true, crescer: 0, de: 1, ate: 1, entrada: 0.05, saida: 0 }
+  };
+  const PERFIL_MODELO_PADRAO = {
+    duracao: 0.6, crescer: 0.2, de: 0.3, ate: 1, entrada: 0.04, saida: 0.3,
+    giro: null, pulso: null, velocidade: null, laco: false, aditivo: false, filhos: null
+  };
+  const PERFIS_MODELO = {
+    confringo: {
+      projetil: { laco: true, crescer: 0, de: 1, ate: 1, entrada: 0, saida: 0, giro: [0, 0, 5] },
+      // O núcleo se expande em 0,08 s e a coroa se dispersa até 0,35 s desde o acerto.
+      impacto: {
+        duracao: 0.35, crescer: 0, de: 1, ate: 1, entrada: 0, saida: 0.1,
+        filhos: {
+          nucleo: { crescer: 0.08, de: 0.2, ate: 1, saida: 0.2 },
+          coroa: { crescer: 0.35, de: 0.4, ate: 1.3, saida: 0.2 }
+        }
+      },
+      chama: { laco: true, crescer: 0.25, de: 0.3, ate: 1, entrada: 0.1, saida: 0.5, pulso: { amplitude: 0.12, frequencia: 2.3 } },
+      brasa: { duracao: 0.9, crescer: 0.9, de: 1, ate: 0.4, entrada: 0.05, saida: 0.4, giro: [3, 4, 0], velocidade: [0, 0.7, 0] }
+    },
+    diffindo: {
+      // As três lascas partem da mesma origem e se dispersam em 0,2 s ao longo do corte (X) e um
+      // pouco para quem lançou (+Z).
+      impacto: {
+        // Golpe seco: as lascas começam a sumir ainda em movimento (0,15 s) e acabam em 0,28 s.
+        duracao: 0.28, crescer: 0.06, de: 0.5, ate: 1, entrada: 0, saida: 0.13,
+        filhos: {
+          'lasca-1': { mover: 0.2, velocidade: [-1.6, 0.5, 0.6], giro: [0, 0, 9] },
+          'lasca-2': { mover: 0.2, velocidade: [1.5, -0.4, 0.7], giro: [0, 0, -10] },
+          'lasca-3': { mover: 0.2, velocidade: [0.4, 1.3, 0.5], giro: [6, 0, 0] }
+        }
+      },
+      marca: { duracao: 4, crescer: 0.12, de: [0.05, 1, 1], ate: 1, saida: 1 }
+    },
+    crucio: {
+      // Os dois filamentos giram em sentidos opostos em torno de Z, sem soltar as pontas.
+      feixe: { filhos: { 'filamento-1': { giro: [0, 0, 6] }, 'filamento-2': { giro: [0, 0, -6] } } },
+      // A forquilha (alcance de 0,12 a 0,18 m no arquivo) expande até ~0,35 m e dissipa em ~0,2 s.
+      impacto: { duracao: 0.22, crescer: 0.08, de: 0.7, ate: 2, entrada: 0, saida: 0.12 },
+      // Contrai com espasmos; os espinhos somem em 2 s e os arcos pulsam até o fim do dano
+      // (o alvo-boneco encerra a peça e ajusta `fator` a cada parcela). Peito aberto em +Z.
+      marca: {
+        laco: true, crescer: 0.15, de: 1.25, ate: 1, entrada: 0.08, saida: 0.6, pulso: { amplitude: 0.07, frequencia: 5 },
+        filhos: { 'espinhos-1': { duracao: 2, saida: 0.3 }, 'espinhos-2': { duracao: 2, saida: 0.3 } }
+      }
+    }
+  };
+
+  function escalaVetor(valor) {
+    return Array.isArray(valor) ? new THREE.Vector3(valor[0], valor[1], valor[2])
+      : valor && valor.isVector3 ? valor.clone() : new THREE.Vector3(1, 1, 1).multiplyScalar(valor ?? 1);
+  }
+
+  function materialSemLuz(m) {
+    if (!m || m.isMeshBasicMaterial) return m;
+    const emissivo = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01;
+    const basico = new THREE.MeshBasicMaterial({
+      name: m.name,
+      color: emissivo ? m.emissive.clone() : (m.color ? m.color.clone() : new THREE.Color(1, 1, 1)),
+      map: (emissivo ? m.emissiveMap : m.map) || m.map || null,
+      vertexColors: !!m.vertexColors,
+      transparent: !!m.transparent,
+      opacity: m.opacity ?? 1,
+      alphaTest: m.alphaTest || 0,
+      side: THREE.DoubleSide
+    });
+    m.dispose();
+    return basico;
+  }
+
+  /** Moldes das peças: geometria e textura compartilhadas pelos clones; material sem luz. */
+  function prepararPecas(registro, gltf) {
+    const cena = gltf.scene || gltf.scenes?.[0];
+    const pecas = {};
+    const nomes = PECAS_MODELO.flatMap(p => [p, p + '-completa']);
+    for (const nome of nomes) {
+      const no = cena.getObjectByName(nome);
+      if (no) pecas[nome] = no;
+    }
+    if (!Object.keys(pecas).length) pecas.impacto = cena;
+    for (const [nome, no] of Object.entries(pecas)) {
+      if (no.parent) no.parent.remove(no);
+      no.position.set(0, 0, 0);
+      no.traverse(n => {
+        if (n.geometry) n.geometry.userData.shared = true;
+        if (!n.material) return;
+        const lista = (Array.isArray(n.material) ? n.material : [n.material]).map(materialSemLuz);
+        lista.forEach(mat => { if (mat.map) mat.map.userData.shared = true; });
+        n.material = Array.isArray(n.material) ? lista : lista[0];
+      });
+      no.name = nome;
+      registro.pecas[nome] = no;
+    }
+    registro.clipes = gltf.animations || [];
+  }
+
+  /** Um clone em cena: anima por `atualizar(dt)` (falso quando acaba) e sai com `remover()`. */
+  function criarInstancia(registro, feitico, peca, opcoes) {
+    const perfil = { ...PERFIL_MODELO_PADRAO, ...(PERFIL_PECA[peca] || {}), ...(PERFIS_MODELO[feitico]?.[peca] || {}), ...(opcoes.perfil || {}) };
+    const raiz = new THREE.Group();
+    raiz.name = `efeito-modelo-${feitico}-${peca}`;
+    if (opcoes.posicao) raiz.position.copy(opcoes.posicao);
+    if (opcoes.quaternion) raiz.quaternion.copy(opcoes.quaternion);
+    const corpos = [];
+    const materiais = [];
+    const mixers = [];
+    const filhos = [];
+    const filhoDoMaterial = new Map();
+    let duracao = perfil.duracao;
+    for (const nome of opcoes.completa ? [peca, peca + '-completa'] : [peca]) {
+      const molde = registro.pecas[nome];
+      if (!molde) continue;
+      const corpo = molde.clone(true);
+      corpo.traverse(n => {
+        if (!n.material) return;
+        const lista = (Array.isArray(n.material) ? n.material : [n.material]).map(m => {
+          const c = m.clone();
+          c.userData = { opacidade: m.opacity ?? 1 };
+          c.transparent = true;
+          c.depthWrite = false;
+          if (perfil.aditivo) c.blending = THREE.AdditiveBlending;
+          materiais.push(c);
+          return c;
+        });
+        n.material = Array.isArray(n.material) ? lista : lista[0];
+      });
+      const clipe = registro.clipes.find(c => c.name === nome || c.name === nome + 'Action');
+      if (clipe) {
+        const mixer = new THREE.AnimationMixer(corpo);
+        const acao = mixer.clipAction(clipe);
+        acao.setLoop(perfil.laco ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+        acao.clampWhenFinished = true;
+        acao.play();
+        mixer.update(0); // liga as trilhas aos nós antes da troca de nome abaixo
+        mixers.push(mixer);
+        if (!perfil.laco) duracao = Math.max(duracao, clipe.duration);
+      }
+      for (const [nomeFilho, cfg] of Object.entries(perfil.filhos || {})) {
+        const no = corpo.getObjectByName(nomeFilho);
+        if (!no) continue;
+        const filho = { nome: nomeFilho, no, cfg: { ...PERFIL_MODELO_PADRAO, duracao: perfil.laco ? Infinity : duracao, ...cfg }, escala: no.scale.clone(), de: escalaVetor(cfg.de ?? 1), ate: escalaVetor(cfg.ate ?? 1) };
+        filhos.push(filho);
+        no.traverse(n => {
+          if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => filhoDoMaterial.set(m, filho));
+        });
+      }
+      // Os raios dos feitiços ignoram malhas com esse nome.
+      corpo.traverse(n => { if (n.isMesh) n.name = 'spell-ignore-raycast'; });
+      corpos.push({ corpo, escala: corpo.scale.clone() });
+      raiz.add(corpo);
+    }
+    const de = escalaVetor(perfil.de);
+    const ate = escalaVetor(perfil.ate);
+    const atual = new THREE.Vector3();
+    const instancia = {
+      feitico, peca, raiz, perfil, tempo: 0, fator: 1, fim: null,
+      // Nós internos animados à parte (`filhos` do perfil), pelo nome no arquivo.
+      nos: Object.fromEntries(filhos.map(f => [f.nome, f.no])),
+      escala: escalaVetor(opcoes.escala),
+      /** Avança `dt` segundos; devolve false quando a peça terminou. */
+      atualizar(dt) {
+        this.tempo += dt;
+        const t = this.tempo;
+        mixers.forEach(m => m.update(dt));
+        const k = perfil.crescer > 0 ? easeOut(Math.min(1, t / perfil.crescer)) : 1;
+        atual.lerpVectors(de, ate, k).multiply(this.escala);
+        if (perfil.pulso) atual.multiplyScalar(1 + perfil.pulso.amplitude * Math.sin(t * Math.PI * 2 * perfil.pulso.frequencia));
+        for (const c of corpos) {
+          c.corpo.scale.copy(c.escala).multiply(atual);
+          if (perfil.giro) {
+            c.corpo.rotation.x += perfil.giro[0] * dt;
+            c.corpo.rotation.y += perfil.giro[1] * dt;
+            c.corpo.rotation.z += perfil.giro[2] * dt;
+          }
+        }
+        if (perfil.velocidade) {
+          raiz.position.x += perfil.velocidade[0] * dt;
+          raiz.position.y += perfil.velocidade[1] * dt;
+          raiz.position.z += perfil.velocidade[2] * dt;
+        }
+        const fimEm = perfil.laco ? (this.fim === null ? Infinity : this.fim + perfil.saida) : duracao;
+        const entrada = perfil.entrada > 0 ? Math.min(1, t / perfil.entrada) : 1;
+        const saida = perfil.saida > 0 ? Math.min(1, Math.max(0, (fimEm - t) / perfil.saida)) : (t < fimEm ? 1 : 0);
+        const opacidade = entrada * saida * this.fator;
+        for (const f of filhos) {
+          const c = f.cfg;
+          const kf = c.crescer > 0 ? easeOut(Math.min(1, t / c.crescer)) : 1;
+          f.no.scale.copy(f.escala).multiply(atual.copy(f.de).lerp(f.ate, kf));
+          if (c.velocidade && t - dt < (c.mover ?? Infinity)) {
+            f.no.position.x += c.velocidade[0] * dt;
+            f.no.position.y += c.velocidade[1] * dt;
+            f.no.position.z += c.velocidade[2] * dt;
+          }
+          if (c.giro) {
+            f.no.rotation.x += c.giro[0] * dt;
+            f.no.rotation.y += c.giro[1] * dt;
+            f.no.rotation.z += c.giro[2] * dt;
+          }
+          const fimFilho = Math.min(c.duracao, fimEm);
+          f.opacidade = c.saida > 0 ? Math.min(1, Math.max(0, (fimFilho - t) / c.saida)) : (t < fimFilho ? 1 : 0);
+        }
+        for (const m of materiais) m.opacity = m.userData.opacidade * opacidade * (filhoDoMaterial.get(m)?.opacidade ?? 1);
+        return t < fimEm;
+      },
+      /** Peça em laço: começa a sumir agora. */
+      encerrar() { if (this.fim === null) this.fim = this.tempo; },
+      remover() {
+        if (raiz.parent) raiz.parent.remove(raiz);
+        materiais.forEach(m => m.dispose());
+        mixers.forEach(m => m.stopAllAction());
+      }
+    };
+    instancia.atualizar(0);
+    opcoes.pai.add(raiz);
+    return instancia;
+  }
+
+  const ModelosEfeito = {
+    arquivos: ARQUIVOS_MODELO,
+    perfis: PERFIS_MODELO,
+    registros: {},
+
+    /** Pede o arquivo do feitiço uma vez e devolve o registro (`carregando`, `pronto` ou `falhou`). */
+    carregar(feitico, url = ARQUIVOS_MODELO[feitico]) {
+      if (!url) return null;
+      const existente = this.registros[feitico];
+      if (existente && existente.url === url) return existente;
+      const registro = { url, estado: 'carregando', pecas: {}, clipes: [] };
+      this.registros[feitico] = registro;
+      if (!THREE.GLTFLoader) {
+        registro.estado = 'falhou';
+        return registro;
+      }
+      new THREE.GLTFLoader().load(url, gltf => {
+        if (this.registros[feitico] !== registro) return;
+        try {
+          prepararPecas(registro, gltf);
+          registro.estado = 'pronto';
+        } catch (erro) {
+          registro.estado = 'falhou';
+          console.warn(`efeitos-feiticos: modelo de ${feitico} inválido (${url})`, erro);
+        }
+      }, undefined, () => {
+        registro.estado = 'falhou';
+        console.warn(`efeitos-feiticos: modelo de ${feitico} não carregou (${url}); fica o efeito procedural`);
+      });
+      return registro;
+    },
+
+    carregarTodos() {
+      for (const feitico of Object.keys(ARQUIVOS_MODELO)) this.carregar(feitico);
+    },
+
+    /** Troca o arquivo de um feitiço (null volta ao efeito procedural). */
+    registrar(feitico, url) {
+      if (url) ARQUIVOS_MODELO[feitico] = url;
+      else delete ARQUIVOS_MODELO[feitico];
+      delete this.registros[feitico];
+      return url ? this.carregar(feitico, url) : null;
+    },
+
+    pronto(feitico, peca = 'impacto') {
+      const registro = this.registros[feitico];
+      return registro?.estado === 'pronto' && !!registro.pecas[peca];
+    },
+
+    /**
+     * Clona a peça em `opcoes.pai` ({pai, posicao, quaternion, escala, completa, perfil}) e devolve
+     * a instância, ou null sem o modelo pronto. Quem chama guarda a instância e a atualiza no tick.
+     */
+    instanciar(feitico, peca, opcoes) {
+      if (!opcoes?.pai || !this.pronto(feitico, peca)) return null;
+      return criarInstancia(this.registros[feitico], feitico, peca, opcoes);
+    },
+
+    /** Atualiza uma lista de instâncias e retira as que terminaram. */
+    animar(lista, dt) {
+      for (let i = lista.length - 1; i >= 0; i--) {
+        if (!lista[i].atualizar(dt)) {
+          lista[i].remover();
+          lista.splice(i, 1);
+        }
+      }
+    },
+
+    /** Quaternion de uma peça cujo -Z segue `direcao` (sentido do feitiço), com +Y o mais perto de cima. */
+    orientacao(direcao) {
+      const frente = direcao.clone().normalize();
+      const cima = Math.abs(frente.y) > 0.99 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+      // lookAt de Matrix4 aponta +Z do alvo para o olho: aqui, de `direcao` de volta à origem.
+      const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), frente, cima);
+      return new THREE.Quaternion().setFromRotationMatrix(m);
+    }
   };
 
   function normalizeSpellKey(raw) {
@@ -262,6 +604,7 @@
       this.activeProjectiles = [];
       this.activeBeams = [];
       this.transientBursts = [];
+      this.efeitosModelo = [];
       this.primedSpell = null;
       this.chargeTime = 0;
       this.tipConjuracao = 'simples';
@@ -310,6 +653,7 @@
       });
 
       this.carregarTexturas();
+      ModelosEfeito.carregarTodos();
 
       this.onSpellRecognized = this.onSpellRecognized.bind(this);
       this.onSpellCancelled = this.onSpellCancelled.bind(this);
@@ -333,9 +677,23 @@
       this.sceneEl.addEventListener('feitico-orientado', this.onOrientado);
       this.sceneEl.addEventListener('laco-puxada', this.onLacoPuxada);
       this.sceneEl.addEventListener('objeto-impacto', this.onObjetoImpacto);
+
+      // Atualiza a origem dos feixes logo antes do desenho do quadro, depois que locomoção e
+      // controle da varinha já moveram `#player-rig` e `#wand-hand` no tick.
+      const cena3D = this.sceneEl.object3D;
+      this.prevBeforeRender = cena3D.onBeforeRender;
+      this.onSceneBeforeRender = (...args) => {
+        if (this.prevBeforeRender) this.prevBeforeRender.apply(cena3D, args);
+        this.atualizarOrigemFeixes();
+      };
+      cena3D.onBeforeRender = this.onSceneBeforeRender;
     },
 
     remove() {
+      const cena3D = this.sceneEl.object3D;
+      if (cena3D && cena3D.onBeforeRender === this.onSceneBeforeRender) {
+        cena3D.onBeforeRender = this.prevBeforeRender || (() => {});
+      }
       this.sceneEl.removeEventListener('feitico-reconhecido', this.onSpellRecognized);
       this.sceneEl.removeEventListener('feitico-cancelado', this.onSpellCancelled);
       this.sceneEl.removeEventListener('feitico-falhou', this.onSpellFailed);
@@ -354,6 +712,14 @@
       if (this.badgeEl && this.badgeEl.parentNode) {
         this.badgeEl.parentNode.removeChild(this.badgeEl);
       }
+      (this.activeBeams || []).forEach(beam => {
+        beam.modelo?.remover();
+        if (beam.group?.parent) beam.group.parent.remove(beam.group);
+        disposeObject3D(beam.group);
+      });
+      this.activeBeams = [];
+      (this.efeitosModelo || []).forEach(instancia => instancia.remover());
+      this.efeitosModelo = [];
       if (this.effectsRoot) {
         if (this.effectsRoot.parent) this.effectsRoot.parent.remove(this.effectsRoot);
         disposeObject3D(this.effectsRoot);
@@ -423,9 +789,12 @@
       this.tipCoreMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.92,
+        depthWrite: false,
+        depthTest: true
       });
       this.tipCoreMesh = new THREE.Mesh(coreGeo, this.tipCoreMat);
+      this.tipCoreMesh.renderOrder = 1;
       this.tipChargeGroup.add(this.tipCoreMesh);
 
       // Halo externo pulsante
@@ -435,9 +804,11 @@
         transparent: true,
         opacity: 0.42,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        depthTest: true
       });
       this.tipHaloMesh = new THREE.Mesh(haloGeo, this.tipHaloMat);
+      this.tipHaloMesh.renderOrder = 0;
       this.tipChargeGroup.add(this.tipHaloMesh);
 
       // Anel orbital na ponta
@@ -445,9 +816,12 @@
       this.tipRingMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.75
+        opacity: 0.75,
+        depthWrite: false,
+        depthTest: true
       });
       this.tipRingMesh = new THREE.Mesh(ringGeo, this.tipRingMat);
+      this.tipRingMesh.renderOrder = 1;
       this.tipChargeGroup.add(this.tipRingMesh);
 
       // Partículas orbitando a ponta
@@ -459,9 +833,12 @@
         const pMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: 0.85
+          opacity: 0.85,
+          depthWrite: false,
+          depthTest: true
         });
         const pMesh = new THREE.Mesh(partGeo, pMat);
+        pMesh.renderOrder = 1;
         const angle = (i / 8) * Math.PI * 2;
         this.tipParticles.push({
           mesh: pMesh,
@@ -490,7 +867,7 @@
           const bg = document.createElement('a-plane');
           bg.setAttribute('width', '0.22');
           bg.setAttribute('height', '0.052');
-          bg.setAttribute('material', 'shader: flat; color: #162423; opacity: 0.86; transparent: true; fog: false; side: double');
+          bg.setAttribute('material', 'shader: flat; color: #162423; opacity: 0.86; transparent: true; depthWrite: false; fog: false; side: double');
           badge.appendChild(bg);
 
           const border = document.createElement('a-plane');
@@ -498,7 +875,7 @@
           border.setAttribute('width', '0.228');
           border.setAttribute('height', '0.058');
           border.setAttribute('position', '0 0 -0.002');
-          border.setAttribute('material', 'shader: flat; color: #fff1ac; opacity: 0.7; transparent: true; fog: false; side: double');
+          border.setAttribute('material', 'shader: flat; color: #fff1ac; opacity: 0.7; transparent: true; depthWrite: false; fog: false; side: double');
           badge.appendChild(border);
 
           const txt = document.createElement('a-text');
@@ -851,8 +1228,8 @@
     },
 
     /** Explosão no ponto de contato com o cenário, com o evento `feitico-impacto`. */
-    spawnImpact(spellKey, point, normal, conjuracao) {
-      this.desenharImpacto(spellKey, point, normal, conjuracao);
+    spawnImpact(spellKey, point, normal, conjuracao, angulo) {
+      this.desenharImpacto(spellKey, point, normal, conjuracao, false, angulo);
       this.sceneEl.emit('feitico-impacto', {
         feitico: spellKey, ponto: plain(point)
       }, false);
@@ -862,10 +1239,10 @@
      * Impacto visual num alvo, voltado para quem lançou e afastado da superfície para não nascer
      * dentro do modelo. Não emite `feitico-impacto`: o acerto já tem o seu evento e o seu som.
      */
-    spawnTargetImpact(spellKey, point, direction, conjuracao, alvoEl) {
+    spawnTargetImpact(spellKey, point, direction, conjuracao, alvoEl, angulo) {
       if (IMPACTO_DO_BONECO.has(spellKey) && alvoEl?.components?.['alvo-boneco']) return;
       const normal = direction.lengthSq() > 1e-6 ? direction.clone().normalize().negate() : new THREE.Vector3(0, 0, 1);
-      this.desenharImpacto(spellKey, point, normal, conjuracao, true);
+      this.desenharImpacto(spellKey, point, normal, conjuracao, true, angulo);
     },
 
     /** Puxada do Accio: o alvo laçado (boneco ou espantalho) brilha. Os objetos têm efeitos próprios. */
@@ -890,8 +1267,26 @@
       this.spawnTargetImpact('wingardium-leviosa', ponto, direcao, event.detail?.conjuracao, alvo);
     },
 
-    /** Faíscas e clarão; Bombarda tem onda de choque maior. Em alvos (`noAlvo`), maior e com um anel. */
-    desenharImpacto(spellKey, point, normal, conjuracao, noAlvo = false) {
+    /**
+     * Faíscas e clarão; Bombarda tem onda de choque maior. Em alvos (`noAlvo`), maior e com um anel.
+     * Com o modelo do feitiço pronto (`ModelosEfeito`), a peça `impacto` toma o lugar do desenho,
+     * girada em Z pelo ângulo do corte (`angulo`, radianos) quando houver.
+     */
+    desenharImpacto(spellKey, point, normal, conjuracao, noAlvo = false, angulo) {
+      const orientacao = ModelosEfeito.orientacao(normal.clone().negate());
+      if (typeof angulo === 'number') orientacao.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angulo));
+      const modelo = ModelosEfeito.instanciar(spellKey, 'impacto', {
+        pai: this.effectsRoot,
+        posicao: point.clone().addScaledVector(normal, noAlvo ? 0.12 : 0.03),
+        quaternion: orientacao,
+        escala: (noAlvo ? 1 : 0.6) * (conjuracao === 'completa' ? 1.3 : 1),
+        completa: conjuracao === 'completa'
+      });
+      if (modelo) {
+        modelo.raiz.name = 'spell-impact-' + spellKey; // mesmo nome do desenho procedural
+        this.efeitosModelo.push(modelo);
+        return;
+      }
       const meta = SPELL_META[spellKey] || SPELL_META.levioso;
       const bombarda = spellKey === 'bombarda';
       const completa = conjuracao === 'completa';
@@ -1100,7 +1495,7 @@
       }
 
       const conjuracao = tipoConjuracao(payload.conjuracao);
-      if (alvo) this.spawnTargetImpact(spellKey, point, direction, conjuracao, alvo);
+      if (alvo) this.spawnTargetImpact(spellKey, point, direction, conjuracao, alvo, spellKey === 'diffindo' ? item?.angulo : undefined);
       if (spellKey === 'confringo' && alvo && AFRAME.components.queimando) {
         if (!alvo.components.queimando) alvo.setAttribute('queimando', '');
         alvo.components.queimando?.acender(conjuracao, payload.disparo);
@@ -1255,8 +1650,17 @@
 
       const sparks = [];
       const flames = [];
+      // Corpo em voo do modelo do feitiço, quando houver; sem ele, o desenho procedural abaixo.
+      const modeloProjetil = ModelosEfeito.instanciar(spellKey, 'projetil', {
+        pai: corpo,
+        // A lâmina do Diffindo gira em Z pelo ângulo do corte, como a meia-lua procedural.
+        quaternion: spellKey === 'diffindo'
+          ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), extras.angulo ?? ANGULO_CORTE_PADRAO) : null
+      });
 
-      if (spellKey === 'levioso') {
+      if (modeloProjetil) {
+        // A peça `projetil` gira e toca a ação do arquivo no tick do projétil.
+      } else if (spellKey === 'levioso') {
         // Conceito Marcelo (ascendio.tiff / Levioso): traço/projétil roxo rápido e alongado
         corpo.add(new THREE.Mesh(this.sharedGeos.levCore, this.material({ color: '#e2c4ff', opacity: 0.96 })));
 
@@ -1398,6 +1802,7 @@
         hitResult,
         sparks,
         flames,
+        modelo: modeloProjetil,
         angulo: extras.angulo,
         elapsed: 0,
         maxLifetime: meta.maxLifetime
@@ -1407,8 +1812,10 @@
     /**
      * Lança feixe contínuo para Crucio (verde #2be84a com espinhos/raios laterais verdes por ~2s)
      * ou Expelliarmus (raio vermelho contínuo crepitante #e6192e até o alvo).
-     * O feixe preserva a pose exata (origem e direção) do momento do disparo, não seguindo
-     * movimentos posteriores da mão.
+     * O acerto, o dano e o ponto final do feixe são decididos no disparo. Enquanto o feixe dura, a
+     * origem acompanha a ponta da varinha a cada quadro (mão, andar, giro e Aparato) e o feixe é
+     * reorientado e esticado até o ponto final, que fica fixo. Um disparo cuja origem não estava na
+     * ponta (a mais de `SEGUIR_PONTA_MAX` m dela, como nos ensaios) mantém a pose do disparo.
      */
     launchContinuousBeam(spellKey, meta, color, origin, direction, hitResult) {
       const group = new THREE.Group();
@@ -1453,7 +1860,14 @@
       camadaCompleta.visible = false;
       group.add(camadaCompleta);
 
-      if (spellKey === 'crucio') {
+      // Feixe do modelo, esticado em Z até o alvo; com ele, o cilindro e os espinhos saem.
+      const modeloFeixe = ModelosEfeito.instanciar(spellKey, 'feixe', { pai: group, escala: [1, 1, beamLength] });
+      if (modeloFeixe) {
+        coreMesh.visible = false;
+        auraMesh.visible = false;
+      }
+
+      if (spellKey === 'crucio' && !modeloFeixe) {
         // Conceito Marcelo (crucio.tiff): feixe verde contínuo com "efeitos de espinhos" e raios laterais ao longo do feixe.
         // Na simples aparecem poucos espinhos; a completa acende todos.
         const thornCount = Math.max(12, Math.floor(beamLength * 5));
@@ -1533,9 +1947,11 @@
         if (hitResult.obstacle) this.spawnImpact(spellKey, endPoint, hitResult.obstacle.normal);
       }
 
+      const ponta = this.getWandTipWorldRay().origin;
       this.activeBeams.push({
         spellKey,
         disparo: this.disparoAtual,
+        segue: ponta.distanceTo(origin) <= SEGUIR_PONTA_MAX,
         group,
         coreMesh,
         coreMat,
@@ -1543,6 +1959,7 @@
         auraMat,
         thorns,
         camadaCompleta,
+        modelo: modeloFeixe,
         visualTipo: 'simples',
         beamLength,
         hit: hitResult.hit,
@@ -1550,6 +1967,31 @@
         elapsed: 0,
         duration: meta.duration
       });
+    },
+
+    /** Leva a origem do feixe (procedural e GLB) à ponta da varinha até o ponto final fixo. */
+    seguirPonta(beam) {
+      const tipEl = this.getWandTipEl();
+      if (!tipEl?.object3D) return;
+      const origem = this._origemFeixe || (this._origemFeixe = new THREE.Vector3());
+      const eixo = this._eixoFeixe || (this._eixoFeixe = new THREE.Vector3());
+      tipEl.object3D.updateWorldMatrix(true, false);
+      tipEl.object3D.getWorldPosition(origem);
+      eixo.subVectors(beam.hitPoint, origem);
+      const comprimento = eixo.length();
+      if (comprimento < 0.05) return;
+      eixo.divideScalar(comprimento);
+      beam.group.position.copy(origem);
+      beam.group.quaternion.setFromUnitVectors(EIXO_FEIXE, eixo);
+      // A geometria (e o GLB `feixe`, filho do grupo) tem o comprimento do disparo: escala em Z ajusta à distância atual.
+      beam.group.scale.set(1, 1, comprimento / beam.beamLength);
+      beam.group.updateMatrixWorld(true);
+    },
+
+    atualizarOrigemFeixes() {
+      for (let i = 0; i < this.activeBeams.length; i++) {
+        if (this.activeBeams[i].segue) this.seguirPonta(this.activeBeams[i]);
+      }
     },
 
     /** Projétil chegou ao destino: acerto no alvo, impacto no cenário e área da Bombarda completa. */
@@ -1561,7 +2003,7 @@
         this.notifyHit(proj.spellKey, proj.color, ponto, proj.direction, proj.hitResult.alvoEl, proj);
       } else if (proj.hitResult.obstacle && proj.traveled >= proj.targetDistance) {
         ponto = proj.hitResult.point;
-        this.spawnImpact(proj.spellKey, ponto, proj.hitResult.obstacle.normal, conjuracao);
+        this.spawnImpact(proj.spellKey, ponto, proj.hitResult.obstacle.normal, conjuracao, proj.spellKey === 'diffindo' ? proj.angulo : undefined);
         if (proj.spellKey === 'diffindo') this.emitirCorte(ponto, proj.direction, proj, proj.hitResult.obstacle.el || null);
       }
       if (proj.spellKey === 'bombarda' && ponto) {
@@ -1613,6 +2055,7 @@
         const step = proj.speed * dt;
         proj.traveled += step;
         proj.group.position.addScaledVector(proj.direction, step);
+        if (proj.modelo) proj.modelo.atualizar(dt);
 
         // Visual da conjuração: a promoção pela voz pode chegar com o projétil em voo.
         const tipo = tipoConjuracao(proj.conjuracao);
@@ -1653,10 +2096,11 @@
         }
       }
 
-      // 3. Atualiza feixes contínuos (Crucio / Expelliarmus) fixos na trajetória disparada
+      // 3. Atualiza feixes contínuos (Crucio / Expelliarmus): origem segue a ponta, alvo fica fixo
       for (let i = this.activeBeams.length - 1; i >= 0; i--) {
         const beam = this.activeBeams[i];
         beam.elapsed += dt;
+        if (beam.segue) this.seguirPonta(beam);
         const progress = beam.elapsed / beam.duration;
         const completa = tipoConjuracao(beam.conjuracao) === 'completa';
         if (beam.visualTipo !== (completa ? 'completa' : 'simples')) {
@@ -1672,6 +2116,12 @@
         beam.coreMesh.scale.set(espessura, espessura, 1);
         beam.auraMat.opacity = (completa ? 0.7 : 0.5) * fade * flicker;
         beam.auraMesh.scale.set(flicker * espessura, flicker * espessura, 1);
+        if (beam.modelo) {
+          const grossura = completa ? 1.4 : 1;
+          beam.modelo.escala.set(grossura, grossura, beam.beamLength);
+          beam.modelo.fator = fade;
+          beam.modelo.atualizar(dt);
+        }
 
         for (let j = 0; j < beam.thorns.length; j++) {
           const t = beam.thorns[j];
@@ -1694,11 +2144,14 @@
         }
 
         if (beam.elapsed >= beam.duration) {
+          beam.modelo?.remover();
           if (beam.group.parent) beam.group.parent.remove(beam.group);
           disposeObject3D(beam.group);
           this.activeBeams.splice(i, 1);
         }
       }
+
+      ModelosEfeito.animar(this.efeitosModelo, dt);
 
       // 4. Atualiza bursts rápidos, impactos, pulsos e ondas de choque
       for (let i = this.transientBursts.length - 1; i >= 0; i--) {
@@ -1738,4 +2191,6 @@
   }
 
   AFRAME.components['efeitos-feiticos'].meta = SPELL_META;
+  // Ponto único dos modelos de efeito, usado também por alvo-boneco.
+  AFRAME.components['efeitos-feiticos'].modelos = ModelosEfeito;
 })();

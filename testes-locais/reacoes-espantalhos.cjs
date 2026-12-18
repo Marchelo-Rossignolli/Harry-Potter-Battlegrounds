@@ -66,10 +66,16 @@ ambiente.comNavegador(async (navegador, base) => {
   };
 
   const ESPANTALHOS = ['lancador-treino', 'espantalho'];
-  const marcas = {   // sinal visual próprio do feitiço, no instante da reação
-    levioso: c => c.leviosoAuraGroup.visible, crucio: c => c.crucioAuraGroup.visible,
-    bombarda: c => c.activeBursts.length > 0, confringo: c => c.activeBursts.length > 0 && c.el.components.queimando?.ativo === true,
-    diffindo: c => c.rasgos.length > 0, glacius: c => c.geloGroup.visible,
+  // Sinal visual próprio do feitiço, no instante da reação: o desenho procedural ou a peça do modelo de
+  // efeito (GLB) em cena no boneco. As funções vão como texto para a página: cada uma é completa.
+  const marcas = {
+    levioso: c => c.leviosoAuraGroup.visible,
+    crucio: c => c.crucioAuraGroup.visible || c.efeitosModelo.some(i => i.feitico === 'crucio' && i.peca === 'marca' && i.raiz.parent),
+    bombarda: c => c.activeBursts.length > 0,
+    confringo: c => (c.activeBursts.length > 0 || c.efeitosModelo.some(i => i.feitico === 'confringo' && i.peca === 'impacto' && i.raiz.parent)) &&
+      c.el.components.queimando?.ativo === true,
+    diffindo: c => c.rasgos.length > 0 || c.efeitosModelo.some(i => i.feitico === 'diffindo' && i.peca === 'marca' && i.raiz.parent),
+    glacius: c => c.geloGroup.visible,
     expelliarmus: c => c.expelliarmusState !== null && c.propWandGroup.visible && c.varinhaModelo.length === 2 &&
       c.varinhaModelo.every(m => !m.visible),
     depulso: c => c.empurraoState !== null
@@ -180,11 +186,12 @@ ambiente.comNavegador(async (navegador, base) => {
   // Prova: a reação em andamento termina na troca de rodada e no cancelamento, com a pose restaurada.
   const prova = await page.evaluate(async () => {
     const rig = qa.el('player-rig').object3D;
-    rig.position.set(0, 0, 10); rig.rotation.set(0, Math.PI, 0);
+    rig.position.set(0, 0, 11.5); rig.rotation.set(0, Math.PI, 0);
     const p = qa.scene.components['prova-combos'], c = qa.boneco('espantalho'), el = qa.el('espantalho');
     const quadros = async n => { while (n--) await new Promise(r => requestAnimationFrame(r)); };
     const limpo = () => !c.leviosoState && !c.crucioState && !c.accioState && !c.congeladoState && !c.recuoState &&
       !c.empurraoState && !c.expelliarmusState && !c.rasgos.length && !c.geloGroup.visible && !c.crucioAuraGroup.visible &&
+      !c.crucioModelo && !c.efeitosModelo.some(i => i.raiz.parent === c.attachedFxGroup) &&
       !c.leviosoAuraGroup.visible && !c.el.components.queimando?.ativo && c.varinhaModelo.every(m => m.visible);
     p.iniciar([['crucio', 'confringo'], ['levioso', 'bombarda', 'diffindo'], ['confringo', 'expelliarmus', 'crucio', 'accio']]);
     await quadros(2);
@@ -202,7 +209,7 @@ ambiente.comNavegador(async (navegador, base) => {
     r.trocou = limpo();
     r.longe = c.basePos.z;
     await new Promise(s => setTimeout(s, 1500));
-    r.noLugar = qa.naBase('espantalho') && Math.abs(el.object3D.position.z - 17.5) < 1e-6;
+    r.noLugar = qa.naBase('espantalho') && Math.abs(el.object3D.position.z - 19) < 1e-6;
     r.sobras = qa.scene.object3D.children.some(o => c.activeBursts.includes(o));
     el.emit('feitico-acerto', { feitico: 'levioso' }, true);
     el.emit('feitico-acerto', { feitico: 'crucio' }, true);
@@ -211,10 +218,10 @@ ambiente.comNavegador(async (navegador, base) => {
     await quadros(2);
     r.cancelado = limpo();
     await new Promise(s => setTimeout(s, 800));
-    r.inicio = qa.naBase('espantalho') && el.object3D.position.z === 14;
+    r.inicio = qa.naBase('espantalho') && el.object3D.position.z === 15.5;
     return r;
   });
-  assert.deepEqual(prova, { reagindo: true, rodada: 2, trocou: true, longe: 17.5, noLugar: true, sobras: false, cancelado: true, inicio: true });
+  assert.deepEqual(prova, { reagindo: true, rodada: 2, trocou: true, longe: 19, noLugar: true, sobras: false, cancelado: true, inicio: true });
 
   // Espantalho erguido pelo Levioso continua atingível onde está: mirando nele, o passo da prova conclui.
   const erguido = await page.evaluate(async () => {

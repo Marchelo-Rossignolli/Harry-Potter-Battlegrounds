@@ -7,7 +7,10 @@
 // 2 m em 0,15 s na direção pedida, no referencial do olhar, com recarga de 1 s, sem atravessar
 // obstáculos nem limites e com a vinheta mais forte durante o deslocamento.
 // Eventos emitidos na cena: `corrida-estado` {ativa}; `dash-inicio` {direcao, origem};
-// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso'}.
+// `dash-fim` {distancia}; `dash-recusado` {motivo: 'recarga' | 'bloqueado' | 'em-curso' | 'travado'}.
+// Travas (API `travar(motivo, {girar})` / `liberar(motivo)`, usada por trava-prova.js): enquanto houver
+// alguma, o jogador não anda, não corre nem usa o Aparato; o giro em passos continua só se todas as
+// travas o permitirem.
 (() => {
   // Raios de bloqueio em XZ, em metros, medidos a partir do centro da cabeça.
   const OBSTACULOS = [
@@ -20,8 +23,8 @@
   // arco do pórtico) e a área da prova de combos, no nível do pátio. Os valores já descontam a folga do
   // corpo. objeto-lancavel usa a mesma tabela, alargada, como piso dos objetos.
   const PISO_EXTRA = [
-    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 4.7, maxZ: 9.2},
-    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 9.2, maxZ: 19.7}
+    {nome: 'ponte', minX: -0.75, maxX: 0.75, minZ: 6.2, maxZ: 10.7},
+    {nome: 'area-prova', minX: -3, maxX: 3, minZ: 10.7, maxZ: 21.2}
   ];
   const TECLAS = {KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
   // Subpasso máximo do Aparato, em metros: bem abaixo do menor raio de bloqueio (0,4 m).
@@ -65,8 +68,8 @@
       zonaMorta: {default: 0.2},
       limiarGiro: {default: 0.7},
       rearmeGiro: {default: 0.3},
-      minX: {default: -6}, maxX: {default: 6},
-      minZ: {default: -9.6}, maxZ: {default: 4.7},
+      minX: {default: -7.5}, maxX: {default: 7.5},
+      minZ: {default: -11.1}, maxZ: {default: 6.2},
       pisoExtra: {default: true}    // ponte e área da prova além do pátio
     },
 
@@ -87,6 +90,7 @@
       this.dash = null;         // {dx, dz, restante, tempo, percorrido} durante o Aparato
       this.recarga = 0;         // s até o próximo Aparato
       this.direcaoDash = new THREE.Vector3();
+      this.travas = new Map();  // motivo → {girar}
       this.criarVinheta();
       this.onCorrida = event => {
         const ativa = event.detail?.ativa;
@@ -227,11 +231,10 @@
         el => el.components['objeto-lancavel']).filter(Boolean);
     },
 
-    // O traço é amostrado em coordenadas de mundo: mover o rig durante o desenho o deformaria.
-    // Com um objeto levitado, andar faria a mira escorregar.
+    // Com o menu aberto ou um objeto levitado, o deslocamento fica bloqueado.
+    // O traçado acompanha o rig e pode ocorrer andando.
     bloqueado() {
       const scene = this.el.sceneEl;
-      if (scene.components['tracado-varinha']?.drawing) return true;
       if (scene.querySelector('#vr-menu')?.object3D.visible) return true;
       return this.objetosLancaveis().some(objeto => objeto.estado === 'levitando');
     },
@@ -286,6 +289,9 @@
       if (this.bloqueado()) {
         this.parar();
         this.encerrarDash();
+      } else if (this.travas.size) {
+        this.parar();
+        if (giro && [...this.travas.values()].every(t => t.girar)) this.girar(giro);
       } else if (this.dash) {
         // Durante o Aparato, o analógico não soma ao deslocamento; o giro também espera.
         this.avancarDash(dt);
@@ -294,6 +300,7 @@
         this.acelerar(eixoX, eixoZ, dt);
         if (this.atual.x || this.atual.z) this.andar(this.atual.x, this.atual.z, dt);
       }
+      if (this.el.sceneEl.renderer.xr.isPresenting) this.conterCabeca();
       this.atualizarVinheta(dt);
     },
 
@@ -301,7 +308,23 @@
       return this.correndo ? this.data.velocidadeCorrida : this.data.velocidade;
     },
 
+    travar(motivo, {girar = true} = {}) {
+      this.travas.set(motivo, {girar});
+      this.parar();
+      this.definirCorrida(false);
+      this.encerrarDash();
+    },
+
+    liberar(motivo) {
+      this.travas.delete(motivo);
+    },
+
+    travado() {
+      return this.travas.size > 0;
+    },
+
     definirCorrida(ativa) {
+      if (ativa && this.travas.size) return;
       if (ativa === this.correndo) return;
       this.correndo = ativa;
       this.tempoParado = 0;
@@ -311,6 +334,10 @@
     // `direcao` = {x, z} no referencial do olhar (x > 0 direita, z > 0 frente).
     iniciarDash({direcao, origem} = {}) {
       const cena = this.el.sceneEl;
+      if (this.travas.size) {
+        cena.emit('dash-recusado', {motivo: 'travado'});
+        return false;
+      }
       if (this.dash) {
         cena.emit('dash-recusado', {motivo: 'em-curso'});
         return false;
@@ -380,8 +407,34 @@
     },
 
     posicaoCabeca(alvo) {
+      const scene = this.el.sceneEl;
+      const xr = scene.renderer?.xr;
+      const space = xr?.isPresenting && xr.getReferenceSpace();
+      let pose = null;
+      if (space && scene.frame?.getViewerPose) {
+        try { pose = scene.frame.getViewerPose(space); } catch (erro) { /* fora do quadro XR */ }
+      }
+      if (pose) {
+        const {x, y, z} = pose.transform.position;
+        this.el.object3D.updateWorldMatrix(true, false);
+        return alvo.set(x, y, z).applyMatrix4(this.el.object3D.matrixWorld);
+      }
       this.head.object3D.updateWorldMatrix(true, false);
       return this.head.object3D.getWorldPosition(alvo);
+    },
+
+    // Impede que o deslocamento físico (roomscale) leve a cabeça para dentro de paredes ou obstáculos,
+    // empurrando o rig de volta pelos mesmos limites da locomoção.
+    conterCabeca() {
+      const cabeca = this.posicaoCabeca(this.cabeca);
+      const [nx, nz] = this.resolver(cabeca.x, cabeca.z);
+      const dx = nx - cabeca.x;
+      const dz = nz - cabeca.z;
+      if (Math.hypot(dx, dz) > 1e-5) {
+        this.el.object3D.position.x += dx;
+        this.el.object3D.position.z += dz;
+        this.el.object3D.updateWorldMatrix(true, false);
+      }
     },
 
     // Gira o rig em torno da cabeça, para que o jogador não seja arrastado de lado.
@@ -449,10 +502,21 @@
       });
     },
 
+    // Poste e tabela da cesta (`#cesta-basquete`): bloqueiam a passagem andando e no roomscale.
+    cestas() {
+      const lista = [];
+      for (const el of this.el.sceneEl.querySelectorAll('#cesta-basquete')) {
+        if (el.object3D?.visible === false) continue;
+        el.object3D.getWorldPosition(this.antes);
+        lista.push({x: this.antes.x, z: this.antes.z, r: 0.55});
+      }
+      return lista;
+    },
+
     // Empurra o ponto para fora dos círculos e o prende aos limites; o resultado desliza nas bordas.
     resolver(x, z) {
       const d = this.data;
-      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.objetosLancaveis()
+      const obstaculos = OBSTACULOS.concat(this.espantalhos(), this.cestas(), this.objetosLancaveis()
         .filter(objeto => objeto.estado === 'livre' && objeto.raio > 0)
         .map(objeto => {
           objeto.el.object3D.getWorldPosition(this.antes);

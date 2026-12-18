@@ -12,9 +12,12 @@
 
   AFRAME.registerComponent('tracado-mesa', {
     init() {
+      this.rigEl = this.el.querySelector('#player-rig');
       this.raycaster = new THREE.Raycaster();
       this.ndc = new THREE.Vector2();
+      this.planeLocal = new THREE.Plane();
       this.plane = new THREE.Plane();
+      this.rigInverse = new THREE.Matrix4();
       this.forward = new THREE.Vector3();
       this.origin = new THREE.Vector3();
       this.point = new THREE.Vector3();
@@ -163,9 +166,13 @@
       if (this.isDesktop()) this.tracado()?.dispararMesa(segurando);
     },
 
-    // O plano fica fixo no mundo durante o traço, perpendicular ao olhar horizontal.
+    rig() { return this.rigEl?.object3D || this.el.object3D; },
+
+    // O plano acompanha o #player-rig durante o traço, perpendicular ao olhar horizontal inicial.
     fixPlane() {
       const camera = this.el.camera;
+      const rig = this.rig();
+      rig.updateWorldMatrix(true, false);
       camera.updateWorldMatrix(true, false);
       camera.getWorldPosition(this.origin);
       camera.getWorldDirection(this.forward);
@@ -174,11 +181,17 @@
       this.forward.normalize();
       this.point.copy(this.origin).addScaledVector(this.forward, PLANE_METERS);
       this.plane.setFromNormalAndCoplanarPoint(this.forward, this.point);
+      this.rigInverse.copy(rig.matrixWorld).invert();
+      this.planeLocal.copy(this.plane).applyMatrix4(this.rigInverse);
     },
 
     project(clientX, clientY) {
       const rect = this.el.canvas.getBoundingClientRect();
       this.ndc.set((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1);
+      const rig = this.rig();
+      rig.updateWorldMatrix(true, false);
+      this.el.camera.updateWorldMatrix(true, false);
+      this.plane.copy(this.planeLocal).applyMatrix4(rig.matrixWorld);
       this.raycaster.setFromCamera(this.ndc, this.el.camera);
       return Boolean(this.raycaster.ray.intersectPlane(this.plane, this.point));
     }
