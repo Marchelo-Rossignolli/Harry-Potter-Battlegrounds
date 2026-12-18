@@ -20,6 +20,9 @@
  * Repouso (`repouso`, ms): no Quest, cada `start()` do reconhecedor toca um bipe do sistema. Sem
  * traço, preparo ou disparo há mais de `repouso`, a escuta aquecida deixa de reabrir quando o serviço
  * a encerra e volta a abrir no próximo traço. Assim, com o jogador parado, não há bipes periódicos.
+ * Com `repouso: 0` (padrão), a escuta só reabre sozinha enquanto há um traço em curso (do
+ * `tracado-iniciado` ao reconhecimento, cancelamento ou falha, no máximo `TRACO_MAX`) ou um feitiço a
+ * confirmar; a fala dita durante o traço continua valendo.
  * Latência: cada confirmação leva `latencia` (ms do fim da fala, `speechend`, até a confirmação; 0
  * quando a confirmação chega com a fala ainda em curso) e `aquecida` (se a escuta já estava aberta no
  * início do traço). As últimas medições ficam em `medicoes` e no console (`[hpb-voz]`).
@@ -278,6 +281,8 @@
 
   // Uma fala começada até este tempo (ms) antes do traço ainda vale para ele.
   const ANTECIPACAO = 1500;
+  // Traço sem reconhecimento, cancelamento nem falha deixa de contar como em curso depois deste tempo.
+  const TRACO_MAX = 10000;
 
   // Erros que impedem a escuta em qualquer modo.
   const ERROS_FATAIS = ['not-allowed', 'service-not-allowed', 'language-not-supported'];
@@ -416,6 +421,11 @@
         .then(() => this.localDisponivel);
     },
 
+    // Traço começado e ainda sem reconhecimento, cancelamento ou falha.
+    tracando() {
+      return Boolean(this.tracoEmCurso) && performance.now() - this.inicioTraco < TRACO_MAX;
+    },
+
     // Sem ação do jogador há mais de `repouso`: a escuta aquecida espera o próximo traço.
     emRepouso() {
       return performance.now() - (this.ultimaAcao ?? 0) >= this.data.repouso;
@@ -427,6 +437,7 @@
       clearTimeout(this.timerOcioso);
       this.inicioTraco = performance.now();
       this.ultimaAcao = this.inicioTraco;
+      this.tracoEmCurso = true;
       this.tracoAquecido = Boolean(this.reconhecimento);
       if (this.data.continua && this.Reconhecimento) {
         this.aquecida = true;
@@ -455,6 +466,7 @@
       clearTimeout(this.timerGraca);
       this.alvo = feitico;
       this.armado = true;
+      this.tracoEmCurso = false;
       this.ultimaAcao = performance.now();
       this.confirmado = false;
       this.reinicios = 0;
@@ -464,6 +476,7 @@
 
     disparar() {
       this.armado = false;
+      this.tracoEmCurso = false;
       this.ultimaAcao = performance.now();
       if (this.confirmado || !this.alvo) {
         this.alvo = null;
@@ -479,6 +492,7 @@
 
     cancelar(falhou = false) {
       this.armado = false;
+      this.tracoEmCurso = false;
       this.alvo = null;
       this.confirmado = false;
       clearTimeout(this.timerGraca);
@@ -658,7 +672,7 @@
         if (this.estado === 'indisponivel') return;
         if (conjurando && this.reinicios++ < 3) {
           this.abrir();
-        } else if (this.aquecida && (conjurando || !this.emRepouso())) {
+        } else if (this.aquecida && (conjurando || this.tracando() || !this.emRepouso())) {
           this.abrir(conjurando || this.estado === 'ouvindo');
         } else if (this.estado === 'ouvindo') {
           this.definirEstado('inativo');

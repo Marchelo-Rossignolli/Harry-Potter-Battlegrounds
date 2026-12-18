@@ -393,10 +393,16 @@
       ctx.fillText(btn.letra, btn.x, btn.y + 2);
     }
 
-    // Botão ☰ (menu, no controle esquerdo) ou botão de sistema discreto (no direito).
+    // Botão ☰ (menu, no controle esquerdo, em pílula). No direito, a mesma posição é do botão Meta,
+    // do sistema: o WebXR não o expõe, nunca fica em destaque e é desenhado redondo e sem símbolo.
     const menuAtivo = esquerdo && ativos.has('menu');
     if (menuAtivo) desenharHalo(ctx, pos.menu.x, pos.menu.y, 28, 18, pulso);
-    retanguloArredondado(ctx, pos.menu.x - pos.menu.w / 2, pos.menu.y - pos.menu.h / 2, pos.menu.w, pos.menu.h, 10);
+    if (esquerdo) {
+      retanguloArredondado(ctx, pos.menu.x - pos.menu.w / 2, pos.menu.y - pos.menu.h / 2, pos.menu.w, pos.menu.h, 10);
+    } else {
+      ctx.beginPath();
+      ctx.arc(pos.menu.x, pos.menu.y, pos.menu.h * 0.6, 0, Math.PI * 2);
+    }
     ctx.fillStyle = menuAtivo ? COR.destaque : COR.inativoClaro;
     ctx.fill();
     ctx.lineWidth = menuAtivo ? 4 : 2.5;
