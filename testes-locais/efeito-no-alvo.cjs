@@ -116,6 +116,27 @@ async function preparar(page) {
         let acerto = null;
         const ouvir = e => { if (e.target === alvo) acerto = e.detail; };
         scene.addEventListener('feitico-acerto', ouvir);
+        if (feitico === 'expelliarmus') {
+          // O feixe acerta no disparo. A dispersão das faíscas usa uma semente fixa.
+          let semente = 17;
+          const random = Math.random;
+          try {
+            Math.random = () => {
+              semente = (Math.imul(1664525, semente) + 1013904223) >>> 0;
+              return semente / 2 ** 32;
+            };
+            qa.disparar(feitico, centro, daVarinha);
+          } finally {
+            Math.random = random;
+            scene.removeEventListener('feitico-acerto', ouvir);
+          }
+          const impacto = fx.transientBursts.find(b =>
+            b.group.name === 'spell-impact-expelliarmus' && !antes.has(b.group.uuid));
+          if (!acerto || !impacto) return { acertou: false };
+          // Avança o impacto até a mesma fase em todo caso, sem deixar a pose do alvo avançar.
+          for (let quadro = 0; quadro < 18; quadro++) fx.tick(scene.time, 1000 / 60);
+          return { acertou: acerto, ...qa.medir(() => [impacto.group], centro) };
+        }
         qa.disparar(feitico, centro, daVarinha);
         const acertou = await qa.ate(() => acerto, 4000);
         scene.removeEventListener('feitico-acerto', ouvir);

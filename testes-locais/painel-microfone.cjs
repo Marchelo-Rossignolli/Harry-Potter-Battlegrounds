@@ -295,14 +295,17 @@ const reconhecimentoSimulado = `
     await pagina.waitForFunction(() => document.querySelector('a-scene').components['estandarte-casa'].imagens.size === 4,
       null, {timeout: 10000});
     await gravar('aba-casa');
-    // Os estandartes cobrem o painel da tribuna, logo à frente dele.
+    // Com a ampliação de 1,5 m por lado, a face da tribuna passou a z ≈ -12,59 m.
+    // As quatro flâmulas devem preencher a largura e a altura dessa face.
     s = await ev(() => {
       const g = document.querySelector('a-scene').components['estandarte-casa'].grupos.get('grifinoria');
       const caixa = new THREE.Box3().setFromObject(g);
       return {min: caixa.min.toArray().map(n => +n.toFixed(2)), max: caixa.max.toArray().map(n => +n.toFixed(2))};
     });
     console.log('estandartes', JSON.stringify(s));
-    assert(s.min[0] <= 4.2 && s.max[0] >= 9.1 && s.min[1] <= 1.6 && s.max[1] >= 3.6 && s.min[2] > -11.1);
+    assert(s.min[0] <= 5.7 && s.max[0] >= 10.6 && s.min[1] <= 1.6 && s.max[1] >= 3.6);
+    const face = -12.59;
+    assert(s.min[2] > face && s.max[2] <= face + 0.08, 'Flâmulas logo à frente da tribuna');
     await abrirCena();
     assert.deepEqual(await estandartes(), {casa: 'grifinoria', visiveis: ['grifinoria'], salvo: 'grifinoria'});
     await ev(() => { const p = document.querySelector('#vr-menu').components['menu-painel']; p.abrir('abas'); p.selecionarAba('casa'); });
