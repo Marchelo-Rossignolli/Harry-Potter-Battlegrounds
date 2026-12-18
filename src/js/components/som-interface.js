@@ -34,7 +34,9 @@
     },
 
     // A confirmação chega por voz-estado e por feitico-voz: um só som a cada 0,3 s.
+    // O microfone não tem som próprio: ouvindo e indisponível aparecem só no indicador visual.
     voz(estado) {
+      if (estado !== 'confirmado') return;
       const agora = this.som.agora();
       if (estado === this.ultimaVoz && agora - this.momentoVoz < 0.3) return;
       this.ultimaVoz = estado;
