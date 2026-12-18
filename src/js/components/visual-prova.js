@@ -5,7 +5,7 @@
  * Camada visual da prova de combos. A lógica fica em prova-combos.js, e aqui só se desenha.
  *
  * - Quadro da espera: placa fixa junto à marca de início, com o convite para a prova, as regras de
- *   pontuação em uma linha e os cinco melhores do placar (`window.HPBPlacar.top`).
+ *   pontuação em uma linha e uma lista rol?vel dos melhores do placar (`window.HPBPlacar.top`).
  * - HUD da prova: painel diante do jogador, acima da linha dos olhos para não cobrir o espantalho, que
  *   acompanha o giro da cabeça com atraso suave. Mostra a faixa "MOMENTO DE TESTE", a rodada, a
  *   sequência da rodada (feitos, atual e próximos), o feitiço da vez em destaque (nome na cor do
@@ -34,6 +34,8 @@
   const HUD = {w: 1024, h: 576, largura: 1.0};
   const RELOGIO = {w: 512, h: 112, largura: 0.38};
   const QUADRO = {w: 1024, h: 640, largura: 1.2};
+  const MAX_PLACAR = 200;
+  const LINHAS_PLACAR = 5;
   const DISTANCIA = 1.7;          // m à frente da cabeça
   const ELEVACAO = 0.42;          // m acima da linha dos olhos
   const SEGUIR = 3;               // rapidez do atraso suave (1/s)
@@ -106,6 +108,13 @@
       this.contagem = null;
       this.retornoAte = 0;
       this.top = [];
+      this.inicioPlacar = 0;
+      this.revisaoTop = 0;
+      this.eixoPlacar = 0;
+      this.repetirPlacar = 0;
+      this.raioPlacar = new THREE.Raycaster();
+      this.raioPlacar.far = 6;
+      this.quatPlacar = new THREE.Quaternion();
       this.desenhos = new Map();
       this.relogioLocal = {inicio: 0, pausado: 0, pausaDesde: null, fim: null};
       this.tmp = {cabeca: new THREE.Vector3(), dir: new THREE.Vector3(), alvo: new THREE.Vector3()};
@@ -138,7 +147,13 @@
       on('prova-rodada-iniciada', () => this.retomarRelogio());
       on('prova-concluida', () => this.aoFim('resultado'));
       on('prova-cancelada', () => this.aoFim('espera'));
-      on('placar-salvo', e => { if (Array.isArray(e.detail?.top)) this.top = e.detail.top; this.desenharQuadro(); });
+      on('placar-salvo', e => {
+        const lista = e.detail?.lista ?? e.detail?.top;
+        if (Array.isArray(lista)) {
+          this.revisaoTop++;
+          this.atualizarTop(lista);
+        }
+      });
       this.posicionarQuadro();
       this.carregarTop();
       this.desenharQuadro();
@@ -225,13 +240,66 @@
     },
 
     async carregarTop() {
+      const revisao = ++this.revisaoTop;
       try {
-        const lista = await window.HPBPlacar?.top?.(5);
-        if (Array.isArray(lista)) {
-          this.top = lista;
-          this.desenharQuadro();
-        }
-      } catch (e) { /* o placar remoto pode falhar; a placa segue sem o top */ }
+        const lista = await window.HPBPlacar?.top?.(MAX_PLACAR);
+        if (revisao === this.revisaoTop && Array.isArray(lista)) this.atualizarTop(lista);
+      } catch (e) { /* o placar remoto pode falhar; a placa segue com o top anterior */ }
+    },
+
+    atualizarTop(lista) {
+      this.top = lista.slice(0, MAX_PLACAR);
+      this.inicioPlacar = Math.min(this.inicioPlacar, Math.max(0, this.top.length - LINHAS_PLACAR));
+      this.desenharQuadro();
+    },
+
+    rolarPlacar(passo) {
+      const max = Math.max(0, this.top.length - LINHAS_PLACAR);
+      const inicio = Math.max(0, Math.min(max, this.inicioPlacar + passo));
+      if (inicio === this.inicioPlacar) return;
+      this.inicioPlacar = inicio;
+      this.desenharQuadro();
+    },
+
+    lerRolagemPlacar() {
+      if (!this.quadro.mesh.visible || this.top.length <= LINHAS_PLACAR) {
+        this.eixoPlacar = 0;
+        return;
+      }
+      const xr = this.el.renderer?.xr;
+      const direita = xr?.isPresenting && Array.from(xr.getSession()?.inputSources ?? [])
+        .find(f => f.handedness === 'right' && f.targetRayMode === 'tracked-pointer' && f.gamepad && !f.hand);
+      const ay = direita?.gamepad?.axes[3] ?? direita?.gamepad?.axes[1] ?? 0;
+      const ax = direita?.gamepad?.axes[2] ?? direita?.gamepad?.axes[0] ?? 0;
+      const dir = Math.abs(ay) > 0.55 && Math.abs(ax) < 0.4 ? Math.sign(ay) : 0;
+      const modal = this.el.components['iniciais-prova']?.visivel() ||
+        this.el.components['placar-prova']?.visivel() ||
+        this.el.querySelector('#vr-menu')?.object3D.visible;
+      if (!dir || modal || !this.olhandoQuadro(xr)) {
+        this.eixoPlacar = 0;
+        return;
+      }
+      const agora = this.agora();
+      const segurando = this.eixoPlacar === dir;
+      if (!segurando || agora >= this.repetirPlacar) {
+        this.rolarPlacar(dir * (segurando && Math.abs(ay) > 0.9 ? 3 : 1));
+        this.repetirPlacar = agora + (segurando ? 0.13 : 0.35);
+      }
+      this.eixoPlacar = dir;
+    },
+
+    olhandoQuadro(xr) {
+      const space = xr.getReferenceSpace();
+      const pose = space && this.el.frame?.getViewerPose?.(space);
+      const rig = this.el.querySelector('#player-rig')?.object3D;
+      if (!pose || !rig) return false;
+      const {position: p, orientation: o} = pose.transform;
+      const {cabeca, dir} = this.tmp;
+      rig.updateWorldMatrix(true, false);
+      cabeca.set(p.x, p.y, p.z).applyMatrix4(rig.matrixWorld);
+      dir.set(0, 0, -1).applyQuaternion(this.quatPlacar.set(o.x, o.y, o.z, o.w)).transformDirection(rig.matrixWorld);
+      this.raioPlacar.set(cabeca, dir);
+      return this.raioPlacar.intersectObject(this.quadro.mesh, false).length > 0;
     },
 
     // ------------------------------------------------------------------ tempo
@@ -272,7 +340,11 @@
     },
 
     tick(t, dtMs) {
-      if (!this.grupoHud.visible) return;
+      if (!this.grupoHud.visible) {
+        this.lerRolagemPlacar();
+        return;
+      }
+      this.eixoPlacar = 0;
       this.seguirCabeca(Math.min(0.1, (dtMs || 16) / 1000));
       const agora = this.agora();
       if (this.est.retorno && agora > this.retornoAte) {
@@ -393,25 +465,44 @@
       const {w, h} = QUADRO;
       this.moldura(ctx, w, h);
       const concluida = this.fase === 'resultado';
-      texto(ctx, concluida ? 'Prova concluída' : 'Prova de combos', w / 2, 88, {tamanho: 64, fonte: SERIFA, peso: 'bold', alinhar: 'center'});
+      texto(ctx, concluida ? 'Prova concluída' : 'Prova de combos', w / 2, 60,
+        {tamanho: 52, fonte: SERIFA, peso: 'bold', alinhar: 'center'});
       const linhas = concluida
         ? ['Veja o resultado no painel.', 'Saia da marca e volte para jogar de novo.']
         : ['Pise na marca dourada para começar.', 'Você fica parado até a prova acabar.', 'Rápido, sem errar e completo vale mais.'];
-      linhas.forEach((l, i) => texto(ctx, l, w / 2, 170 + i * 50, {tamanho: 36, fonte: SERIFA, alinhar: 'center', cor: CORES.suave}));
+      linhas.forEach((l, i) => texto(ctx, l, w / 2, 117 + i * 34,
+        {tamanho: 29, fonte: SERIFA, alinhar: 'center', cor: CORES.suave}));
 
-      const y0 = 170 + linhas.length * 50 + 20;
-      caixa(ctx, 60, y0, w - 120, h - y0 - 40, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(216, 178, 90, 0.5)', 2);
-      texto(ctx, 'Melhores', w / 2, y0 + 40, {tamanho: 34, fonte: SERIFA, peso: 'bold', alinhar: 'center', cor: CORES.latao});
+      caixa(ctx, 40, 220, w - 80, 386, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(216, 178, 90, 0.5)', 2);
+      texto(ctx, 'Melhores', 65, 251, {tamanho: 34, fonte: SERIFA, peso: 'bold', cor: CORES.latao});
+      const inicio = this.inicioPlacar;
+      const fim = Math.min(inicio + LINHAS_PLACAR, this.top.length);
       if (!this.top.length) {
-        texto(ctx, 'Ninguém no placar ainda. Seja o primeiro!', w / 2, y0 + 110, {tamanho: 30, alinhar: 'center', cor: CORES.suave});
+        texto(ctx, 'Ninguém no placar ainda. Seja o primeiro!', w / 2, 405,
+          {tamanho: 30, alinhar: 'center', cor: CORES.suave});
+      } else {
+        const colunas = [100, 214, 465, 660, 798, 930];
+        ['Pos.', 'Nome', 'Pontos', 'Tempo', 'Acertos', 'Compl.'].forEach((nome, i) => {
+          texto(ctx, nome, colunas[i], 296, {tamanho: 25, cor: CORES.suave, alinhar: 'center'});
+        });
+        this.top.slice(inicio, fim).forEach((r, i) => {
+          const posicao = inicio + i + 1;
+          const y = 341 + i * 43;
+          if (i % 2 === 0) caixa(ctx, 60, y - 20, w - 120, 40, 6, 'rgba(255, 255, 255, 0.055)');
+          const valores = [`${posicao}º`, r.iniciais || '???', (r.pontos ?? 0).toLocaleString('pt-BR'),
+            formatarCronometro(r.tempo), String(r.acertos ?? 0), String(r.completos ?? 0)];
+          valores.forEach((valor, j) => texto(ctx, valor, colunas[j], y,
+            {tamanho: 30, peso: 'bold', alinhar: 'center', cor: j === 2 || posicao === 1 ? CORES.atual : CORES.texto}));
+        });
+        texto(ctx, `${inicio + 1}–${fim} de ${this.top.length}`, w - 66, 251,
+          {tamanho: 30, peso: 'bold', alinhar: 'right', cor: CORES.latao});
+        if (this.top.length > LINHAS_PLACAR) {
+          texto(ctx, '▲', 84, 566, {tamanho: 32, alinhar: 'center', cor: inicio > 0 ? CORES.atual : CORES.apagado});
+          texto(ctx, '▼', w - 84, 566, {tamanho: 32, alinhar: 'center', cor: fim < this.top.length ? CORES.atual : CORES.apagado});
+          texto(ctx, 'Olhe a placa e role com o analógico direito ↑↓', w / 2, 566,
+            {tamanho: 27, cor: CORES.suave, alinhar: 'center'});
+        }
       }
-      this.top.slice(0, 5).forEach((r, i) => {
-        const y = y0 + 90 + i * 44;
-        texto(ctx, `${i + 1}º`, 120, y, {tamanho: 30, peso: 'bold', cor: i === 0 ? CORES.atual : CORES.texto});
-        texto(ctx, r.iniciais || '???', 200, y, {tamanho: 32, fonte: '"Consolas", "Courier New", monospace', peso: 'bold'});
-        texto(ctx, `${r.pontos ?? 0} pts`, 560, y, {tamanho: 30, peso: 'bold', alinhar: 'right', cor: CORES.atual});
-        texto(ctx, formatarCronometro(r.tempo), w - 120, y, {tamanho: 28, alinhar: 'right', cor: CORES.suave});
-      });
       textura.needsUpdate = true;
     },
 
@@ -426,7 +517,8 @@
         pedido: this.est.pedido?.chave ?? null,
         retorno: this.est.retorno ? {...this.est.retorno} : null,
         cronometro: +this.cronometro().toFixed(1),
-        top: this.top.length
+        top: this.top.length,
+        inicioPlacar: this.inicioPlacar
       };
     }
   });
