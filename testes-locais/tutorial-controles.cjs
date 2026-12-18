@@ -116,4 +116,53 @@ comNavegador(async (browser, url) => {
   assert.equal(mesa.api, 2);
   assert.deepEqual(erros, []);
   console.log('PASS mesa: lição sem desenho do controle');
+  await page.close();
+
+  // Fora do tutorial (pulado, como em quem já o fez), no VR: as páginas de feitiço também mostram o
+  // controle, e a troca de mão pelo painel (sem `change`) muda o lado e o desenho.
+  const vr = await browser.newPage({ viewport: { width: 640, height: 480 } });
+  vr.on('pageerror', e => erros.push(String(e)));
+  await vr.addInitScript({
+    content: fs.readFileSync(require.resolve('iwer/build/iwer.min.js'), 'utf8') +
+      ';window.device=new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({forceInstall:true});'
+  });
+  await vr.goto(url);
+  await vr.waitForFunction(() => document.querySelector('a-scene')?.renderStarted &&
+    document.querySelector('#grimorio').components.grimorio && !document.querySelector('a-scene').components['tutorial-pratico'].ativo);
+  await vr.locator('.a-enter-vr-button').click();
+  await vr.waitForFunction(() => document.querySelector('a-scene').renderer.xr.isPresenting);
+  const paginas = await vr.evaluate(async () => {
+    const scene = document.querySelector('a-scene');
+    const sessao = scene.renderer.xr.getSession();
+    const quadros = async (n = 4) => { while (n-- > 0) await new Promise(r => sessao.requestAnimationFrame(r)); };
+    const g = document.querySelector('#grimorio').components.grimorio;
+    const PAGINAS = AFRAME.components.grimorio.PAGINAS;
+    const abrir = async feitico => {
+      g.indice = PAGINAS.findIndex(p => p.feitico === feitico);
+      g.aplicarPagina();
+      await quadros();
+      const imagem = await g.fonte(g.indice);
+      return { controle: g.controlePagina().map(c => [c.lado, c.botao]), imagem: imagem.toDataURL?.() ?? '' };
+    };
+    const r = {};
+    const levioso = await abrir('levioso');
+    r.levioso = levioso.controle;
+    r.accio = (await abrir('accio')).controle;
+    // Troca de mão pelo painel no VR: só `mao-trocada`, sem `change` no seletor.
+    scene.querySelector('#vr-menu').components['menu-painel'].definirMao('left');
+    await quadros(6);
+    const esquerda = await abrir('levioso');
+    r.leviosoEsquerda = esquerda.controle;
+    r.desenhoMudou = esquerda.imagem !== levioso.imagem && esquerda.imagem.length > 1000;
+    r.tutorial = scene.components['tutorial-pratico'].ativo;
+    return r;
+  });
+  await vr.close();
+  assert.equal(paginas.tutorial, false);
+  assert.deepEqual(paginas.levioso, [['right', 'gatilho'], ['right', 'grip']], 'página do Levioso sem controle');
+  assert.deepEqual(paginas.accio, [['right', 'gatilho']], 'Accio: só o gatilho (laço)');
+  assert.deepEqual(paginas.leviosoEsquerda, [['left', 'gatilho'], ['left', 'grip']], 'troca de mão pelo painel');
+  assert.equal(paginas.desenhoMudou, true, 'a página não foi redesenhada com a mão nova');
+  assert.deepEqual(erros, []);
+  console.log('PASS páginas de feitiço fora do tutorial: controle da mão da varinha e troca de mão pelo painel no VR');
 });

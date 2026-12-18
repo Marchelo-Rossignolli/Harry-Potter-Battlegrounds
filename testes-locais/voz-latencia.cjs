@@ -190,3 +190,42 @@ test('sem escuta contínua, o comportamento anterior é mantido', async () => {
     await navegador.close();
   }
 });
+
+test('repouso: parado, a escuta aquecida para de reabrir (sem bipes) e volta no próximo traço', async () => {
+  const navegador = await chromium.launch({ channel: 'chrome' });
+  try {
+    const pagina = await abrirPagina(navegador);
+    await pagina.evaluate(() => voz.aquecer());
+    // O serviço encerra a escuta por silêncio a cada 5 s; cada reabertura é um start() (um bipe no Quest).
+    const aberturas = [];
+    for (let t = 5; t <= 60; t += 5) {
+      await pagina.clock.runFor(5000);
+      aberturas.push(await pagina.evaluate(() => {
+        if (ativas()) ultima().encerrar();
+        return ensaioVoz.sessoes.length;
+      }));
+    }
+    // Reabre enquanto a última ação tem menos de 20 s (5, 10 e 15 s); depois, nenhum start().
+    assert.deepEqual(aberturas, [2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
+    assert.deepEqual(await pagina.evaluate(() => ({ ativas: ativas(), aquecida: voz.aquecida, estado: voz.estado })),
+      { ativas: 0, aquecida: true, estado: 'inativo' });
+    assert.deepEqual(await pagina.evaluate(() => estados), [], 'nenhuma mudança de estado (sem som) parado');
+
+    // O próximo traço abre a escuta na hora e a fala confirma.
+    const traco = await pagina.evaluate(() => {
+      voz.el.emit('tracado-iniciado');
+      const abriu = ativas();
+      voz.el.emit('feitico-reconhecido', { feitico: 'bombarda' });
+      ultima().resultado('Bombarda');
+      return { abriu, ultimo: eventos.at(-1)?.feitico, escutas: ensaioVoz.sessoes.length };
+    });
+    assert.deepEqual(traco, { abriu: 1, ultimo: 'bombarda', escutas: 5 });
+
+    // Depois da ação, volta a reabrir no fim do serviço (dentro dos 20 s seguintes).
+    await pagina.evaluate(() => voz.el.emit('feitico-disparado'));
+    await pagina.clock.runFor(5000);
+    assert.equal(await pagina.evaluate(() => { ultima().encerrar(); return ativas(); }), 1);
+  } finally {
+    await navegador.close();
+  }
+});

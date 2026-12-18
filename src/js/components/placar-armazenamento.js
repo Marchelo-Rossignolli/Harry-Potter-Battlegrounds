@@ -15,7 +15,7 @@
  */
 (() => {
   const CHAVE_LOCAL = 'hpb-placar-v1';
-  const MAX_LOCAL = 100;
+  const MAX_LOCAL = 200;
   const VERSAO_FORMULA = '1';
 
   function ordenar(a, b) {
@@ -112,7 +112,7 @@
       },
       async top(n = 10) {
         const q = 'select=iniciais,pontos,tempo,acertos,completos,versao,criado_em' +
-          `&order=pontos.desc,tempo.asc,acertos.desc,completos.desc&limit=${Math.max(1, Math.min(n, 100))}`;
+          `&order=pontos.desc,tempo.asc,acertos.desc,completos.desc&limit=${Math.max(1, Math.min(n, 200))}`;
         const lista = await (await pedir(`${base}?${q}`)).json();
         // Só registros que passam nas mesmas regras do banco chegam à tela.
         return (Array.isArray(lista) ? lista : [])
@@ -129,7 +129,7 @@
     validar,
     remotoAtivo: () => Boolean(remoto),
 
-    // Resolve {registro, origem, top, posicao}. Com dados inválidos, rejeita com Error('placar: <campo>').
+    // Resolve {registro, origem, top, lista, posicao}. Com dados inválidos, rejeita com Error('placar: <campo>').
     async salvar(dados) {
       const registro = normalizar(dados);
       const erro = validar(registro);
@@ -145,13 +145,14 @@
           falhaRemota = e;
         }
       }
-      // `top` tem os 10 primeiros; `posicao` procura o registro entre os 100 primeiros, para a tela
-      // destacar o jogador também fora do top 10 (null além de 100).
-      const lista = await this.top(100, origem === 'remoto');
+      // `top` tem os 10 primeiros; `posicao` procura o registro entre os 200 primeiros, para a tela
+      // destacar o jogador também fora do top 10 (null além de 200).
+      const lista = await this.top(200, origem === 'remoto');
       const top = lista.slice(0, 10);
       const posicao = lista.findIndex(r => r.iniciais === registro.iniciais &&
         r.pontos === registro.pontos && r.tempo === registro.tempo) + 1 || null;
-      return {registro, origem, top, posicao, falhaRemota};
+      // `lista` (até 200, da mesma origem da posição) poupa à tela uma segunda leitura do placar.
+      return {registro, origem, top, lista, posicao, falhaRemota};
     },
 
     async top(n = 10, usarRemoto = Boolean(remoto)) {

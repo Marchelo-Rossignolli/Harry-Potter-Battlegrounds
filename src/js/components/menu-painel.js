@@ -25,7 +25,7 @@
 //     animada: true | () => boolean      // redesenho contínuo (~15 quadros/s)
 //   });
 // `ui` oferece ctx, texto(), botao(), cartao(), invalidar(), painel e cores.
-// Eventos na cena: `menu-aberto` {modo}, `menu-fechado`, `menu-aba` {id}.
+// Eventos na cena: `menu-aberto` {modo}, `menu-fechado`, `menu-aba` {id}, `mao-trocada` {lado} (mão da varinha trocada pelo painel).
 // `menu-clique` {id, ponto} sai de #vr-menu e sobe até a cena (som da interface).
 (() => {
   const LARGURA = 0.96;
@@ -571,6 +571,9 @@
       const controle = this.controleVarinha();
       if (!controle) return;
       controle.handSelect.value = lado;
+      // Aviso para quem desenha pela mão da varinha (tutorial e grimório); no VR o `change` não é
+      // disparado, para não reposicionar a varinha de mesa.
+      this.el.sceneEl.emit('mao-trocada', {lado}, false);
       if (this.el.sceneEl.renderer?.xr?.isPresenting) {
         controle.updateHand();
       } else {
