@@ -8,15 +8,18 @@
  *
  * - Área demarcada de 1 m × 1 m no piso, cesta (tabela, aro e rede voltados para +Z) e placar de
  *   contagem acima da tabela.
+ * - Colisão real da bola (com subpassos integrados em objeto-lancavel, sem atravessamento em alta
+ *   velocidade, durante Wingardium ou puxada do Accio):
+ *     • Tabela: caixa fina 3D derivada do nó `Tabela` do GLB (ou das primitivas no fallback).
+ *     • Aro: toro real centrado em `centro-aro` (abertura livre de raio 0,24 m, nunca um disco) +
+ *       suporte metálico entre a tabela e o anel.
+ *     • Poste e base: cilindros verticais + braço traseiro derivados do nó `Base_Poste`.
  * - A bola (#bola-cesta, com objeto-lancavel indestrutível e sem dano) permanece livre pela arena
  *   como os caixotes e baldes, respondendo normalmente a Levioso, Wingardium Leviosa e Accio.
- * - Passagem da bola livre pelo aro de cima para baixo conta 1 cesta, com retorno visual (anel
- *   dourado, balanço da rede e destaque no contador) e retorno sonoro reutilizando
- *   som-interface.voz('confirmado') (nenhum som novo é criado).
+ * - Passagem da bola livre pelo aro de cima para baixo (armada acima do aro, sem repetição quando
+ *   parada sobre o anel) conta 1 cesta, com retorno visual e sonoro reutilizando
+ *   som-interface.voz('confirmado') e `objeto-quique` (nenhum som novo é criado).
  * - Só volta ao ponto inicial se cair abaixo do piso ou sair dos limites da arena (inacessível).
- * - Usa cesta-basquete.glb (nós `centro-aro`, `aro`, `tabela` e `rede`) e bola-basquete.glb quando
- *   presentes, com fallback imediato em primitivas low poly (RAIO_BOLA = 0,12; RAIO_ARO = 0,24;
- *   ALTURA_ARO = 2,20).
  *
  * Eventos emitidos na cena (bubbles = false):
  * - `cesta-marcada` {cestas, posicao}
@@ -25,6 +28,7 @@
 (() => {
   const RAIO_BOLA = 0.12;
   const RAIO_ARO = 0.24;
+  const RAIO_TUBO_PADRAO = 0.018;
   const ALTURA_ARO = 2.20;
   const LADO_AREA = 1.0;
   const POSTE_OFFSET_Z = -0.18;
@@ -39,6 +43,28 @@
       if (!encontrado && n.name && n.name.toLowerCase() === alvo) encontrado = n;
     });
     return encontrado;
+  }
+
+  // Calcula a caixa delimitadora exata (vértices das malhas) de um nó no referencial local de `ref`.
+  function caixaLocalDoNo(no, invRef, filtroY = null) {
+    if (!no) return null;
+    no.updateWorldMatrix(true, true);
+    const box = new THREE.Box3();
+    const mat = new THREE.Matrix4();
+    const v = new THREE.Vector3();
+    let achou = false;
+    no.traverse(n => {
+      if (!n.isMesh || !n.geometry?.attributes?.position) return;
+      mat.multiplyMatrices(invRef, n.matrixWorld);
+      const pos = n.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mat);
+        if (filtroY && !filtroY(v)) continue;
+        box.expandByPoint(v);
+        achou = true;
+      }
+    });
+    return achou ? box : null;
   }
 
   // Regiões válidas de toda a arena (pátio, ponte e área da prova), com pequena folga nas bordas,
@@ -85,23 +111,32 @@
       this.bloqueioCestaAte = 0;
       this.flashRestante = 0;
       this.destaquePlacar = 0;
+      this.armadoParaCesta = false;
+      this.precisaSairDoAro = false;
       this.anteriorBola = null;
+      this.colisorRegistrado = false;
+
       this.tmpAro = new THREE.Vector3();
       this.tmpBola = new THREE.Vector3();
       this.tmpLocal = new THREE.Vector3();
       this.tmpVel = new THREE.Vector3();
-      this.tmpPoste = new THREE.Vector3();
+      this.tmpOmega = new THREE.Vector3();
+      this.tmpNormal = new THREE.Vector3();
+      this.tmpRel = new THREE.Vector3();
+      this.tmpSurf = new THREE.Vector3();
       this.tmpInv = new THREE.Matrix4();
       this.tmpQuat = new THREE.Quaternion();
       this.tmpQuatInv = new THREE.Quaternion();
 
       this.areaCentro = this.el.object3D.position.clone();
       this.inicioBola = new THREE.Vector3(this.areaCentro.x, 0, this.areaCentro.z + BOLA_OFFSET_Z);
+      this.colidirSubpasso = this.colidirSubpasso.bind(this);
 
       this.montarArea();
       this.montarCesta();
       this.montarPlacar();
       this.montarFlash();
+      this.atualizarGeometriaColisao(this.cestaFallback);
       this.prepararBola();
 
       this.carregarModelos = this.carregarModelos.bind(this);
@@ -111,6 +146,11 @@
 
     remove() {
       this.el.sceneEl.removeEventListener('loaded', this.carregarModelos);
+      const bola = this.bolaComp();
+      if (bola) {
+        bola.removerColisor?.(this.colidirSubpasso);
+        if (bola.pivoteVisual === this.modeloBolaEl?.object3D) bola.pivoteVisual = null;
+      }
       this.areaGrupo?.removeFromParent();
       this.cestaEl?.remove();
       this.flashAro?.removeFromParent();
@@ -184,7 +224,7 @@
       const suporte = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.08), laranja);
       suporte.position.set(0, ALTURA_ARO, 0.17);
 
-      const aro = new THREE.Mesh(new THREE.TorusGeometry(RAIO_ARO, 0.015, 10, 28), laranja);
+      const aro = new THREE.Mesh(new THREE.TorusGeometry(RAIO_ARO + 0.015, 0.015, 10, 28), laranja);
       aro.name = 'aro';
       aro.rotation.x = Math.PI / 2;
       aro.position.set(0, ALTURA_ARO, ARO_LOCAL_Z);
@@ -244,7 +284,7 @@
 
     montarFlash() {
       const anel = new THREE.Mesh(
-        new THREE.TorusGeometry(RAIO_ARO, 0.022, 8, 28),
+        new THREE.TorusGeometry(RAIO_ARO + RAIO_TUBO_PADRAO, 0.022, 8, 28),
         new THREE.MeshBasicMaterial({color: '#ffd54f', transparent: true, opacity: 0, depthWrite: false, fog: false})
       );
       anel.rotation.x = Math.PI / 2;
@@ -259,7 +299,10 @@
       if (!bolaEl) return;
       bolaEl.object3D.position.copy(this.inicioBola);
       const comp = bolaEl.components['objeto-lancavel'];
-      if (comp) comp.origem.copy(this.inicioBola);
+      if (comp) {
+        comp.origem.copy(this.inicioBola);
+        this.registrarColisorNaBola(comp);
+      }
       const malha = bolaEl.getObject3D('mesh');
       if (malha?.material) {
         this.texBola = texturaBola();
@@ -270,6 +313,81 @@
       }
       this.bolaFallback = malha || null;
       this.usandoModeloBola = false;
+    },
+
+    registrarColisorNaBola(comp) {
+      if (!comp || this.colisorRegistrado) return;
+      comp.adicionarColisor?.(this.colidirSubpasso);
+      if (this.modeloBolaEl?.object3D && this.usandoModeloBola) comp.pivoteVisual = this.modeloBolaEl.object3D;
+      this.colisorRegistrado = true;
+    },
+
+    // Deriva os colisores exatos (tabela, suporte, toro do aro, poste e base) a partir dos nós
+    // do GLB carregado (ou das primitivas no fallback), no referencial local de `#cesta-basquete`.
+    atualizarGeometriaColisao(raiz) {
+      this.cestaEl.object3D.updateWorldMatrix(true, true);
+      const inv = this.tmpInv.copy(this.cestaEl.object3D.matrixWorld).invert();
+
+      const tabelaNo = buscarNo(raiz, 'tabela');
+      const aroNo = buscarNo(raiz, 'aro');
+      const posteNo = buscarNo(raiz, 'base_poste') || buscarNo(raiz, 'poste');
+
+      let tabela = caixaLocalDoNo(tabelaNo, inv);
+      if (!tabela) {
+        tabela = new THREE.Box3(new THREE.Vector3(-0.48, 2.14, 0.12), new THREE.Vector3(0.48, 2.82, 0.16));
+      } else if (tabela.max.z - tabela.min.z < 0.02) {
+        const cz = (tabela.min.z + tabela.max.z) / 2;
+        tabela.min.z = cz - 0.015;
+        tabela.max.z = cz + 0.015;
+      }
+
+      const aroLocal = new THREE.Vector3(0, ALTURA_ARO, ARO_LOCAL_Z);
+      if (this.centroAroNode) {
+        this.centroAroNode.updateWorldMatrix(true, false);
+        this.centroAroNode.getWorldPosition(aroLocal).applyMatrix4(inv);
+      }
+
+      let raioTubo = RAIO_TUBO_PADRAO;
+      const caixaAnel = caixaLocalDoNo(aroNo, inv, v => v.z > tabela.max.z + 0.05);
+      if (caixaAnel) {
+        const raioExterno = Math.max(Math.abs(caixaAnel.min.x - aroLocal.x), Math.abs(caixaAnel.max.x - aroLocal.x));
+        const medido = (raioExterno - RAIO_ARO) / 2;
+        if (Number.isFinite(medido) && medido >= 0.012 && medido <= 0.03) raioTubo = medido;
+      }
+      const raioToro = RAIO_ARO + raioTubo;
+
+      // Suporte metálico entre a face frontal da tabela e a traseira do aro.
+      const suporteZMax = Math.max(tabela.max.z + 0.02, aroLocal.z - RAIO_ARO);
+      const suporteAro = new THREE.Box3(
+        new THREE.Vector3(aroLocal.x - 0.072, aroLocal.y - 0.08, tabela.max.z),
+        new THREE.Vector3(aroLocal.x + 0.072, aroLocal.y + 0.036, suporteZMax)
+      );
+
+      // Poste vertical, base octogonal e braço/estrutura traseira da tabela.
+      const caixaPoste = caixaLocalDoNo(posteNo, inv);
+      const caixaBase = caixaLocalDoNo(posteNo, inv, v => v.y <= 0.25);
+      const posteTopo = Math.max(caixaPoste ? caixaPoste.max.y : 2.55, tabela.max.y - 0.12);
+      const raioBase = caixaBase
+        ? THREE.MathUtils.clamp(Math.max(Math.abs(caixaBase.min.x), Math.abs(caixaBase.max.x)), 0.18, 0.36)
+        : 0.20;
+      const baseTopo = caixaBase ? THREE.MathUtils.clamp(caixaBase.max.y, 0.06, 0.30) : 0.08;
+      const bracoPoste = tabela.min.z > 0.015 ? new THREE.Box3(
+        new THREE.Vector3(-0.22, Math.max(0.4, tabela.min.y), -0.065),
+        new THREE.Vector3(0.22, Math.min(posteTopo, tabela.max.y), tabela.min.z)
+      ) : null;
+
+      this.colisores = {
+        tabela,
+        suporteAro,
+        bracoPoste,
+        aro: {x: aroLocal.x, y: aroLocal.y, z: aroLocal.z, raioInterno: RAIO_ARO, raioTubo, raioToro},
+        poste: {x: 0, z: 0, raio: 0.068, topo: posteTopo},
+        basePoste: {x: 0, z: 0, raio: raioBase, topo: baseTopo}
+      };
+
+      if (this.placarMalha) {
+        this.placarMalha.position.set(0, tabela.max.y + 0.22, tabela.max.z + 0.02);
+      }
     },
 
     // Carrega os GLBs após a cena pronta; 404 mantém o fallback em primitivas sem erro na cena.
@@ -284,6 +402,7 @@
           this.cestaFallback.visible = false;
           this.centroAroNode = buscarNo(mesh, 'centro-aro') || buscarNo(mesh, 'aro') || this.centroAroNode;
           this.redeNode = buscarNo(mesh, 'rede') || this.redeNode;
+          this.atualizarGeometriaColisao(mesh);
         });
         el.addEventListener('model-error', e => {
           if (e.target !== el) return;
@@ -304,6 +423,8 @@
           if (!el.getObject3D('mesh')) return;
           this.usandoModeloBola = true;
           if (this.bolaFallback) this.bolaFallback.visible = false;
+          const comp = this.bolaComp();
+          if (comp) comp.pivoteVisual = el.object3D;
         });
         el.addEventListener('model-error', e => {
           if (e.target !== el) return;
@@ -354,6 +475,7 @@
       if (!bola) return;
       bola.estado = 'livre';
       bola.velocidade.set(0, 0, 0);
+      bola.velocidadeAngular?.set(0, 0, 0);
       bola.emVoo = false;
       bola.armado = false;
       bola.leviosoAte = 0;
@@ -361,7 +483,11 @@
       bola.parado = true;
       bola.el.object3D.position.copy(this.inicioBola);
       bola.el.object3D.rotation.set(0, 0, 0);
+      bola.el.getObject3D('mesh')?.quaternion.identity();
+      this.modeloBolaEl?.object3D.quaternion.identity();
       this.tempoFora = 0;
+      this.armadoParaCesta = false;
+      this.precisaSairDoAro = false;
       this.anteriorBola = bola.centro(new THREE.Vector3());
       this.el.sceneEl.emit('cesta-bola-retornou', {
         motivo,
@@ -369,76 +495,257 @@
       }, false);
     },
 
-    colidirEstrutura(bola, aro) {
-      if (bola.estado !== 'livre' || bola.leviosoAte) return;
-      const p = bola.el.object3D.position;
-      const v = bola.velocidade;
+    // Aplica impulso normal + atrito tangencial + giro (backspin/sidespin) num impacto da bola.
+    aplicarImpacto(vLocal, wLocal, normal, restituicao, atrito, bola) {
+      const vn = vLocal.dot(normal);
+      if (vn >= 0) return;
+      const velocidadeImpacto = -vn;
+      vLocal.addScaledVector(normal, -(1 + restituicao) * vn);
+      if (atrito > 0 && wLocal) {
+        // Ponto de contato relativo ao centro da bola: r = −R · n.
+        this.tmpRel.copy(normal).multiplyScalar(-RAIO_BOLA);
+        this.tmpSurf.crossVectors(wLocal, this.tmpRel).add(vLocal);
+        const surfN = this.tmpSurf.dot(normal);
+        this.tmpSurf.addScaledVector(normal, -surfN);
+        vLocal.addScaledVector(this.tmpSurf, -atrito);
+        // Transferência de momento tangencial para o giro da bola: Δω ∝ (r × Δv_tan) / R².
+        this.tmpRel.cross(this.tmpSurf);
+        wLocal.addScaledVector(this.tmpRel, -atrito / (RAIO_BOLA * RAIO_BOLA));
+      }
+      if (velocidadeImpacto > 0.85) bola.emitirQuique?.(velocidadeImpacto);
+    },
 
-      // Poste vertical atrás da tabela.
-      this.cestaEl.object3D.getWorldPosition(this.tmpPoste);
-      if (p.y < 2.55) {
-        const dx = p.x - this.tmpPoste.x;
-        const dz = p.z - this.tmpPoste.z;
-        const lim = 0.06 + RAIO_BOLA;
-        const dist = Math.hypot(dx, dz);
-        if (dist < lim) {
-          const nx = dist > 1e-5 ? dx / dist : 0;
-          const nz = dist > 1e-5 ? dz / dist : -1;
-          p.x = this.tmpPoste.x + nx * lim;
-          p.z = this.tmpPoste.z + nz * lim;
-          const vn = v.x * nx + v.z * nz;
-          if (vn < 0) {
-            v.x -= 1.45 * vn * nx;
-            v.z -= 1.45 * vn * nz;
-          }
-        }
+    // Esfera vs caixa 3D (tabela, suporte do aro e braço traseiro), no referencial local da cesta.
+    resolverCaixa(cLocal, vLocal, wLocal, box, restituicao, atrito, bola, comRebote) {
+      if (!box) return false;
+      const qx = THREE.MathUtils.clamp(cLocal.x, box.min.x, box.max.x);
+      const qy = THREE.MathUtils.clamp(cLocal.y, box.min.y, box.max.y);
+      const qz = THREE.MathUtils.clamp(cLocal.z, box.min.z, box.max.z);
+      const dx = cLocal.x - qx;
+      const dy = cLocal.y - qy;
+      const dz = cLocal.z - qz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= RAIO_BOLA * RAIO_BOLA) return false;
+
+      let nx = 0, ny = 0, nz = 1, penetracao = 0;
+      if (d2 > 1e-10) {
+        const d = Math.sqrt(d2);
+        nx = dx / d; ny = dy / d; nz = dz / d;
+        penetracao = RAIO_BOLA - d;
+      } else {
+        // Centro dentro da caixa: empurra pela face mais próxima.
+        const dists = [
+          [cLocal.x - box.min.x, -1, 0, 0],
+          [box.max.x - cLocal.x, 1, 0, 0],
+          [cLocal.y - box.min.y, 0, -1, 0],
+          [box.max.y - cLocal.y, 0, 1, 0],
+          [cLocal.z - box.min.z, 0, 0, -1],
+          [box.max.z - cLocal.z, 0, 0, 1]
+        ];
+        dists.sort((a, b) => a[0] - b[0]);
+        [, nx, ny, nz] = dists[0];
+        penetracao = RAIO_BOLA + dists[0][0];
       }
 
-      // Tabela (no referencial da cesta, face frontal em z ≈ 0,16).
+      cLocal.x += nx * penetracao;
+      cLocal.y += ny * penetracao;
+      cLocal.z += nz * penetracao;
+      if (comRebote) {
+        this.tmpNormal.set(nx, ny, nz);
+        this.aplicarImpacto(vLocal, wLocal, this.tmpNormal, restituicao, atrito, bola);
+      }
+      return true;
+    },
+
+    // Esfera vs cilindro vertical finito (poste e base octogonal), incluindo o tampo superior.
+    resolverCilindro(cLocal, vLocal, wLocal, cil, restituicao, atrito, bola, comRebote) {
+      if (!cil || cLocal.y - RAIO_BOLA >= cil.topo || cLocal.y + RAIO_BOLA <= 0) return false;
+      const dx = cLocal.x - cil.x;
+      const dz = cLocal.z - cil.z;
+      const rXZ = Math.hypot(dx, dz);
+      const qy = THREE.MathUtils.clamp(cLocal.y, 0, cil.topo);
+      const escala = rXZ > cil.raio ? cil.raio / rXZ : 1;
+      const qx = cil.x + dx * escala;
+      const qz = cil.z + dz * escala;
+      const vx = cLocal.x - qx;
+      const vy = cLocal.y - qy;
+      const vz = cLocal.z - qz;
+      const d2 = vx * vx + vy * vy + vz * vz;
+      if (d2 >= RAIO_BOLA * RAIO_BOLA) return false;
+
+      let nx = 0, ny = 0, nz = 1, penetracao = 0;
+      if (d2 > 1e-10) {
+        const d = Math.sqrt(d2);
+        nx = vx / d; ny = vy / d; nz = vz / d;
+        penetracao = RAIO_BOLA - d;
+      } else if (cLocal.y > cil.topo - 0.05) {
+        ny = 1;
+        penetracao = RAIO_BOLA + (cil.topo - cLocal.y);
+      } else {
+        nx = rXZ > 1e-5 ? dx / rXZ : 0;
+        nz = rXZ > 1e-5 ? dz / rXZ : 1;
+        penetracao = cil.raio + RAIO_BOLA - rXZ;
+      }
+
+      cLocal.x += nx * penetracao;
+      cLocal.y += ny * penetracao;
+      cLocal.z += nz * penetracao;
+      if (comRebote) {
+        this.tmpNormal.set(nx, ny, nz);
+        this.aplicarImpacto(vLocal, wLocal, this.tmpNormal, restituicao, atrito, bola);
+      }
+      return true;
+    },
+
+    // Esfera vs toro real do aro (anel com abertura central livre de raio 0,24 m, nunca um disco).
+    resolverToroAro(cLocal, vLocal, wLocal, aro, restituicao, atrito, bola, comRebote) {
+      const dx = cLocal.x - aro.x;
+      const dz = cLocal.z - aro.z;
+      const dy = cLocal.y - aro.y;
+      const rXZ = Math.hypot(dx, dz);
+      const somaR = RAIO_BOLA + aro.raioTubo;
+      // No eixo central (rXZ ≈ 0), a distância ao anel é ≥ raioToro (0,258 m > 0,138 m): nunca bloqueia.
+      if (rXZ < 1e-5) return false;
+      const dr = rXZ - aro.raioToro;
+      const dist = Math.hypot(dr, dy);
+      if (dist >= somaR) return false;
+
+      const rx = dx / rXZ;
+      const rz = dz / rXZ;
+      let nr = 1, ny = 0;
+      if (dist > 1e-6) {
+        nr = dr / dist;
+        ny = dy / dist;
+      } else {
+        nr = 0;
+        ny = 1;
+      }
+      const nx = rx * nr;
+      const nz = rz * nr;
+      const penetracao = somaR - dist;
+      cLocal.x += nx * penetracao;
+      cLocal.y += ny * penetracao;
+      cLocal.z += nz * penetracao;
+      if (comRebote) {
+        this.tmpNormal.set(nx, ny, nz);
+        this.aplicarImpacto(vLocal, wLocal, this.tmpNormal, restituicao, atrito, bola);
+      }
+      return true;
+    },
+
+    // Chamado a cada subpasso (≤ 3,5 cm) por objeto-lancavel em voo livre, levitação e puxada do Accio.
+    colidirSubpasso(p, v, sdt, modo) {
+      const bola = this.bolaComp();
+      if (!bola || !this.colisores) return false;
       this.cestaEl.object3D.updateWorldMatrix(true, false);
       this.tmpInv.copy(this.cestaEl.object3D.matrixWorld).invert();
-      this.tmpLocal.set(p.x, p.y + RAIO_BOLA, p.z).applyMatrix4(this.tmpInv);
-      if (Math.abs(this.tmpLocal.x) <= 0.50 && this.tmpLocal.y >= 2.10 && this.tmpLocal.y <= 2.86 &&
-          this.tmpLocal.z >= 0.12 - RAIO_BOLA && this.tmpLocal.z <= 0.16 + RAIO_BOLA) {
-        this.cestaEl.object3D.getWorldQuaternion(this.tmpQuat);
-        this.tmpQuatInv.copy(this.tmpQuat).invert();
-        this.tmpVel.copy(v).applyQuaternion(this.tmpQuatInv);
-        const lado = this.tmpLocal.z >= 0.14 ? 1 : -1;
-        this.tmpLocal.z = lado > 0 ? 0.16 + RAIO_BOLA : 0.12 - RAIO_BOLA;
-        if (this.tmpVel.z * lado < 0) this.tmpVel.z = -this.tmpVel.z * 0.55;
-        this.tmpLocal.applyMatrix4(this.cestaEl.object3D.matrixWorld);
-        p.set(this.tmpLocal.x, Math.max(0, this.tmpLocal.y - RAIO_BOLA), this.tmpLocal.z);
-        v.copy(this.tmpVel).applyQuaternion(this.tmpQuat);
+      this.cestaEl.object3D.getWorldQuaternion(this.tmpQuat);
+      this.tmpQuatInv.copy(this.tmpQuat).invert();
+
+      const cLocal = this.tmpLocal.set(p.x, p.y + RAIO_BOLA, p.z).applyMatrix4(this.tmpInv);
+      const livre = modo === 'livre';
+      const vLocal = this.tmpVel.copy(v).applyQuaternion(this.tmpQuatInv);
+      const wLocal = livre && bola.velocidadeAngular
+        ? this.tmpOmega.copy(bola.velocidadeAngular).applyQuaternion(this.tmpQuatInv)
+        : null;
+
+      const {tabela, suporteAro, bracoPoste, aro, poste, basePoste} = this.colisores;
+      let colidiu = false;
+      for (let it = 0; it < 2; it++) {
+        let tocou = false;
+        if (this.resolverCaixa(cLocal, vLocal, wLocal, tabela, 0.62, 0.18, bola, livre)) tocou = true;
+        if (this.resolverCaixa(cLocal, vLocal, wLocal, suporteAro, 0.55, 0.16, bola, livre)) tocou = true;
+        if (this.resolverCaixa(cLocal, vLocal, wLocal, bracoPoste, 0.50, 0.16, bola, livre)) tocou = true;
+        if (this.resolverCilindro(cLocal, vLocal, wLocal, poste, 0.55, 0.15, bola, livre)) tocou = true;
+        if (this.resolverCilindro(cLocal, vLocal, wLocal, basePoste, 0.50, 0.15, bola, livre)) tocou = true;
+        if (this.resolverToroAro(cLocal, vLocal, wLocal, aro, 0.58, 0.22, bola, livre)) tocou = true;
+        if (tocou) colidiu = true;
+        else break;
       }
 
-      // Borda externa do aro: repele toques rasantes sem travar bolas que passam pelo centro.
-      const cy = p.y + RAIO_BOLA;
-      const dy = cy - aro.y;
-      if (Math.abs(dy) < RAIO_BOLA + 0.015) {
-        const dx = p.x - aro.x;
-        const dz = p.z - aro.z;
-        const rXZ = Math.hypot(dx, dz);
-        if (rXZ > RAIO_ARO - 0.03 && rXZ < RAIO_ARO + RAIO_BOLA) {
-          const rx = dx / rXZ;
-          const rz = dz / rXZ;
-          const distTubo = Math.hypot(rXZ - RAIO_ARO, dy);
-          const raioTubo = RAIO_BOLA + 0.015;
-          if (distTubo < raioTubo && distTubo > 1e-5) {
-            const nr = (rXZ - RAIO_ARO) / distTubo;
-            const ny = dy / distTubo;
-            const empurrao = raioTubo - distTubo;
-            p.x += rx * nr * empurrao;
-            p.z += rz * nr * empurrao;
-            p.y = Math.max(0, p.y + ny * empurrao);
-            const vn = (v.x * rx + v.z * rz) * nr + v.y * ny;
-            if (vn < 0) {
-              v.x -= 1.4 * vn * rx * nr;
-              v.z -= 1.4 * vn * rz * nr;
-              v.y -= 1.4 * vn * ny;
-            }
-          }
+      // Atrito suave da rede logo abaixo do aro (sem bloquear a queda).
+      if (livre && sdt > 0) {
+        const rRede = Math.hypot(cLocal.x - aro.x, cLocal.z - aro.z);
+        if (cLocal.y < aro.y - 0.02 && cLocal.y > aro.y - 0.42 && rRede < RAIO_ARO - 0.02) {
+          const amortXZ = Math.max(0, 1 - 2.2 * sdt);
+          const amortY = Math.max(0, 1 - 0.9 * sdt);
+          vLocal.x *= amortXZ;
+          vLocal.z *= amortXZ;
+          vLocal.y *= amortY;
         }
       }
+
+      if (colidiu || livre) {
+        cLocal.applyMatrix4(this.cestaEl.object3D.matrixWorld);
+        p.set(cLocal.x, Math.max(0, cLocal.y - RAIO_BOLA), cLocal.z);
+        if (livre) {
+          v.copy(vLocal).applyQuaternion(this.tmpQuat);
+          if (wLocal) bola.velocidadeAngular.copy(wLocal).applyQuaternion(this.tmpQuat);
+        }
+      }
+
+      if (livre) {
+        const aroMundo = this.centroAroMundo(this.tmpAro);
+        this.tmpBola.set(p.x, p.y + RAIO_BOLA, p.z);
+        this.verificarPontuacao(bola, this.tmpBola, v, aroMundo);
+      } else {
+        this.armadoParaCesta = false;
+        if (!this.anteriorBola) this.anteriorBola = new THREE.Vector3();
+        this.anteriorBola.set(p.x, p.y + RAIO_BOLA, p.z);
+      }
+      return colidiu;
+    },
+
+    // Máquina de estados de pontuação: só conta com a bola livre descendo de cima para baixo por dentro
+    // do anel, depois de ter estado claramente acima do plano do aro; bola parada sobre o aro nunca repete ponto.
+    verificarPontuacao(bola, centro, v, aro) {
+      if (!this.anteriorBola) {
+        this.anteriorBola = centro.clone();
+        return;
+      }
+      if (bola.estado !== 'livre' || bola.leviosoAte) {
+        this.armadoParaCesta = false;
+        this.anteriorBola.copy(centro);
+        return;
+      }
+
+      const rXZ = Math.hypot(centro.x - aro.x, centro.z - aro.z);
+
+      // Depois de pontuar (ou de subir pelo aro por baixo), só re-arma após sair da zona do anel.
+      if (this.precisaSairDoAro) {
+        if (centro.y <= aro.y - 0.22 || centro.y >= aro.y + 0.16 || rXZ > RAIO_ARO + RAIO_BOLA + 0.18) {
+          this.precisaSairDoAro = false;
+        }
+      }
+
+      // Passagem de baixo para cima pelo aro desarma a pontuação.
+      if (this.anteriorBola.y < aro.y && centro.y >= aro.y && rXZ <= RAIO_ARO + 0.04) {
+        this.armadoParaCesta = false;
+        this.precisaSairDoAro = true;
+      }
+
+      // Arma quando a bola livre está claramente acima do aro, dentro da boca de entrada.
+      if (!this.precisaSairDoAro && centro.y >= aro.y + 0.06 && rXZ <= RAIO_ARO + RAIO_BOLA * 1.6) {
+        this.armadoParaCesta = true;
+      } else if (rXZ > RAIO_ARO + RAIO_BOLA * 3 && centro.y < aro.y - 0.10) {
+        this.armadoParaCesta = false;
+      }
+
+      if (this.armadoParaCesta && !this.precisaSairDoAro &&
+          performance.now() >= this.bloqueioCestaAte &&
+          this.anteriorBola.y >= aro.y && centro.y < aro.y && v.y < -0.15) {
+        const dy = this.anteriorBola.y - centro.y;
+        const frac = dy > 1e-6 ? (this.anteriorBola.y - aro.y) / dy : 0;
+        const cx = this.anteriorBola.x + (centro.x - this.anteriorBola.x) * frac;
+        const cz = this.anteriorBola.z + (centro.z - this.anteriorBola.z) * frac;
+        if (Math.hypot(cx - aro.x, cz - aro.z) <= RAIO_ARO - 0.01) {
+          this.registrarCesta(aro);
+          this.armadoParaCesta = false;
+          this.precisaSairDoAro = true;
+        }
+      }
+
+      this.anteriorBola.copy(centro);
     },
 
     dentroDaArena(p) {
@@ -491,25 +798,13 @@
       this.animarFeedback(dt);
       const bola = this.bolaComp();
       if (!bola || bola.quebrado) return;
-      const aro = this.centroAroMundo(this.tmpAro);
-      this.colidirEstrutura(bola, aro);
+      if (!this.colisorRegistrado) this.registrarColisorNaBola(bola);
       const centro = bola.centro(this.tmpBola);
-
-      // Detecção de passagem de cima para baixo pelo plano do aro (somente com a bola livre,
-      // solta ou arremessada; conduzi-la levitada pelo aro não pontua).
-      if (bola.estado === 'livre' && this.anteriorBola && performance.now() >= this.bloqueioCestaAte &&
-          this.anteriorBola.y >= aro.y && centro.y < aro.y) {
-        const dy = this.anteriorBola.y - centro.y;
-        const frac = dy > 1e-6 ? (this.anteriorBola.y - aro.y) / dy : 0;
-        const cx = this.anteriorBola.x + (centro.x - this.anteriorBola.x) * frac;
-        const cz = this.anteriorBola.z + (centro.z - this.anteriorBola.z) * frac;
-        if (Math.hypot(cx - aro.x, cz - aro.z) <= RAIO_ARO) {
-          this.registrarCesta(aro);
-        }
+      if (bola.estado !== 'livre' || bola.leviosoAte) {
+        this.armadoParaCesta = false;
+        if (!this.anteriorBola) this.anteriorBola = new THREE.Vector3();
+        this.anteriorBola.copy(centro);
       }
-      if (!this.anteriorBola) this.anteriorBola = new THREE.Vector3();
-      this.anteriorBola.copy(centro);
-
       this.verificarRetorno(dt, bola, centro);
     }
   });

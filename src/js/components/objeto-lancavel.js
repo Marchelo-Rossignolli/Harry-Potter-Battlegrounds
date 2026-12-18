@@ -20,6 +20,7 @@
     bola: {vida: 1, raio: 0.12, colisao: 0.12, altura: 0.24, pesado: false, cores: [0xd96b27, 0x262220]}
   };
   const GRAVIDADE = 9.81;
+  const LIMITE_PUXADA_MS = 2000;
   const PISO = {minX: -8, maxX: 8, minZ: -11.9, maxZ: 6.7};
   const BALIZAS = [{x: -1.5, z: -4, r: 0.12, h: 1.32}, {x: 1.5, z: -4, r: 0.12, h: 1.32}];
   // `h` cobre o topo dos dois modelos (1,78 m). `rLaco` inclui parte dos braços: barra o objeto levitado
@@ -84,6 +85,15 @@
       this.rotacaoOrigem = this.el.object3D.rotation.y;
       this.boneco = this.el.sceneEl.querySelector('#training-dummy');
       this.tmp = new THREE.Vector3();
+      this.colisoresExtras = [];
+      this.velocidadeAngular = new THREE.Vector3();
+      this.pivoteVisual = null;
+      this.tmpEixo = new THREE.Vector3();
+      this.tmpQuat = new THREE.Quaternion();
+      this.tmpVelZero = new THREE.Vector3();
+      this.tmpAntesPuxada = new THREE.Vector3();
+      this.tmpDesvio = new THREE.Vector3();
+      this.ultimoQuiqueMs = 0;
       this.el.classList.add('objeto-lancavel', 'alvo-feitico', 'obstaculo-feitico');
       if (this.data.modelo) {
         this.el.setAttribute('gltf-model', this.data.modelo);
@@ -102,9 +112,38 @@
         : this.tipo === 'bola'
           ? new THREE.SphereGeometry(t.colisao, 18, 14)
           : new THREE.CylinderGeometry(t.colisao, t.colisao, t.altura, 20);
-      geometria.translate(0, t.altura / 2, 0);
+      if (this.tipo !== 'bola') geometria.translate(0, t.altura / 2, 0);
       const malha = new THREE.Mesh(geometria, new THREE.MeshStandardMaterial({color: t.cores[0], roughness: 0.8}));
+      if (this.tipo === 'bola') malha.position.y = t.altura / 2;
       this.el.setObject3D('mesh', malha);
+    },
+
+    adicionarColisor(fn) {
+      if (typeof fn === 'function' && !this.colisoresExtras.includes(fn)) this.colisoresExtras.push(fn);
+    },
+
+    removerColisor(fn) {
+      const i = this.colisoresExtras.indexOf(fn);
+      if (i >= 0) this.colisoresExtras.splice(i, 1);
+    },
+
+    emitirQuique(velocidade) {
+      const agora = performance.now();
+      if (agora - this.ultimoQuiqueMs < 85) return;
+      this.ultimoQuiqueMs = agora;
+      this.el.emit('objeto-quique', {objeto: this.tipo, velocidade}, true);
+    },
+
+    sincronizarRotacaoBola(dt) {
+      if (this.tipo !== 'bola') return;
+      const w = this.velocidadeAngular;
+      const rapidez = w.length();
+      if (rapidez <= 1e-4) return;
+      this.tmpEixo.copy(w).divideScalar(rapidez);
+      this.tmpQuat.setFromAxisAngle(this.tmpEixo, rapidez * dt);
+      const malha = this.el.getObject3D('mesh');
+      if (malha) malha.quaternion.premultiply(this.tmpQuat);
+      if (this.pivoteVisual) this.pivoteVisual.quaternion.premultiply(this.tmpQuat);
     },
 
     play() {
@@ -275,6 +314,16 @@
       this.estado = 'livre';
       this.conjuracaoVoo = tipoConjuracao(conjuracao);
       this.velocidade.set(velocidade.x, velocidade.y, velocidade.z);
+      if (this.tipo === 'bola') {
+        const vh = Math.hypot(this.velocidade.x, this.velocidade.z);
+        if (vh > 0.5) {
+          // Efeito de giro para trás (backspin) natural ao arremessar a bola de basquete.
+          const spin = Math.min(18, vh * 0.45 / this.colisao);
+          this.velocidadeAngular.set(-this.velocidade.z / vh * spin, 0, this.velocidade.x / vh * spin);
+        } else {
+          this.velocidadeAngular.set(0, 0, 0);
+        }
+      }
       this.emVoo = this.velocidade.length() > 1.5;
       this.armado = true;
       this.flutuarAte = 0;
@@ -298,6 +347,7 @@
       this.conjuracaoVoo = tipoConjuracao(conjuracao);
       this.velocidadePuxada = this.conjuracaoVoo === 'completa' ? 9 : 6;
       this.alvo.copy(destino);
+      this.puxadaAte = performance.now() + LIMITE_PUXADA_MS;
       this.flutuarAte = 0;
       this.leviosoAte = 0;
       this.velocidade.set(0, 0, 0);
@@ -403,8 +453,10 @@
       const dz = (this.alvo.z - centro.z) * k;
       this.velocidade.set(dx / dt, dy / dt, dz / dt);
       const o = this.el.object3D;
-      // Passos de até 10 cm, para um movimento rápido da varinha não atravessar um boneco.
-      const passos = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.1));
+      // Subpassos curtos para não atravessar bonecos nem a estrutura fina da cesta (tabela/aro/poste).
+      const passoMax = this.colisoresExtras.length ? 0.035 : 0.1;
+      const passos = Math.min(32, Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / passoMax)));
+      const sdt = dt / passos;
       const bonecos = this.bonecos();
       for (let i = 0; i < passos; i++) {
         const yAntes = o.position.y;
@@ -414,6 +466,7 @@
         this.limitar(o.position);
         if (this.data.colidirJogador) this.colidirComJogador(o.position, this.velocidade, 0);
         for (const boneco of bonecos) this.barrarNoBoneco(o.position, yAntes, boneco);
+        for (const colisor of this.colisoresExtras) colisor(o.position, this.velocidade, sdt, 'levitando');
       }
     },
 
@@ -430,6 +483,7 @@
 
     tickPuxada(dt) {
       const o = this.el.object3D;
+      const comColisao = this.tipo === 'bola' || this.colisoresExtras.length > 0;
       if (this.flutuarAte) {
         if (performance.now() > this.flutuarAte) {
           this.soltar();
@@ -441,20 +495,96 @@
         this.alvoFlutuacao = this.alvoFlutuacao || new THREE.Vector3();
         this.alvoFlutuacao.copy(this.tmp);
         const centro = this.centro(new THREE.Vector3());
-        o.position.addScaledVector(this.alvoFlutuacao.sub(centro), 1 - Math.exp(-8 * dt));
+        const deslocFlut = this.alvoFlutuacao.sub(centro).multiplyScalar(1 - Math.exp(-8 * dt));
+        if (!comColisao) {
+          o.position.add(deslocFlut);
+          return;
+        }
+        const passosFlut = Math.min(32, Math.max(1, Math.ceil(deslocFlut.length() / 0.035)));
+        const sdtFlut = dt / passosFlut;
+        for (let i = 0; i < passosFlut; i++) {
+          o.position.addScaledVector(deslocFlut, 1 / passosFlut);
+          o.position.y = Math.max(0, o.position.y);
+          this.limitar(o.position);
+          this.colidirObstaculos(o.position, this.tmpVelZero.set(0, 0, 0));
+          for (const colisor of this.colisoresExtras) colisor(o.position, this.tmpVelZero.set(0, 0, 0), sdtFlut, 'puxando');
+        }
         return;
       }
       const centro = this.centro(this.tmp);
       const restante = this.alvo.clone().sub(centro);
       const distancia = restante.length();
       const passo = this.velocidadePuxada * dt;
-      if (distancia <= passo) {
-        o.position.add(restante);
-        this.flutuarAte = performance.now() + 6000;
-        this.el.emit('objeto-chegou', {objeto: this.tipo}, true);
+      if (!comColisao) {
+        if (distancia <= passo) {
+          o.position.add(restante);
+          this.flutuarAte = performance.now() + 6000;
+          this.el.emit('objeto-chegou', {objeto: this.tipo}, true);
+          return;
+        }
+        o.position.addScaledVector(restante, passo / distancia);
         return;
       }
-      o.position.addScaledVector(restante, passo / distancia);
+      // Puxada com subpassos e colisão contínua: traz a bola à mão sem atravessar tabela, aro, poste ou obstáculos.
+      const desloc = Math.min(distancia, passo);
+      const passos = Math.min(32, Math.max(1, Math.ceil(desloc / 0.035)));
+      const sdt = dt / passos;
+      for (let i = 0; i < passos; i++) {
+        const cAtual = this.centro(this.tmp);
+        restante.copy(this.alvo).sub(cAtual);
+        const dRest = restante.length();
+        if (dRest <= 1e-4) break;
+        const avanco = Math.min(dRest, desloc / passos);
+        restante.divideScalar(dRest);
+        this.tmpAntesPuxada.copy(o.position);
+        o.position.addScaledVector(restante, avanco);
+        o.position.y = Math.max(0, o.position.y);
+        this.limitar(o.position);
+        this.colidirObstaculos(o.position, this.tmpVelZero.set(0, 0, 0));
+        for (const colisor of this.colisoresExtras) {
+          colisor(o.position, this.tmpVelZero.set(0, 0, 0), sdt, 'puxando');
+        }
+        // Se um obstáculo (tabela, poste, caixote ou boneco) barrar o avanço direto, desliza
+        // continuamente pela tangente da face de colisão até contorná-lo sem atravessar.
+        this.tmpDesvio.copy(o.position).sub(this.tmpAntesPuxada);
+        const bx = restante.x * avanco - this.tmpDesvio.x;
+        const by = restante.y * avanco - this.tmpDesvio.y;
+        const bz = restante.z * avanco - this.tmpDesvio.z;
+        const bloq = Math.hypot(bx, by, bz);
+        if (bloq > avanco * 0.15) {
+          // Normal de saída da superfície (oposta ao bloqueio) e tangente horizontal consistente.
+          const nx = -bx / bloq;
+          const nz = -bz / bloq;
+          let tx = nz;
+          let tz = -nx;
+          const normT = Math.hypot(tx, tz);
+          if (normT > 1e-4) {
+            tx /= normT;
+            tz /= normT;
+          } else {
+            tx = 1;
+            tz = 0;
+          }
+          // Desfaz eventual deslize de volta sobre a face e segue firme pela tangente de contorno.
+          o.position.copy(this.tmpAntesPuxada);
+          o.position.x += tx * avanco;
+          o.position.z += tz * avanco;
+          o.position.y = Math.max(0, o.position.y + THREE.MathUtils.clamp(restante.y, -0.35, 0.35) * avanco);
+          this.limitar(o.position);
+          this.colidirObstaculos(o.position, this.tmpVelZero.set(0, 0, 0));
+          for (const colisor of this.colisoresExtras) {
+            colisor(o.position, this.tmpVelZero.set(0, 0, 0), sdt, 'puxando');
+          }
+        }
+      }
+      // Critério geométrico fixo (independente de dt / passo do quadro): só chega quando realmente atinge o destino.
+      if (this.centro(this.tmp).distanceTo(this.alvo) <= 0.06) {
+        this.flutuarAte = performance.now() + 6000;
+        this.el.emit('objeto-chegou', {objeto: this.tipo}, true);
+      } else if (performance.now() >= this.puxadaAte) {
+        // Um destino bloqueado devolve o objeto à física livre.
+        this.soltar();
+      }
     },
 
     tickLevioso(dt) {
@@ -474,31 +604,68 @@
       const o = this.el.object3D;
       const p = o.position;
       const v = this.velocidade;
-      v.y -= GRAVIDADE * dt;
-      p.addScaledVector(v, dt);
-      if (this.emVoo) o.rotation.y += dt * 4;
-      if (p.y <= 0) {
-        p.y = 0;
-        // Contato com o piso com velocidade vertical perceptível: quique audível (som-alvos).
-        if (v.y < -0.8) this.el.emit('objeto-quique', {objeto: this.tipo, velocidade: -v.y}, true);
-        if (v.y < -1.2) {
-          v.y = -v.y * this.data.restituicaoPiso;
-          v.x *= 0.7;
-          v.z *= 0.7;
-        } else {
-          v.y = 0;
+      const bola = this.tipo === 'bola';
+      const comSubpassos = bola || this.colisoresExtras.length > 0;
+      const desloc = comSubpassos ? v.length() * dt + 0.5 * GRAVIDADE * dt * dt : 0;
+      const passos = comSubpassos ? Math.min(32, Math.max(1, Math.ceil(desloc / 0.035))) : 1;
+      const sdt = dt / passos;
+
+      for (let s = 0; s < passos; s++) {
+        v.y -= GRAVIDADE * sdt;
+        p.addScaledVector(v, sdt);
+        if (!bola && this.emVoo) o.rotation.y += sdt * 4;
+        if (p.y <= 0) {
+          p.y = 0;
+          // Contato com o piso com velocidade vertical perceptível: quique audível (som-alvos).
+          if (v.y < -0.8) this.emitirQuique(-v.y);
+          const limiarQuique = bola ? -0.55 : -1.2;
+          if (v.y < limiarQuique) {
+            v.y = -v.y * this.data.restituicaoPiso;
+            if (bola) {
+              // Quique de basquete: mantém boa velocidade horizontal e acopla giro ao piso.
+              const r = this.colisao;
+              const vContX = v.x + this.velocidadeAngular.z * r;
+              const vContZ = v.z - this.velocidadeAngular.x * r;
+              v.x = v.x * 0.92 - vContX * 0.08;
+              v.z = v.z * 0.92 - vContZ * 0.08;
+              this.velocidadeAngular.z -= (vContX / r) * 0.22;
+              this.velocidadeAngular.x += (vContZ / r) * 0.22;
+              this.velocidadeAngular.y *= 0.85;
+            } else {
+              v.x *= 0.7;
+              v.z *= 0.7;
+            }
+          } else {
+            v.y = 0;
+          }
+          if (v.y === 0) {
+            const atrito = Math.max(0, 1 - (bola ? 1.25 : 6) * sdt);
+            v.x *= atrito;
+            v.z *= atrito;
+            if (bola) {
+              // Rolamento sem deslize no piso: ω = (vz/R, ωy amortecido, −vx/R).
+              this.velocidadeAngular.set(
+                v.z / this.colisao,
+                this.velocidadeAngular.y * Math.max(0, 1 - 2.5 * sdt),
+                -v.x / this.colisao
+              );
+            }
+          }
+          this.emVoo = this.emVoo && v.length() > 1.5;
+        } else if (bola) {
+          this.velocidadeAngular.multiplyScalar(Math.max(0, 1 - 0.15 * sdt));
         }
-        if (v.y === 0) {
-          const atrito = Math.max(0, 1 - 6 * dt);
-          v.x *= atrito;
-          v.z *= atrito;
-        }
-        this.emVoo = this.emVoo && v.length() > 1.5;
+        this.limitar(p, v);
+        this.colidirObstaculos(p, v);
+        for (const colisor of this.colisoresExtras) colisor(p, v, sdt, 'livre');
+        if (bola) this.sincronizarRotacaoBola(sdt);
+        if (this.quebrado) return;
       }
-      this.limitar(p, v);
-      this.colidirObstaculos(p, v);
-      if (p.y === 0 && v.lengthSq() < 0.0025) {
+
+      const limiarParada = bola ? 0.0009 : 0.0025;
+      if (p.y === 0 && v.lengthSq() < limiarParada) {
         v.set(0, 0, 0);
+        if (bola) this.velocidadeAngular.set(0, 0, 0);
         this.parado = true;
         this.emVoo = false;
         this.armado = false;

@@ -230,6 +230,12 @@
           v.copy(this.dir).multiplyScalar(completa ? this.data.arremessoMesaCompleta : this.data.arremessoMesa);
         } else {
           v.multiplyScalar(completa ? this.data.ganhoArremessoCompleta : this.data.ganhoArremesso);
+          // Em VR, o giro do pulso movimenta o objeto levitado mais do que a ponta da varinha: combina
+          // com a velocidade do próprio objeto levitado para o arremesso acompanhar a força real do gesto.
+          if (this.el.renderer?.xr.isPresenting && laco.objeto.velocidade) {
+            const vObjeto = laco.objeto.velocidade.clone().multiplyScalar(completa ? 1.15 : 0.95);
+            if (vObjeto.lengthSq() > v.lengthSq()) v.copy(vObjeto);
+          }
         }
         if (v.length() > this.data.velocidadeMaxima) v.setLength(this.data.velocidadeMaxima);
         laco.objeto.arremessar(v, {conjuracao: laco.conjuracao});
