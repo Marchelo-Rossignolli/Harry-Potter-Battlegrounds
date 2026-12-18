@@ -80,6 +80,43 @@ comNavegador(async (browser, url) => {
     }
   };
 
+  // Lado dos botões no desenho, como no controle real (esquema do pitch): visto de cima, o analógico
+  // fica do lado de fora e os botões do lado de dentro. No direito, A e B à esquerda do analógico; no
+  // esquerdo, X e Y à direita e o ☰ embaixo, do lado do analógico. Mede o centro do destaque laranja
+  // no canvas desenhado, não só a tabela de posições.
+  const lados = await page.evaluate(() => {
+    const D = window.HPBControleDesenho;
+    const centro = (lado, botao) => {
+      const c = document.createElement('canvas');
+      c.width = 600; c.height = 600;
+      const ctx = c.getContext('2d');
+      D.desenhar(ctx, { x: 0, y: 0, w: 600, h: 600 }, [{ lado, botao, rotulo: botao, modo: 'topo' }], 1);
+      const { data } = ctx.getImageData(0, 0, 600, 600);
+      let soma = 0, n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        // Laranja do destaque (#e66400): vermelho alto, verde médio, azul baixo.
+        if (data[i] > 200 && data[i + 1] > 70 && data[i + 1] < 130 && data[i + 2] < 40) { soma += (i / 4) % 600; n++; }
+      }
+      return n > 50 ? soma / n : null;
+    };
+    const r = {};
+    for (const [lado, botoes] of [['right', ['analogico', 'a', 'b']], ['left', ['analogico', 'x', 'y', 'menu']]]) {
+      r[lado] = Object.fromEntries(botoes.map(b => [b, centro(lado, b)]));
+    }
+    r.posicoes = { right: D.posicoes('right'), left: D.posicoes('left') };
+    return r;
+  });
+  for (const [lado, botoes] of Object.entries({ right: ['a', 'b'], left: ['x', 'y'] })) {
+    for (const b of botoes) assert(lados[lado][b] !== null && lados[lado].analogico !== null, `${lado}: destaque de ${b} não desenhado`);
+  }
+  assert(lados.right.a < lados.right.analogico && lados.right.b < lados.right.analogico,
+    `controle direito: A e B devem ficar à esquerda do analógico ${JSON.stringify(lados.right)}`);
+  assert(lados.left.x > lados.left.analogico && lados.left.y > lados.left.analogico,
+    `controle esquerdo: X e Y devem ficar à direita do analógico ${JSON.stringify(lados.left)}`);
+  assert(lados.left.menu < lados.left.x, `controle esquerdo: ☰ do lado do analógico ${JSON.stringify(lados.left)}`);
+  assert(lados.posicoes.right.a < lados.posicoes.right.analogico && lados.posicoes.left.x > lados.posicoes.left.analogico);
+  console.log('PASS lado dos botões: A/B à esquerda do analógico no direito, X/Y à direita no esquerdo');
+
   await conferir('right');
   console.log('PASS varinha na mão direita: treze passos com os botões da vez');
   await conferir('left');

@@ -247,6 +247,17 @@
 
   // ------------------------------------------------------------------ vista superior (Analógico, A/B, X/Y, ☰)
 
+  // Posições na vista de cima, em unidades locais (x para a direita do desenho, y para baixo).
+  function posicoesTopo(esquerdo) {
+    const s = esquerdo ? 1 : -1; // espelho horizontal
+    return {
+      analogico: {x: -48 * s, y: -16, r: 40},
+      topo: {x: 46 * s, y: -48, r: 26, chave: esquerdo ? 'y' : 'b', letra: esquerdo ? 'Y' : 'B'},
+      baixo: {x: 56 * s, y: 20, r: 26, chave: esquerdo ? 'x' : 'a', letra: esquerdo ? 'X' : 'A'},
+      menu: {x: -28 * s, y: 66, w: 38, h: 20}
+    };
+  }
+
   function desenharTopo(ctx, box, lado, itens, pulso, compacto) {
     const esquerdo = lado === 'left';
     const ativos = new Set(itens.map(i => i.botao));
@@ -263,16 +274,13 @@
 
     const paraTela = (lx, ly) => [cx + lx * escala, cy + ly * escala];
 
-    // Layout real dos controles Touch (Quest 3):
-    // - Direito: analógico à esquerda (-48, -16), B alto-direita (48, -46), A baixo-direita (56, 22).
-    // - Esquerdo: analógico à direita (48, -16), Y alto-esquerda (-48, -46), X baixo-esquerda (-56, 22), ☰ baixo-direita (28, 66).
-    const s = esquerdo ? -1 : 1; // espelho horizontal
-    const pos = {
-      analogico: {x: -48 * s, y: -16, r: 40},
-      topo: {x: 46 * s, y: -48, r: 26, chave: esquerdo ? 'y' : 'b', letra: esquerdo ? 'Y' : 'B'},
-      baixo: {x: 56 * s, y: 20, r: 26, chave: esquerdo ? 'x' : 'a', letra: esquerdo ? 'X' : 'A'},
-      menu: {x: -28 * s, y: 66, w: 38, h: 20}
-    };
+    // Layout real dos controles Touch (Quest 3), visto de cima com o controle na mão (como no esquema
+    // do pitch, `controle-pitch-2.svg`): o analógico fica do lado de fora e os botões do lado de dentro.
+    // - Esquerdo: analógico à esquerda (-48, -16), Y alto-direita (46, -48), X baixo-direita (56, 20),
+    //   ☰ baixo-esquerda (-28, 66).
+    // - Direito: espelho do esquerdo, com o analógico à direita, B e A à esquerda.
+    const pos = posicoesTopo(esquerdo);
+    const s = Math.sign(pos.topo.x); // lado dos botões, para as legendas contornarem por fora
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -533,5 +541,10 @@
     ctx.restore();
   }
 
-  window.HPBControleDesenho = {desenhar, COR, SERIFA, SANS};
+  // `posicoes(lado)`: x de cada peça na vista de cima ({analogico, a|x, b|y, menu}), para os ensaios.
+  const posicoes = lado => {
+    const p = posicoesTopo(lado === 'left');
+    return {analogico: p.analogico.x, [p.baixo.chave]: p.baixo.x, [p.topo.chave]: p.topo.x, menu: p.menu.x};
+  };
+  window.HPBControleDesenho = {desenhar, posicoes, COR, SERIFA, SANS};
 })();
