@@ -1,9 +1,9 @@
-// Ensaio do minigame da cesta (M1 / D7): posição no canto superior esquerdo do pátio principal sem
-// interferir no tutorial, na estação do Protego, no portão/ponte nem na prova; pontuação ao passar
-// pelo aro de cima para baixo com a bola livre (Wingardium Leviosa); recusa de subida e de bola
-// levitando; Levioso e Accio; bola livre (não volta por ficar parada longe da cesta), indestrutível
-// e sem dano; retorno apenas ao sair dos limites da arena ou cair abaixo do piso; poste/tabela como
-// obstáculo andando e no roomscale (IWER); e fallback em primitivas quando os GLBs retornam 404.
+// Ensaio do minigame da cesta (M1 / D7 / D10): posição no canto superior esquerdo do pátio principal
+// sem interferir no tutorial, na estação do Protego, no portão/ponte nem na prova; física real com
+// subpassos contra tabela (caixa fina derivada do GLB), aro (toro, nunca disco) e poste (cilindro),
+// sem atravessamento em alta velocidade; tabela + aro pontuando; bola parada sobre o aro sem repetir
+// ponto; quique, atrito, rolamento, arremesso proporcional ao gesto e Accio contornando obstáculos;
+// bola livre, indestrutível e sem dano; poste como obstáculo andando e no roomscale (IWER); fallback 404.
 // Uso, a partir da raiz da worktree: node testes-locais/minigame-cesta.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -184,6 +184,179 @@ comNavegador(async (browser, url) => {
   });
   assert.equal(await page.evaluate(() => qa.cesta.cestas), 1, 'bola levitando pelo aro não pode contar');
   console.log('PASS bola levitando passando pelo aro não conta cesta.');
+
+  // 3c. Física real (D10): tabela (caixa fina), aro (toro, nunca disco) e poste (cilindro) em alta
+  //     velocidade nunca deixam a bola atravessar; tabela + aro conta cesta; bola parada no aro não
+  //     repete pontuação; quique/rolamento no chão e Accio contornando a estrutura.
+  const fisica = await page.evaluate(async () => {
+    const { cesta, bola } = qa;
+    const p = bola.el.object3D.position;
+    const v = bola.velocidade;
+    const cestaObj = cesta.cestaEl.object3D;
+    cestaObj.updateWorldMatrix(true, true);
+    const inv = cestaObj.matrixWorld.clone().invert();
+    const paraLocal = () => new THREE.Vector3(p.x, p.y + 0.12, p.z).applyMatrix4(inv);
+    const { tabela, aro, poste } = cesta.colisores;
+    const aroMundo = cesta.centroAroMundo(new THREE.Vector3());
+
+    // (i) Arremesso rápido (14 m/s) direto contra a face frontal da tabela: rebate, nunca atravessa.
+    cesta.resetarBola('teste');
+    const cTabelaY = (tabela.min.y + tabela.max.y) / 2;
+    const tabelaFrenteZ = tabela.max.z;
+    const inicioTab = new THREE.Vector3(0, cTabelaY, tabelaFrenteZ + 0.9).applyMatrix4(cestaObj.matrixWorld);
+    p.set(inicioTab.x, inicioTab.y - 0.12, inicioTab.z);
+    bola.arremessar({ x: 0, y: 0.4, z: -14 }, { conjuracao: 'completa' });
+    let minZTabela = Infinity;
+    let rebatidaTabela = false;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const loc = paraLocal();
+      minZTabela = Math.min(minZTabela, loc.z);
+      if (v.z > 1.0) rebatidaTabela = true;
+    }
+
+    // (ii) Arremesso rápido (12 m/s) direto contra a borda frontal do aro (toro): rebate, nunca atravessa.
+    cesta.resetarBola('teste');
+    const inicioAro = new THREE.Vector3(aro.x, aro.y, aro.z + aro.raioToro + 0.75).applyMatrix4(cestaObj.matrixWorld);
+    p.set(inicioAro.x, inicioAro.y - 0.12, inicioAro.z);
+    bola.arremessar({ x: 0, y: 0.3, z: -12 }, { conjuracao: 'completa' });
+    let minZAro = Infinity;
+    let rebatidaAro = false;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const loc = paraLocal();
+      minZAro = Math.min(minZAro, loc.z);
+      if (v.z > 0.5) rebatidaAro = true;
+    }
+
+    // (iii) Arremesso rápido (12 m/s) contra o poste vertical: rebate, nunca atravessa o cilindro.
+    cesta.resetarBola('teste');
+    const inicioPoste = new THREE.Vector3(0, 1.2, 0.9).applyMatrix4(cestaObj.matrixWorld);
+    p.set(inicioPoste.x, inicioPoste.y - 0.12, inicioPoste.z);
+    bola.arremessar({ x: 0, y: 0.2, z: -12 }, { conjuracao: 'completa' });
+    let minDistPoste = Infinity;
+    let rebatidaPoste = false;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const loc = paraLocal();
+      minDistPoste = Math.min(minDistPoste, Math.hypot(loc.x - poste.x, loc.z - poste.z));
+      if (v.z > 0.5) rebatidaPoste = true;
+    }
+
+    // (iv) Tabela + aro -> conta cesta (+1): arremesso na face frontal da tabela que rebate para o aro.
+    cesta.resetarBola('teste');
+    const cestasAntesTabela = cesta.cestas;
+    const inicioBanco = new THREE.Vector3(0, aro.y + 0.28, tabelaFrenteZ + 0.65).applyMatrix4(cestaObj.matrixWorld);
+    p.set(inicioBanco.x, inicioBanco.y - 0.12, inicioBanco.z);
+    bola.arremessar({ x: 0, y: 1.65, z: -2.2 }, { conjuracao: 'simples' });
+    let tocouTabelaBanco = false;
+    for (let i = 0; i < 90; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (v.z > 0.2) tocouTabelaBanco = true;
+      if (cesta.cestas > cestasAntesTabela) break;
+    }
+    const cestasAposTabela = cesta.cestas;
+
+    // (v) Bola parada / equilibrada sobre o aro: nunca repete ponto mesmo passando do cooldown (1,1 s).
+    await new Promise((r) => setTimeout(r, 900));
+    const cestasAntesParada = cesta.cestas;
+    cesta.resetarBola('teste');
+    p.set(aroMundo.x, aroMundo.y + 0.018, aroMundo.z + aro.raioToro);
+    bola.estado = 'livre';
+    bola.velocidade.set(0, 0, 0);
+    bola.parado = false;
+    cesta.anteriorBola = bola.centro(new THREE.Vector3());
+    // Mantém micro-oscilações na altura do aro por > 1 s para validar proteção contra repetição.
+    const inicioEspera = performance.now();
+    while (performance.now() - inicioEspera < 1100) {
+      p.set(aroMundo.x, aroMundo.y - 0.12 + Math.sin(performance.now() / 40) * 0.015, aroMundo.z + aro.raioToro);
+      bola.velocidade.set(0, 0, 0);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    const cestasAposParada = cesta.cestas;
+
+    // (vi) Quique no chão, rolamento e rotação visual em torno do centro.
+    cesta.resetarBola('teste');
+    p.set(-4.5, 1.4, -7.0);
+    bola.arremessar({ x: 2.2, y: 0.4, z: 0 }, { conjuracao: 'simples' });
+    let quicouNoPiso = false;
+    let xInicialRolar = p.x;
+    for (let i = 0; i < 75; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (p.y < 0.08 && v.y > 0.5) quicouNoPiso = true;
+    }
+    const rotacaoBola = (bola.pivoteVisual || bola.el.getObject3D('mesh')).quaternion;
+    const girouVisual = Math.abs(rotacaoBola.w) < 0.995;
+    const rolouX = p.x - xInicialRolar;
+
+    // (vii) Wingardium levitando contra a tabela: não atravessa a placa.
+    cesta.resetarBola('teste');
+    const frenteLev = new THREE.Vector3(0, cTabelaY, tabelaFrenteZ + 0.5).applyMatrix4(cestaObj.matrixWorld);
+    const atrasLev = new THREE.Vector3(0, cTabelaY, tabela.min.z - 0.5).applyMatrix4(cestaObj.matrixWorld);
+    p.set(frenteLev.x, frenteLev.y - 0.12, frenteLev.z);
+    bola.levitar({ conjuracao: 'simples' });
+    bola.definirAlvo(atrasLev);
+    let minZLev = Infinity;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      minZLev = Math.min(minZLev, paraLocal().z);
+    }
+    bola.soltar();
+
+    // (viii) Accio com a bola atrás da tabela: chega ao jogador sem atravessar o interior da tabela.
+    cesta.resetarBola('teste');
+    qa.limpar();
+    const rig = document.querySelector('#player-rig').object3D;
+    rig.position.set(-6, 0, -7.2);
+    rig.rotation.set(0, 0, 0);
+    rig.updateWorldMatrix(true, true);
+    const atrasAccio = new THREE.Vector3(0.05, cTabelaY, tabela.min.z - 0.25).applyMatrix4(cestaObj.matrixWorld);
+    p.set(atrasAccio.x, atrasAccio.y - 0.12, atrasAccio.z);
+    const destinoMao = new THREE.Vector3(-6, 1.25, -8.0);
+    bola.puxar(destinoMao, { conjuracao: 'simples' });
+    let minDistTabelaAccio = Infinity;
+    let chegouAccio = false;
+    for (let i = 0; i < 120; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const loc = paraLocal();
+      minDistTabelaAccio = Math.min(minDistTabelaAccio, tabela.distanceToPoint(loc));
+      if (qa.de('objeto-chegou').length >= 1) { chegouAccio = true; break; }
+    }
+    const invadiuTabelaNoAccio = minDistTabelaAccio < 0.105;
+    rig.position.set(0, 0, 0);
+    cesta.resetarBola('teste');
+
+    return {
+      tabelaFrenteZ: +tabelaFrenteZ.toFixed(3),
+      minZTabela: +minZTabela.toFixed(3), rebatidaTabela,
+      aroFrenteZ: +(aro.z + aro.raioToro).toFixed(3),
+      minZAro: +minZAro.toFixed(3), rebatidaAro,
+      posteRaio: +poste.raio.toFixed(3),
+      minDistPoste: +minDistPoste.toFixed(3), rebatidaPoste,
+      tocouTabelaBanco, cestasAntesTabela, cestasAposTabela,
+      cestasAntesParada, cestasAposParada,
+      quicouNoPiso, girouVisual, rolouX: +rolouX.toFixed(2),
+      minZLev: +minZLev.toFixed(3),
+      chegouAccio, minDistTabelaAccio: +minDistTabelaAccio.toFixed(3), invadiuTabelaNoAccio,
+    };
+  });
+  assert(fisica.minZTabela >= fisica.tabelaFrenteZ + 0.105 && fisica.rebatidaTabela,
+    `bola atravessou tabela em alta velocidade: ${JSON.stringify(fisica)}`);
+  assert(fisica.minZAro >= fisica.aroFrenteZ + 0.115 && fisica.rebatidaAro,
+    `bola atravessou aro em alta velocidade: ${JSON.stringify(fisica)}`);
+  assert(fisica.minDistPoste >= fisica.posteRaio + 0.105 && fisica.rebatidaPoste,
+    `bola atravessou poste em alta velocidade: ${JSON.stringify(fisica)}`);
+  assert(fisica.tocouTabelaBanco && fisica.cestasAposTabela === fisica.cestasAntesTabela + 1,
+    `tabela + aro deveria contar 1 cesta: ${JSON.stringify(fisica)}`);
+  assert.equal(fisica.cestasAposParada, fisica.cestasAntesParada,
+    `bola parada sobre o aro não pode repetir ponto: ${JSON.stringify(fisica)}`);
+  assert(fisica.quicouNoPiso && fisica.girouVisual && fisica.rolouX > 1.0,
+    `quique/rolamento/giro no piso falhou: ${JSON.stringify(fisica)}`);
+  assert(fisica.minZLev >= fisica.tabelaFrenteZ + 0.105,
+    `bola levitando atravessou a tabela: ${JSON.stringify(fisica)}`);
+  assert(fisica.chegouAccio && !fisica.invadiuTabelaNoAccio,
+    `Accio deveria trazer a bola sem atravessar a tabela: ${JSON.stringify(fisica)}`);
+  console.log('PASS física real da cesta (D10):', JSON.stringify(fisica));
 
   // 4. Levioso ergue a bola sem danificá-la.
   await page.evaluate(() => {
@@ -408,14 +581,47 @@ comNavegador(async (browser, url) => {
       minDist = Math.min(minDist, Math.hypot(cam.x - poste.x, cam.z - poste.z));
     }
     const camFinal = scene.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3());
-    return { minDist, rigZ: rig.position.z, camZ: camFinal.z, posteZ: poste.z };
+
+    // Em VR (IWER), arremesso do Wingardium tem força proporcional ao gesto (suave vs forte).
+    const bola = document.querySelector('#bola-cesta').components['objeto-lancavel'];
+    const cesta = document.querySelector('#minigame-cesta').components['minigame-cesta'];
+    const arremessarVR = async (vel) => {
+      cesta.resetarBola('teste');
+      rig.position.set(-6, 0, -7.2);
+      rig.rotation.set(0, 0, 0);
+      device.position.set(0, 1.6, 0);
+      await frames(2);
+      const origem = new THREE.Vector3(-6, 1.25, -7.6);
+      const dir = bola.centro(new THREE.Vector3()).sub(origem).normalize();
+      scene.emit('feitico-disparado', {
+        feitico: 'wingardium-leviosa', laco: true, disparo: 201,
+        origem: { x: origem.x, y: origem.y, z: origem.z },
+        direcao: { x: dir.x, y: dir.y, z: dir.z },
+      }, false);
+      await frames(3);
+      bola.velocidade.set(0, 0, 0);
+      let rapidez = 0;
+      const ouvir = (e) => { rapidez = e.detail.velocidade; };
+      scene.addEventListener('laco-arremesso', ouvir, { once: true });
+      scene.emit('feitico-solto', { feitico: 'wingardium-leviosa', velocidade: vel }, false);
+      await frames(2);
+      return rapidez;
+    };
+    const vSuave = await arremessarVR({ x: 0, y: 0.6, z: -0.8 });
+    const vForte = await arremessarVR({ x: 0, y: 2.4, z: -3.2 });
+    return {
+      minDist, rigZ: rig.position.z, camZ: camFinal.z, posteZ: poste.z,
+      vSuave: +vSuave.toFixed(2), vForte: +vForte.toFixed(2),
+    };
   });
   assert(blocoRoomscale.minDist >= 0.52,
     `cabeça atravessou o poste em roomscale: ${JSON.stringify(blocoRoomscale)}`);
   assert(blocoRoomscale.rigZ > blocoRoomscale.posteZ + 0.95,
     `rig deveria ser empurrado de volta pelo poste: ${JSON.stringify(blocoRoomscale)}`);
+  assert(blocoRoomscale.vSuave > 0.8 && blocoRoomscale.vForte > blocoRoomscale.vSuave * 3,
+    `arremesso VR deveria ser proporcional ao gesto: ${JSON.stringify(blocoRoomscale)}`);
   assert.deepEqual(errosVR, []);
-  console.log(`PASS roomscale (IWER): poste empurra rig de volta (minDist = ${blocoRoomscale.minDist.toFixed(2)} m, rigZ = ${blocoRoomscale.rigZ.toFixed(2)} m).`);
+  console.log(`PASS roomscale + arremesso proporcional (IWER): minDist = ${blocoRoomscale.minDist.toFixed(2)} m, vSuave = ${blocoRoomscale.vSuave}, vForte = ${blocoRoomscale.vForte}.`);
   await pageVR.close();
 
   // 9. Fallback em primitivas quando os GLBs retornam 404 (sem erros de página).
