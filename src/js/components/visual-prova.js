@@ -5,7 +5,7 @@
  * Camada visual da prova de combos. A lógica fica em prova-combos.js, e aqui só se desenha.
  *
  * - Quadro da espera: placa fixa junto à marca de início, com o convite para a prova, as regras de
- *   pontuação em uma linha e uma lista rol?vel dos melhores do placar (`window.HPBPlacar.top`).
+ *   pontuação em uma linha e uma lista rolável dos melhores do placar (`window.HPBPlacar.top`).
  * - HUD da prova: painel diante do jogador, acima da linha dos olhos para não cobrir o espantalho, que
  *   acompanha o giro da cabeça com atraso suave. Mostra a faixa "MOMENTO DE TESTE", a rodada, a
  *   sequência da rodada (feitos, atual e próximos), o feitiço da vez em destaque (nome na cor do
