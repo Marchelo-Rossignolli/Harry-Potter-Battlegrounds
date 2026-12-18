@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const { comNavegador } = require('./ambiente.cjs');
 const { shapes } = require('./tracados.cjs');
 
+// A baliza direita em (1,5; 1,2; -4) garante um obstáculo sem acertar o boneco.
+const GIRO_BALIZA = Math.atan2(1.5, 4 - 0.25);
+
 comNavegador(async (browser, url) => {
   const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
   page.setDefaultTimeout(30000);
@@ -34,7 +37,7 @@ comNavegador(async (browser, url) => {
   await page.waitForFunction(
     () => document.querySelector('#vr-menu').object3D.visible,
   );
-  await page.evaluate(() => {
+  await page.evaluate(giroBaliza => {
     const scene = document.querySelector('a-scene'),
       session = scene.renderer.xr.getSession(),
       ctl = device.controllers[dominant];
@@ -54,9 +57,9 @@ comNavegador(async (browser, url) => {
         ctl.position.set(0, 1.2, -0.25);
         ctl.quaternion.set(
           0,
-          miss ? Math.sin(-0.53) : 0,
+          miss ? Math.sin(-giroBaliza / 2) : 0,
           0,
-          miss ? Math.cos(-0.53) : 1,
+          miss ? Math.cos(giroBaliza / 2) : 1,
         );
         await this.frames(3);
       },
@@ -106,7 +109,7 @@ comNavegador(async (browser, url) => {
           if (k in (e.detail || {})) d[k] = e.detail[k];
         qa.log.push([evt, d]);
       });
-  });
+  }, GIRO_BALIZA);
   await page.evaluate(async () => {
     await qa.button('trigger', 1);
     await qa.button('trigger', 0);
@@ -166,11 +169,11 @@ comNavegador(async (browser, url) => {
     assert.equal(d.feitico, name);
     assert(Math.abs(d.origem.y - 1.2) < 0.02, JSON.stringify(d));
     assert(
-      Math.abs(d.direcao.x - (miss ? Math.sin(1.06) : 0)) < 0.02,
+      Math.abs(d.direcao.x - (miss ? Math.sin(GIRO_BALIZA) : 0)) < 0.02,
       JSON.stringify(d),
     );
     assert(
-      Math.abs(d.direcao.z + (miss ? Math.cos(1.06) : 1)) < 0.02,
+      Math.abs(d.direcao.z + (miss ? Math.cos(GIRO_BALIZA) : 1)) < 0.02,
       JSON.stringify(d),
     );
     const eye = await page.evaluate(() =>
@@ -181,6 +184,7 @@ comNavegador(async (browser, url) => {
     );
     if (!miss) assert(Math.abs(eye[0]) > 0.5, JSON.stringify(eye));
     console.log('disparo', button, JSON.stringify(d));
+    return d;
   };
   const sampleTarget = async () =>
     page.evaluate(() => {
@@ -221,8 +225,8 @@ comNavegador(async (browser, url) => {
       const xr = qa.scene.renderer.xr.getSession(),
         target = document.querySelector('#training-dummy').object3D;
       const wand = qa.scene.object3D.getObjectByName('dummy-training-wand');
-      const aura = qa.scene.object3D.getObjectByName('levioso-aura'),
-        mark = qa.scene.object3D.getObjectByName('crucio-mark');
+      const aura = qa.scene.object3D.getObjectByName('levioso-aura');
+      const boneco = document.querySelector('#training-dummy').components['alvo-boneco'];
       const fx = qa.scene.components['efeitos-feiticos'];
       qa.samples = [];
       const measure = () => {
@@ -232,15 +236,18 @@ comNavegador(async (browser, url) => {
           t: qa.scene.time,
           y: target.position.y,
           angle: target.rotation.x,
-          mark: mark?.visible,
+          // A grade procedural fica oculta quando a marca vem do GLB.
+          mark: boneco.crucioAuraGroup.visible || boneco.efeitosModelo.some(i =>
+            i.feitico === 'crucio' && i.peca === 'marca' && i.raiz.parent && i.raiz.visible),
           aura: aura?.visible,
           detached: wand?.parent?.name === 'dummy-world-fx',
           wandY: w?.y,
           beam: fx.activeBeams.length,
-          beamPose: fx.activeBeams.map((b) => [
-            ...b.group.position.toArray(),
-            ...b.group.quaternion.toArray(),
-          ]),
+          beamPose: fx.activeBeams.map(b => ({
+            origem: b.group.getWorldPosition(new THREE.Vector3()).toArray(),
+            ponta: fx.getWandTipWorldRay().origin.toArray(),
+            fim: b.group.localToWorld(new THREE.Vector3(0, 0, -b.beamLength)).toArray(),
+          })),
           proj: fx.activeProjectiles.map((p) => [
             p.traveled,
             ...p.group.position.toArray(),
@@ -285,6 +292,11 @@ comNavegador(async (browser, url) => {
         return 0;
       }, name);
       await waitDelta(Math.max(1800, duracao * 1000 - 1210 + 600));
+      if (name === 'crucio') {
+        // O GLB continua na cena durante a dissipação de 0,6 s após o fim do dano.
+        await page.waitForFunction(() => qa.samples.some(s => s.beam && s.mark) &&
+          !qa.samples.at(-1).mark, null, { timeout: 2500 });
+      }
       const end = await sampleTarget(),
         residue = targetShift(base, end);
       assert(residue < 0.004, name + ' did not reset ' + residue);
@@ -298,12 +310,12 @@ comNavegador(async (browser, url) => {
         assert(samples.some((s) => s.aura && s.y >= 1.48));
       if (name === 'bombarda')
         assert(samples.some((s) => Math.abs(s.angle) > 0.1));
-      if (name === 'crucio')
-        assert(
-          samples.some((s) => s.beam && s.mark) &&
-            samples.some((s) => !s.beam && s.mark) &&
-            !samples.at(-1).mark,
-        );
+      if (name === 'crucio') {
+        const ativo = samples.findIndex(s => s.beam && s.mark);
+        assert(ativo >= 0, 'Marca visível durante o feixe');
+        assert(samples.slice(ativo + 1).some(s => !s.beam && s.mark), 'Marca persiste após o feixe');
+        assert(!samples.at(-1).beam && !samples.at(-1).mark, 'Feixe e marca saem da cena');
+      }
       if (name === 'expelliarmus')
         assert(
           samples.some((s) => s.detached && s.wandY > 1.3) &&
@@ -318,7 +330,7 @@ comNavegador(async (browser, url) => {
     await draw(name);
     const missStart = (await getLog()).length;
     await observe();
-    await fire(name, true);
+    const disparo = await fire(name, true);
     await page.evaluate(async () => {
       qa.ctl.position.set(-0.42, 1.5, -0.15);
       qa.ctl.quaternion.set(0, 0, 0, 1);
@@ -331,35 +343,38 @@ comNavegador(async (browser, url) => {
     const missSamples = await stopObserve(),
       flight = missSamples.flatMap((s) => s.proj),
       poses = missSamples.flatMap((s) => s.beamPose);
+    const impactos = (await getLog()).slice(missStart).filter(([t]) => t === 'feitico-impacto');
+    assert.equal(impactos.length, 1, name + ' alcança a baliza');
+    const ponto = impactos[0][1].ponto;
+    assert(Math.hypot(ponto.x - 1.5, ponto.y - 1.2, ponto.z + 4) < 0.13, JSON.stringify(ponto));
     if (name === 'levioso' || name === 'bombarda') {
-      const imp = (await getLog())
-        .slice(missStart)
-        .filter(([t]) => t === 'feitico-impacto');
       console.log(
         'voo max',
         Math.max(...flight.map((p) => p[0])).toFixed(2),
         'impacto',
-        JSON.stringify(imp),
+        JSON.stringify(impactos),
       );
       assert(
         flight.length > 1 &&
-          imp.length === 1 &&
           missSamples.at(-1).proj.length === 0,
       );
       for (const [r, x, y, z] of flight)
         assert(
-          Math.abs(x - (0.305324 + r * 0.872355)) < 0.003 &&
-            Math.abs(z - (-0.421105 - r * 0.488872)) < 0.003 &&
-            Math.abs(y - 1.2) < 0.001,
+          Math.abs(x - (disparo.origem.x + r * disparo.direcao.x)) < 0.003 &&
+            Math.abs(z - (disparo.origem.z + r * disparo.direcao.z)) < 0.003 &&
+            Math.abs(y - disparo.origem.y) < 0.001,
         );
     } else {
-      const impB = (await getLog())
-        .slice(missStart)
-        .filter(([t]) => t === 'feitico-impacto');
-      console.log('impacto feixe', JSON.stringify(impB));
-      assert(poses.length > 1 && impB.length === 1 && !missSamples.at(-1).beam);
-      for (const p of poses)
-        assert(p.every((v, i) => Math.abs(v - poses[0][i]) < 0.001));
+      console.log('impacto feixe', JSON.stringify(impactos));
+      assert(poses.length > 1 && !missSamples.at(-1).beam);
+      const perto = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.004);
+      // No feixe contínuo, a origem acompanha a mão e o extremo atingido fica fixo.
+      assert(poses.some(p => !perto(p.origem, poses[0].origem)), 'Origem acompanha o movimento da mão');
+      assert(perto(poses[0].fim, [ponto.x, ponto.y, ponto.z]), 'O feixe termina no contato com a baliza');
+      for (const p of poses) {
+        assert(perto(p.origem, p.ponta), 'Origem coincide com a ponta da varinha');
+        assert(perto(p.fim, poses[0].fim), 'Extremo do feixe permanece fixo');
+      }
     }
     assert(
       (await getLog()).slice(missStart).some(([t]) => t === 'feitico-erro'),
@@ -367,9 +382,7 @@ comNavegador(async (browser, url) => {
     assert(
       !(await getLog()).slice(missStart).some(([t]) => t === 'boneco-reagiu'),
     );
-    console.log(
-      'PASS ' + name + ' mantém a trajetória, dissipa e não move o boneco.',
-    );
+    console.log('PASS ' + name + ' atinge a baliza, dissipa e não move o boneco.');
   }
   const startInvalid = (await getLog()).length;
   await page.evaluate(() =>
